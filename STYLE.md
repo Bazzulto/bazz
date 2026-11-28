@@ -190,11 +190,14 @@ checks them, so the compiler and the spec agree from the first day.
 | E0015 | `.Try()` in a function whose last result is not Error | [9](spec/09-errors.md) |
 | E0016 | a field is added to an anonymous type after creation | [8](spec/08-anonymous-types-and-typeof.md) |
 | E0017 | `new dynamic {}` is used, but it is not available yet | [12](spec/12-roadmap.md) |
+| E0018 | a name is declared twice in the same scope, or a class has two constructors | [4](spec/04-declarations.md) |
 | E0020 | an import names a namespace that does not exist | [11](spec/11-namespaces-and-visibility.md) |
 | E0021 | a name exists but is not visible here (private, protected or internal) | [11](spec/11-namespaces-and-visibility.md) |
 | E0022 | a name is ambiguous: two imports bring it in | [11](spec/11-namespaces-and-visibility.md) |
 | E0023 | namespaces import each other in a cycle | [11](spec/11-namespaces-and-visibility.md) |
 | E0024 | `protected` on a top-level declaration | [11](spec/11-namespaces-and-visibility.md) |
+| E0025 | a statement at the top level of a file other than `main.bazz` | [11](spec/11-namespaces-and-visibility.md) |
+| E0026 | a `namespace` line in `main.bazz`, which is in the global namespace | [11](spec/11-namespaces-and-visibility.md) |
 | E0030 | `null` where the type is not nullable | [3](spec/03-types.md) |
 | E0031 | a member of a nullable value used without a null check | [3](spec/03-types.md) |
 | E0032 | a Float used where an Int is expected | [3](spec/03-types.md) |
@@ -203,9 +206,11 @@ checks them, so the compiler and the spec agree from the first day.
 | E0035 | a member used on a type parameter whose constraints do not provide it | [7](spec/07-generics.md) |
 | E0036 | `override` of a base method the derived class cannot see | [6](spec/06-classes.md) |
 | E0037 | a value of a result used before its Error is checked | [9](spec/09-errors.md) |
-| E0038 | a class named as a generic constraint; constraints are interfaces | [7](spec/07-generics.md) |
+| E0038 | a generic constraint that is not an interface, such as a class or `Int` | [7](spec/07-generics.md) |
 | E0039 | a `static` field that is not `readonly` | [6](spec/06-classes.md) |
 | E0040 | an override that changes the visibility of the base method | [6](spec/06-classes.md) |
+| E0041 | a class or interface inherits from itself through its bases | [6](spec/06-classes.md) |
+| E0042 | a base that cannot be one there: a class after the first base, a class after an interface's `:`, or a type that is not a class or interface | [6](spec/06-classes.md) |
 | E0050 | the code does not follow the grammar: something else was expected here | [5](spec/05-statements-and-expressions.md) |
 | E0051 | the `namespace` line comes after other code, or appears twice | [11](spec/11-namespaces-and-visibility.md) |
 | E0052 | the left side of an assignment is not a variable, a field, a list element or `_` | [5](spec/05-statements-and-expressions.md) |

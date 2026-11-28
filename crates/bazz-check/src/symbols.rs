@@ -1,0 +1,269 @@
+//! What a name can stand for: symbols, namespaces, and `Program`, the
+//! tables the checker fills in and hands to later stages.
+//!
+//! Entry points: `Program` (all the tables), `Symbol` (one declaration),
+//! `Program::find_member` and `Program::derives_from` (the questions about
+//! classes that name lookup asks). docs/04-checker.md, "Symbols and
+//! scopes", explains the ideas.
+//!
+//! A *symbol* is one thing a name can refer to: a class, a function, a
+//! local variable, a namespace. Each declaration in the program becomes
+//! exactly one symbol, stored in one big list and referred to by its
+//! number, a `SymbolId`. Every use of a name is then answered with a
+//! `SymbolId`: "this `Circle` is symbol 12".
+//!
+//! Why numbers and not references? A class refers to its base, the base to
+//! its members, a member back to its class. With numbers, those links are
+//! just integers, and Rust's borrow rules stay out of the way.
+
+use std::collections::HashMap;
+
+use bazz_syntax::span::Span;
+
+use crate::types::{TypeId, TypeTable};
+
+/// The position of a file in the list given to `check`.
+pub type FileId = usize;
+
+/// A place in the program: a file and a span in it. Name uses and
+/// declarations are both identified by the site of their name.
+pub type Site = (FileId, Span);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct SymbolId(u32);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct NamespaceId(u32);
+
+/// Who may see a symbol, already worked out from the written modifier and
+/// from where the declaration is (spec chapter 11). A member written
+/// without a modifier is `Private`; a top-level declaration, `Internal`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Visibility {
+    Private,
+    Protected,
+    Internal,
+    Public,
+}
+
+#[derive(Clone, Debug)]
+pub struct Symbol {
+    pub name: String,
+    pub kind: SymbolKind,
+    /// Locals and built-ins are `Public`: only their scope limits them.
+    pub visibility: Visibility,
+    /// Where the name is declared. `None` for the built-ins.
+    pub site: Option<Site>,
+    /// What holds it: the class of a member, the namespace of a top-level
+    /// declaration. `None` for locals, built-ins and namespaces.
+    pub parent: Option<SymbolId>,
+}
+
+#[derive(Clone, Debug)]
+pub enum SymbolKind {
+    Namespace(NamespaceId),
+    Class(ClassInfo),
+    Interface(ClassInfo),
+    Function,
+    Method,
+    Field,
+    Const,
+    TypeParameter,
+    /// A `var`, or the variable of a `for`.
+    Variable,
+    /// A parameter of a function, a constructor or a lambda.
+    Parameter,
+    /// `Print`, `Panic`, `Error` and `ParseInt` (spec chapter 5).
+    BuiltinFunction,
+    /// `Int`, `Float`, `Bool`, `String`, `Error`, `List` and `Type`.
+    BuiltinType,
+}
+
+/// What a class or an interface holds. An interface uses `interfaces` for
+/// the interfaces it extends and never has a `base`.
+#[derive(Clone, Debug, Default)]
+pub struct ClassInfo {
+    pub type_parameters: Vec<SymbolId>,
+    /// Fields, methods and constants by name. The constructor has no name
+    /// to look up, so it is not here.
+    pub members: HashMap<String, SymbolId>,
+    pub base: Option<SymbolId>,
+    pub interfaces: Vec<SymbolId>,
+}
+
+/// A namespace: every file that starts with the same `namespace` line.
+///
+/// The files with no `namespace` line, `main.bazz` among them, make up the
+/// global namespace, whose `name` is empty. Every file sees it without an
+/// import (spec chapter 11).
+#[derive(Clone, Debug)]
+pub struct Namespace {
+    pub name: String,
+    pub symbol: SymbolId,
+    /// Top-level declarations by name, from every file of the namespace.
+    pub declarations: HashMap<String, SymbolId>,
+}
+
+/// Everything the checker knows about a program. Later stages read it.
+#[derive(Debug)]
+pub struct Program {
+    pub symbols: Vec<Symbol>,
+    pub namespaces: Vec<Namespace>,
+    pub builtin_values: HashMap<&'static str, SymbolId>,
+    pub builtin_types: HashMap<&'static str, SymbolId>,
+    /// The answer of name resolution: the symbol of every name, keyed by
+    /// the site of the name. Declarations are in it too, so the site of a
+    /// declared name leads to its own symbol.
+    pub resolutions: HashMap<Site, SymbolId>,
+    pub types: TypeTable,
+    /// The type of every type written in the source, keyed by its site.
+    pub written_types: HashMap<Site, TypeId>,
+}
+
+impl Program {
+    pub(crate) fn new() -> Program {
+        let mut program = Program {
+            symbols: Vec::new(),
+            namespaces: Vec::new(),
+            builtin_values: HashMap::new(),
+            builtin_types: HashMap::new(),
+            resolutions: HashMap::new(),
+            types: TypeTable::default(),
+            written_types: HashMap::new(),
+        };
+        for name in ["Print", "Panic", "Error", "ParseInt"] {
+            let id = program.add(builtin(name, SymbolKind::BuiltinFunction));
+            program.builtin_values.insert(name, id);
+        }
+        // `Error` is both: a function in `Error("...")`, a type in `: Error`.
+        for name in ["Int", "Float", "Bool", "String", "Error", "List", "Type"] {
+            let id = program.add(builtin(name, SymbolKind::BuiltinType));
+            program.builtin_types.insert(name, id);
+        }
+        program
+    }
+
+    pub(crate) fn add(&mut self, symbol: Symbol) -> SymbolId {
+        self.symbols.push(symbol);
+        SymbolId(self.symbols.len() as u32 - 1)
+    }
+
+    pub fn symbol(&self, id: SymbolId) -> &Symbol {
+        &self.symbols[id.0 as usize]
+    }
+
+    pub(crate) fn symbol_mut(&mut self, id: SymbolId) -> &mut Symbol {
+        &mut self.symbols[id.0 as usize]
+    }
+
+    /// Every symbol id, in the order the symbols were made.
+    pub fn symbol_ids(&self) -> impl Iterator<Item = SymbolId> {
+        (0..self.symbols.len() as u32).map(SymbolId)
+    }
+
+    pub(crate) fn add_namespace(&mut self, name: &str) -> NamespaceId {
+        let id = NamespaceId(self.namespaces.len() as u32);
+        let symbol = self.add(Symbol {
+            name: name.to_string(),
+            kind: SymbolKind::Namespace(id),
+            visibility: Visibility::Public,
+            site: None,
+            parent: None,
+        });
+        self.namespaces.push(Namespace {
+            name: name.to_string(),
+            symbol,
+            declarations: HashMap::new(),
+        });
+        id
+    }
+
+    pub fn namespace(&self, id: NamespaceId) -> &Namespace {
+        &self.namespaces[id.0 as usize]
+    }
+
+    pub(crate) fn namespace_mut(&mut self, id: NamespaceId) -> &mut Namespace {
+        &mut self.namespaces[id.0 as usize]
+    }
+
+    /// The namespace as people read it in a message.
+    pub fn namespace_name(&self, id: NamespaceId) -> &str {
+        match self.namespace(id) {
+            namespace if namespace.name.is_empty() => "the global namespace",
+            namespace => &namespace.name,
+        }
+    }
+
+    /// The namespace a symbol belongs to, through its parents: a method
+    /// belongs to its class, which belongs to a namespace.
+    pub fn namespace_of(&self, id: SymbolId) -> Option<NamespaceId> {
+        let mut current = id;
+        loop {
+            let symbol = self.symbol(current);
+            if let SymbolKind::Namespace(namespace) = symbol.kind {
+                return Some(namespace);
+            }
+            current = symbol.parent?;
+        }
+    }
+
+    /// The class or interface data of a symbol, if it is one.
+    pub fn class_info(&self, id: SymbolId) -> Option<&ClassInfo> {
+        match &self.symbol(id).kind {
+            SymbolKind::Class(info) | SymbolKind::Interface(info) => Some(info),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn class_info_mut(&mut self, id: SymbolId) -> Option<&mut ClassInfo> {
+        match &mut self.symbol_mut(id).kind {
+            SymbolKind::Class(info) | SymbolKind::Interface(info) => Some(info),
+            _ => None,
+        }
+    }
+
+    /// Is `class` the class `ancestor`, or derived from it? This is what
+    /// `protected` asks. It follows base classes only: interfaces have no
+    /// protected members.
+    pub fn derives_from(&self, class: SymbolId, ancestor: SymbolId) -> bool {
+        let mut current = Some(class);
+        while let Some(id) = current {
+            if id == ancestor {
+                return true;
+            }
+            current = self.class_info(id).and_then(|info| info.base);
+        }
+        false
+    }
+
+    /// The member `name` of a class or interface: its own first, then its
+    /// base class and that class's bases, then its interfaces. An abstract
+    /// class may call a method its interface declares and it does not
+    /// write itself, so interfaces count.
+    ///
+    /// It never loops: the checker breaks inheritance cycles (E0041)
+    /// before anything looks members up.
+    pub fn find_member(&self, class: SymbolId, name: &str) -> Option<SymbolId> {
+        let info = self.class_info(class)?;
+        if let Some(&member) = info.members.get(name) {
+            return Some(member);
+        }
+        info.base
+            .into_iter()
+            .chain(info.interfaces.iter().copied())
+            .find_map(|base| self.find_member(base, name))
+    }
+}
+
+fn builtin(name: &str, kind: SymbolKind) -> Symbol {
+    Symbol {
+        name: name.to_string(),
+        kind,
+        visibility: Visibility::Public,
+        site: None,
+        parent: None,
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -72,14 +72,23 @@ the library read as one.
 
 - local variables: `total`, `oddSquares`;
 - parameters: `text`, `port`;
-- fields: `radius`, `label`;
+- fields: `radius`, `label`, except `static readonly` ones (below);
 - the fields of anonymous objects: `new { name = "Ana", age = 30 }`.
 
 **UPPER_CASE**, capital letters with `_` between words, for constants:
-`const MAX_SIZE = 10`, `public const PI = 3.14159`. A constant stands out
+`const MAX_SIZE = 10`, `public const PI = 3.14159`, and for `static
+readonly` fields, which are fixed values too:
+`public static readonly DEFAULT_PATH: String`. A `readonly` field that is
+not `static` belongs to one object and stays camelCase. A constant stands out
 from the variables around it, so you know at a glance that it never changes.
 
 Type parameters are types, so they use PascalCase too: `T`, `TKey`.
+
+**Acronyms** follow C#. An acronym of three letters or more is written as
+a word: `HttpServer`, `XmlParser`, `parseHttp`. A two-letter acronym stays
+in capitals: `IOStream`, `UIView`, except at the start of a camelCase
+name, which is all lowercase: `ioStream`. So `HTTPServer` and `MAX` as a
+function name break the rule; `ID` and `Id` both follow it.
 
 ```bazz
 class Circle : Shape {

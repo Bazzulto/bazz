@@ -9,9 +9,11 @@ that answers it in practice.
 2. [The lexer](02-lexer.md): how source text becomes tokens.
 3. [The parser](03-parser.md): how tokens become a syntax tree, and how it
    recovers from mistakes.
+4. [The checker](04-checker.md): how names find their declarations across
+   files, namespaces and imports, and how types are represented.
 
-Pages for the next stages (checker, interpreter, virtual machine) are
-added when each stage is built.
+Pages for the next stages (interpreter, virtual machine) are added when
+each stage is built.
 
 Words in **bold** the first time they appear are defined in the
 [glossary](glossary.md).

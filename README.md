@@ -68,9 +68,10 @@ ParsePort("443")                     // error E0012: the Error is discarded
 ## Status
 
 Nothing runs yet. The language is designed (read the [spec](spec/README.md)).
-This repo builds the real compiler step by step, and the
-**lexer comes first**. Today it has the source position (`Span`) and token
-model, and the diagnostic renderer that every later stage uses.
+This repo builds the real compiler step by step. Today it has the lexer,
+the parser, and the first half of the checker: names, namespaces, imports
+and visibility. `bazz check <program>` prints every mistake those stages
+find.
 
 The plan: lexer, parser, checker, a tree-walking interpreter, then bytecode
 and a virtual machine with a garbage collector, then native AArch64 code.

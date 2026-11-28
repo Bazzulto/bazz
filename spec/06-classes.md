@@ -77,6 +77,11 @@ A method is a function declared inside a class. You call it on an instance:
 `rect.Area()`. Inside the class, other methods are called by name alone:
 `Area()`.
 
+A class holds one member per name: there is no overloading in v1, and a
+field and a method cannot share a name either. A second member with a
+name already used in the class is error E0018
+([chapter 4](04-declarations.md#scopes)).
+
 ### static
 
 A `static` function belongs to the class, not to an instance. It has no
@@ -119,7 +124,7 @@ known at compile time.
 ## Constructors
 
 The constructor is written `new(...)`, with no `function` keyword and no
-name. A class has at most one. If a class declares none and its base class
+name. A class has at most one; a second one is error E0018. If a class declares none and its base class
 needs no arguments, `new Point()` builds it with only its initial values.
 
 ### Constructors that can fail
@@ -181,7 +186,17 @@ var shapes: List<Shape> = [new Circle(1.5), new Rect(2, 3.5)]
 
 Bazz has **single inheritance**: a class has at most one base class. This
 keeps it always clear where a method comes from. Inheritance cycles, of
-classes or of [interfaces](#interfaces), are a compile error.
+classes or of [interfaces](#interfaces), are error E0041:
+
+```text
+error[E0041]: `Shape` inherits from itself: Shape -> Circle -> Shape
+ --> main.bazz:1:7
+  |
+1 | class Shape : Circle { }
+  |       ^^^^^ this class is part of an inheritance cycle
+  |
+  = help: change one of the bases, so that none of them leads back here
+```
 
 ### Calling the base constructor
 
@@ -267,7 +282,19 @@ abstract class Shape : Describable {
 An **interface** is a list of method signatures with no bodies and no
 fields. A class that lists it promises to have those methods. A class has at
 most one base class but may implement many interfaces. The base class comes
-first: `class Circle : Shape, Describable, Drawable`.
+first: `class Circle : Shape, Describable, Drawable`. A class anywhere
+else in the list is error E0042, and so is a type that is neither a class
+nor an interface, such as `Int`:
+
+```text
+error[E0042]: `Shape2` is a class, but only the first base can be a class
+ --> main.bazz:2:23
+  |
+2 | class Circle : Shape, Shape2 { }
+  |                       ^^^^^^ a class has one base class at most, and it comes first
+  |
+  = help: put `Shape2` first, or name an interface here
+```
 
 A class that does not implement every method of its interfaces is a compile
 error, unless it is abstract. You cannot create an instance of an interface.
@@ -287,7 +314,7 @@ interface Shape : Describable, Comparable<Shape> {
 `CompareTo` from `Comparable<Shape>`. A class that implements `Shape` must
 provide all three, and it can be used wherever any of the three interfaces
 is expected. An interface extends only interfaces: naming a class after its
-`:` is a compile error.
+`:` is error E0042.
 
 ### Visibility of interface methods
 

@@ -288,7 +288,9 @@ the only way to go from Float to Int ([chapter 3](03-types.md#converting-between
 
 ## Built-in functions
 
-These are visible everywhere, without an import:
+These are visible everywhere, without an import. A declaration of your own
+with the same name hides one where it is visible, as in C#
+([chapter 11](11-namespaces-and-visibility.md#how-a-name-is-found)):
 
 | Function | What it does |
 |----------|--------------|

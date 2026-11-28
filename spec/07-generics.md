@@ -111,7 +111,8 @@ anonymous objects and tuples, by identity for class instances. So
 
 A **constraint** says what `T` must be able to do. It names an interface,
 after the signature, with `where`. A constraint is always an interface:
-naming a class there is error E0038. An interface says exactly which methods
+naming anything else there, a class or a type such as `Int`, is error
+E0038. An interface says exactly which methods
 `T` must have, and nothing about how it is built, so any class can meet it.
 
 ```bazz
@@ -139,6 +140,11 @@ A type argument that does not implement the interface is error E0034:
 ```bazz
 Larger("a", "b")      // error E0034: String does not implement HasArea
 ```
+
+A `where` constrains the type parameters of its own declaration only. A
+generic method of a generic class constrains its own type parameters; the
+ones of the class are constrained on the class. Naming another one is error
+E0010.
 
 Several constraints on one type parameter are separated by commas. Each type
 parameter gets its own `where`:

@@ -63,7 +63,38 @@ of values. The types come from the value, so you cannot write them here.
 ### Scopes
 
 A variable is visible from its declaration to the end of the block `{ ... }`
-that holds it. Declaring the same name twice in one block is an error.
+that holds it. Declaring the same name twice in one block is error E0018:
+
+```text
+error[E0018]: `sum` is declared twice
+ --> main.bazz:3:7
+  |
+3 |   var sum = xs.Sum()
+  |       ^^^ the first `sum` is on line 2
+  |
+  = help: give one of them another name, or remove one
+```
+
+The parameters of a function, a constructor or a lambda belong to the
+block of its body, and so do the variables of a `for`. So a `var` in the
+body cannot reuse their names: that is E0018 too, as in C#.
+
+Every place that holds names holds each name once, and E0018 reports a
+second one:
+
+- a block, and the parameters and `for` variables that belong to it;
+- the parameters of one function, and its type parameters;
+- a class or an interface: its fields, methods and constants share one
+  set of names, so a field and a method cannot be called the same;
+- a namespace: its top-level declarations, in all of its files. The
+  global namespace shares its names with the top-level variables of
+  `main.bazz`;
+- the fields of one `new { ... }`
+  ([chapter 8](08-anonymous-types-and-typeof.md)).
+
+A class also has one constructor at most; a second one is E0018 as well
+([chapter 6](06-classes.md#constructors)).
+
 A nested block may declare a name that already exists outside it; inside the
 block, the new one hides the outer one. This is called **shadowing**. It is
 allowed, but it is warning W0005, because reading `x` and getting a
@@ -197,6 +228,11 @@ The rules the compiler checks:
 
 The most common use of several results is `(T, Error)`, a value or a
 failure. It has [its own chapter](09-errors.md).
+
+Bazz v1 has no **overloading**: two functions with the same name and
+different parameters. A namespace holds one declaration per name, so a
+second `function Divide`, whatever its parameters, is error E0018
+([Scopes](#scopes)). Give each its own name: `Divide`, `DivideFloat`.
 
 ### Functions are values
 

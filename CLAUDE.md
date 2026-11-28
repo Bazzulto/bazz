@@ -11,7 +11,10 @@ aarch64-unknown-linux-musl and run inside Bazzulto).
   renderer for every error), `lexer.rs`, `ast.rs` (with `ast/dump.rs`) and
   `parser.rs` (with one file per part of the grammar in `parser/`). The
   module plan is in `src/lib.rs`.
-- `crates/bazz-check/`: name resolution and types (empty, planned).
+- `crates/bazz-check/`: the checker, built in phases (plan in
+  `src/lib.rs`): `collect.rs` and `naming.rs` (phase A), then `imports.rs`,
+  `hierarchy.rs`, `lookup.rs` and `resolve.rs` (phase B, names); types
+  and flow are next. docs/04-checker.md explains it.
 - `crates/bazz-vm/`: interpreter, later bytecode VM and GC (empty, planned).
 - `crates/bazz-cli/`: the `bazz` binary; `tests/golden.rs` is the harness.
 - `spec/`: the language reference, 12 numbered chapters, index in
@@ -27,6 +30,7 @@ cargo test
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 cargo test -- --ignored        # golden programs, once `bazz run` works
+cargo run -p bazz-cli -- check tests/golden/08-compile-checks.bazz
 ```
 
 All four of the first commands must pass before a change is done.

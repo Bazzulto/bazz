@@ -48,9 +48,19 @@ Diagnostics are printed in source order, errors and warnings mixed, with a
 blank line between two diagnostics. The `.err` files of `08` to `10` were
 rendered with `Diagnostic::render`, not typed by hand.
 
-Not implemented yet: `bazz run`. Until it works, the test that runs the
-programs is marked `#[ignore]`; `cargo test -- --ignored` runs it anyway. A
-second test, which does run, checks that every `.bazz` has its `.out`.
+Not implemented yet: running a program. `bazz run` checks it, prints the
+diagnostics, and stops there. Until it can run programs, the test that
+runs them all is marked `#[ignore]`; `cargo test -- --ignored` runs it
+anyway. Three tests do run today:
+
+1. every `.bazz` has its `.out`;
+2. `bazz check` prints, for each program, only diagnostics its `.err`
+   expects: the compiler is built in phases, so it may find fewer, never
+   others; a program without `.err` must get none;
+3. a program that prints nothing and whose `.err` holds only codes the
+   compiler already reports (the list `IMPLEMENTED` in the harness; today
+   that is `10-literal-errors`) runs, and its stderr must be exactly the
+   `.err`.
 
 ## Writing the expected output
 

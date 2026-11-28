@@ -9,3 +9,6 @@ publish.workspace = true
 [[bin]]
 name = "bazz"
 path = "src/main.rs"
+
+[dependencies]
+bazz-check = { path = "../bazz-check" }

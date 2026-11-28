@@ -1,0 +1,162 @@
+//! Names inside expressions: bare names, dotted names such as
+//! `Geo.Square` or `Bazzulto.Shapes.Circle`, lambdas and anonymous objects.
+//!
+//! Entry point: `Walker::expression`, called for every expression of a
+//! statement, a field value or a constant.
+//!
+//! A dot means two different things, and phase B handles only one of them.
+//! In `Geo.Square(2)`, `Geo` names a namespace, so `Square` is a declaration
+//! this phase can find. In `c.Describe()`, `c` is a value, and which
+//! `Describe` it means depends on the type of `c`, which phase C works out.
+//! So a dotted name is resolved from the left: if its first name is a value
+//! (or a class, as in `Shape.Largest`), the names after the dot are left for
+//! phase C; if it is a namespace or an import alias, the next name is looked
+//! up in that namespace.
+
+use std::collections::HashMap;
+
+use bazz_syntax::ast::{Expression, ExpressionKind, LambdaBody, ObjectField, StringPart};
+use bazz_syntax::span::Span;
+
+use super::{Scope, Walker};
+use crate::lookup::{Found, Want};
+use crate::{duplicate, naming};
+
+impl Walker<'_> {
+    pub(crate) fn expression(&mut self, expression: &Expression) {
+        match &expression.kind {
+            ExpressionKind::Integer(_)
+            | ExpressionKind::Float(_)
+            | ExpressionKind::Bool(_)
+            | ExpressionKind::Null
+            | ExpressionKind::This
+            | ExpressionKind::Base
+            | ExpressionKind::Error => {}
+            ExpressionKind::Name => self.dotted(&[expression.span]),
+            ExpressionKind::Member { .. } => self.member(expression),
+            ExpressionKind::String(parts) => {
+                for part in parts {
+                    if let StringPart::Interpolation(inner) = part {
+                        self.expression(inner);
+                    }
+                }
+            }
+            ExpressionKind::Unary { operand, .. } => self.expression(operand),
+            ExpressionKind::Binary { left, right, .. } => {
+                self.expression(left);
+                self.expression(right);
+            }
+            ExpressionKind::Call {
+                callee,
+                type_arguments,
+                arguments,
+            } => {
+                self.expression(callee);
+                for ty in type_arguments {
+                    self.lower(ty);
+                }
+                self.expressions(arguments);
+            }
+            ExpressionKind::Index { object, index } => {
+                self.expression(object);
+                self.expression(index);
+            }
+            ExpressionKind::Lambda {
+                parameters,
+                result,
+                body,
+            } => {
+                // Like a function, the parameters and a block body share
+                // one scope.
+                self.scopes.push(Scope::default());
+                self.parameters(parameters);
+                if let Some(result) = result {
+                    self.lower(result);
+                }
+                match body {
+                    LambdaBody::Expression(body) => self.expression(body),
+                    LambdaBody::Block(block) => self.statements(block),
+                }
+                self.scopes.pop();
+            }
+            ExpressionKind::List(items) | ExpressionKind::Tuple(items) => self.expressions(items),
+            ExpressionKind::New { ty, arguments } => {
+                self.lower(ty);
+                self.expressions(arguments);
+            }
+            ExpressionKind::AnonymousObject(fields) | ExpressionKind::DynamicObject(fields) => {
+                self.object_fields(fields)
+            }
+            ExpressionKind::Parenthesized(inner) => self.expression(inner),
+        }
+    }
+
+    fn expressions(&mut self, expressions: &[Expression]) {
+        for expression in expressions {
+            self.expression(expression);
+        }
+    }
+
+    /// The values of `new { ... }`. A field listed twice is E0018 (spec
+    /// chapter 8). The field names themselves are not looked up: they
+    /// declare the fields.
+    fn object_fields(&mut self, fields: &[ObjectField]) {
+        let mut seen: HashMap<&str, Span> = HashMap::new();
+        for field in fields {
+            self.expression(&field.value);
+            let name = self.text(field.name);
+            if let Some(diagnostic) = naming::check(name, field.name, &naming::OBJECT_FIELD) {
+                self.report(diagnostic);
+            }
+            if let Some(&first) = seen.get(name) {
+                let diagnostic = duplicate(
+                    self.files,
+                    (self.file, field.name),
+                    name,
+                    (self.file, first),
+                );
+                self.report(diagnostic);
+            } else {
+                seen.insert(name, field.name);
+            }
+        }
+    }
+
+    /// `a.b.c`: if the chain starts with a name, it may be a dotted name
+    /// such as `Geo.Square`; otherwise, as in `F().b`, only the object
+    /// has names to resolve.
+    fn member(&mut self, expression: &Expression) {
+        let mut names = Vec::new();
+        let mut current = expression;
+        while let ExpressionKind::Member { object, name } = &current.kind {
+            names.push(*name);
+            current = object;
+        }
+        if !matches!(current.kind, ExpressionKind::Name) {
+            self.expression(current);
+            return;
+        }
+        names.push(current.span);
+        names.reverse();
+        self.dotted(&names);
+    }
+
+    /// A name, or a chain of names joined by dots, used as a value.
+    ///
+    /// The first name is looked up like any name. Only when that finds
+    /// nothing visible is the chain tried as a qualified name, such as
+    /// `Net.Stream`: so a local variable called `Net` always wins over the
+    /// namespace, as lookup order says.
+    fn dotted(&mut self, names: &[Span]) {
+        let first = names[0];
+        match self.find(self.text(first), Want::Value) {
+            Found::Symbol(symbol) => self.record(first, symbol),
+            Found::Ambiguous(symbols) => self.ambiguous(first, &symbols),
+            found => {
+                if self.qualified(names, Want::Value).is_none() {
+                    self.report_not_found(found, first, Want::Value);
+                }
+            }
+        }
+    }
+}

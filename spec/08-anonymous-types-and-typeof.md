@@ -45,7 +45,7 @@ var bob = new { name = "Bob", age = 41 }
 Print(typeof(ana) == typeof(bob))   // true
 ```
 
-Listing the same field twice in one `new { ... }` is a compile error.
+Listing the same field twice in one `new { ... }` is error E0018.
 
 Anonymous objects compare by value: `==` is true when every field is equal
 ([chapter 3](03-types.md#equality)).

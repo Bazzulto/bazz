@@ -30,6 +30,48 @@ fn read_or_empty(path: &Path) -> String {
     fs::read_to_string(path).unwrap_or_default()
 }
 
+/// The diagnostic codes the compiler reports today: the lexer, the parser,
+/// and phases A and B of the checker. A program whose `.err` holds only
+/// these can be checked now, before the interpreter exists.
+///
+/// TODO(check): add the codes of each new phase here as it lands.
+const IMPLEMENTED: &[&str] = &[
+    "E0001", "E0002", "E0003", "E0004", "E0005", "E0006", "E0007", "E0008", "E0010", "E0018",
+    "E0020", "E0021", "E0022", "E0023", "E0024", "E0025", "E0026", "E0038", "E0041", "E0042",
+    "E0050", "E0051", "E0052", "E0053", "E0054", "W0001", "W0002", "W0003", "W0004", "W0005",
+    "W0006", "W0007", "W0008", "W0009",
+];
+
+/// Runs `bazz <command> <file>` from inside tests/golden/, so diagnostics
+/// print the bare file name, exactly as the .err files spell it.
+fn bazz(command: &str, program: &Path) -> std::process::Output {
+    let file_name = program.file_name().unwrap().to_str().unwrap();
+    Command::new(env!("CARGO_BIN_EXE_bazz"))
+        .args([command, file_name])
+        .current_dir(golden_directory())
+        .output()
+        .expect("the bazz binary starts")
+}
+
+/// The diagnostics of a stderr text, one block each. Diagnostics are
+/// separated by a blank line and have none inside.
+fn blocks(stderr: &str) -> Vec<String> {
+    stderr
+        .split("\n\n")
+        .filter(|block| !block.trim().is_empty())
+        .map(|block| format!("{}\n", block.trim_end()))
+        .collect()
+}
+
+/// The code of a diagnostic block, such as `E0010`, or `None` for anything
+/// else, such as a panic message.
+fn code(block: &str) -> Option<&str> {
+    let start = block.find('[')? + 1;
+    let end = block.find(']')?;
+    let headline_is_diagnostic = block.starts_with("error[") || block.starts_with("warning[");
+    headline_is_diagnostic.then(|| &block[start..end])
+}
+
 /// Runs now, before the interpreter exists, so a golden file with a typo in
 /// its name is caught early instead of being silently skipped later.
 #[test]
@@ -47,20 +89,61 @@ fn every_golden_program_has_an_expected_stdout() {
     }
 }
 
+/// No false alarms: every diagnostic `bazz check` prints for a golden
+/// program must be one its `.err` expects. The checker is built in phases,
+/// so it may print fewer, never others. A program without `.err` must get
+/// none at all.
+#[test]
+fn bazz_check_reports_only_expected_diagnostics() {
+    let mut failures = Vec::new();
+    for program in golden_programs() {
+        let output = bazz("check", &program);
+        let expected = blocks(&read_or_empty(&program.with_extension("err")));
+        for block in blocks(&String::from_utf8_lossy(&output.stderr)) {
+            if !expected.contains(&block) {
+                failures.push(format!("{}: unexpected\n{block}", program.display()));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "\n{}", failures.join("\n"));
+}
+
+/// The programs that only fail to compile, with mistakes the compiler
+/// already finds, run now: stderr must be exactly their `.err`.
+#[test]
+fn programs_with_implemented_errors_fail_with_exactly_their_err() {
+    let mut checked = 0;
+    for program in golden_programs() {
+        let expected_stderr = read_or_empty(&program.with_extension("err"));
+        let prints_nothing = read_or_empty(&program.with_extension("out")).is_empty();
+        let all_implemented = blocks(&expected_stderr)
+            .iter()
+            .all(|block| code(block).is_some_and(|code| IMPLEMENTED.contains(&code)));
+        if expected_stderr.is_empty() || !prints_nothing || !all_implemented {
+            continue;
+        }
+        checked += 1;
+        let output = bazz("run", &program);
+        assert_eq!(
+            String::from_utf8_lossy(&output.stderr),
+            expected_stderr,
+            "{}",
+            program.display()
+        );
+        assert!(output.stdout.is_empty(), "{}", program.display());
+        assert!(!output.status.success(), "{}", program.display());
+    }
+    assert!(checked > 0, "no golden program is checkable yet");
+}
+
 // TODO(vm): remove #[ignore] once `bazz run` runs programs.
 #[test]
-#[ignore = "bazz run is not implemented yet"]
+#[ignore = "bazz run cannot run programs yet: the interpreter does not exist"]
 fn golden_programs_produce_the_expected_output() {
     let mut failures = Vec::new();
     for program in golden_programs() {
         let file_name = program.file_name().unwrap().to_str().unwrap();
-        // Run from inside tests/golden/ so diagnostics print the bare file
-        // name, exactly as the .err files spell it.
-        let output = Command::new(env!("CARGO_BIN_EXE_bazz"))
-            .args(["run", file_name])
-            .current_dir(golden_directory())
-            .output()
-            .expect("the bazz binary starts");
+        let output = bazz("run", &program);
 
         let expected_stdout = read_or_empty(&program.with_extension("out"));
         let expected_stderr_path = program.with_extension("err");

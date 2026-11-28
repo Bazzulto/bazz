@@ -68,10 +68,12 @@ walks the tree and answers questions like:
 - **Rules:** is a `readonly` field assigned twice? Is an `Error` ignored? Is
   a variable read before it has a value?
 
-The checker writes its answers onto the tree (for example, "this `total` is
-an `Int`"), so later stages do not have to work them out again.
+The checker writes its answers down next to the tree (for example, "this
+`total` is the variable declared on line 1"), so later stages do not have
+to work them out again.
 
-Code: `crates/bazz-check` (not built yet).
+Code: `crates/bazz-check` (names are built; types and flow are not yet).
+Explained in [The checker](04-checker.md).
 
 ### 4. Running the program
 

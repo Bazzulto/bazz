@@ -63,8 +63,12 @@ error[E0051]: the `namespace` line must come before any other code
 What you import is a namespace, never a file. You can move a class to
 another file of the same namespace and nobody who uses it notices.
 
-A file other than `main.bazz` with no `namespace` line belongs to the global
-namespace and gets warning W0004.
+A file with no `namespace` line belongs to the **global namespace**. As in
+C#, every file sees the global namespace without an import: its public
+declarations from any namespace, and all of them from the other files of
+the global namespace. `main.bazz` always belongs to it. Any other file
+without a `namespace` line gets warning W0004: a library is easier to find
+and to import when it names its namespace.
 
 ### The folder rule
 
@@ -90,10 +94,42 @@ is a convention for readers, not something the compiler needs.
 
 ### main.bazz
 
-The program starts in `main.bazz`. It needs no `namespace` line, and its
-top-level statements run from top to bottom. Other files hold only
-declarations. Top-level declarations in `main.bazz` belong to the script and
-take no visibility modifier.
+The program starts in `main.bazz`. Its top-level statements run from top
+to bottom. It belongs to the global namespace, so it has no `namespace`
+line: one there is error E0026, as in C#, where top-level statements cannot
+sit in a namespace:
+
+```text
+error[E0026]: main.bazz cannot have a `namespace` line
+ --> main.bazz:1:1
+  |
+1 | namespace Bazzulto.App
+  | ^^^^^^^^^^^^^^^^^^^^^^ main.bazz is in the global namespace
+  |
+  = help: remove this line, and move what belongs to a namespace into a file of its own
+```
+
+Other files hold only declarations, so a statement at the top level of any
+other file is error E0025:
+
+```text
+error[E0025]: `Shapes/Circle.bazz` has a statement at the top level
+ --> Shapes/Circle.bazz:3:1
+  |
+3 | Print("loaded")
+  | ^^^^^^^^^^^^^^^ only main.bazz runs statements
+  |
+  = help: move it into a function, or into main.bazz
+```
+
+Top-level declarations in `main.bazz` belong to the global namespace and
+take no visibility modifier: one written there is error E0053.
+
+The top-level variables and constants of `main.bazz` are visible in two
+ways. Its statements see a variable from its line on, as in any block. Its
+functions and classes see every one of them, wherever it is declared:
+whether it already has a value when a function reads it is a question of
+flow, not of names.
 
 ## Imports
 
@@ -115,8 +151,19 @@ import Bazzulto.Net.Stream as NetStream  // one name, renamed
 - **One name**: `import A.B.X` brings in only `X`; `import A.B.X as Z`
   brings it in as `Z`.
 
+Only an imported namespace can qualify a name, and only in three
+spellings: an alias (`N.Circle`), or the last segment (`B.Circle`) or the
+full name (`A.B.Circle`) of a whole import. A selective or one-name import
+does not make its namespace a qualifier, and neither does the file's own
+namespace: its names are already visible bare.
+
+`import A.B` names a namespace when one is called `A.B`, even if the
+namespace `A` also declares a `B`; otherwise it is the one name `B` of
+`A`.
+
 An import that names a namespace that does not exist is error E0020. An
-import that nothing uses is warning W0002.
+import that nothing uses is warning W0002; in a selective import, each
+listed name that nothing uses gets its own W0002.
 
 ### Imports come first
 
@@ -169,6 +216,10 @@ import Bazzulto.Files
 var s = new Stream("x")   // error E0022: Net and Files both have Stream
 ```
 
+A scoped import counts like any other: if an import of the block and an
+import of the file bring in the same name, the name is ambiguous inside
+that block.
+
 It is an error only where the ambiguous name is used. Fix it by qualifying
 the name (`new Net.Stream("x")`) or by importing one of them under another
 name (`import Bazzulto.Files.Stream as FileStream`).
@@ -177,7 +228,9 @@ name (`import Bazzulto.Files.Stream as FileStream`).
 
 Two namespaces that import each other, directly or through others, form a
 cycle. That is error E0023, and the message shows the whole path:
-`Bazzulto.Shapes -> Bazzulto.Geometry -> Bazzulto.Shapes`.
+`Bazzulto.Shapes -> Bazzulto.Geometry -> Bazzulto.Shapes`. A file that
+imports its own namespace is the shortest cycle: `Bazzulto.Shapes ->
+Bazzulto.Shapes`.
 
 Why? Without cycles, namespaces have a clear order: each one can be
 understood, checked and initialized after the ones it imports. Usually the
@@ -190,14 +243,24 @@ When you write a bare name, the compiler looks in this order and stops at
 the first match:
 
 1. local variables and parameters, innermost block first;
-2. members of the current class;
-3. top-level variables of `main.bazz`, when the code is there;
+2. members of the current class, including the ones it inherits;
+3. top-level variables of `main.bazz`, from its functions and classes;
 4. the file's own namespace;
-5. imports, including scoped imports in the enclosing blocks.
+5. the global namespace;
+6. imports, including scoped imports in the enclosing blocks;
+7. the built-ins.
 
 The own namespace comes before imports, so an import can never change the
 meaning of a name your namespace already defines. The built-in functions
-(`Print`, `Panic`, `Error`, `ParseInt`) are visible everywhere.
+(`Print`, `Panic`, `Error`, `ParseInt`) and types (`Int`, `String`, `List`
+and the others of [chapter 3](03-types.md)) are visible everywhere. They
+come last, so, as in C#, a declaration may have the same name as a
+built-in (`function Print`, `class String`): it hides the built-in where it
+is visible, because the closer scope wins. That is not an error.
+
+A match stops the search even when the code may not see it. If a class
+inherits a private member `count`, a bare `count` in that class is error
+E0021, even when a `count` exists further down the list.
 
 ## Visibility
 
@@ -244,7 +307,7 @@ open things on purpose, never by accident.
 The rules that follow from this:
 
 - `private` on a class member means the same as no modifier.
-- `private` at the top level is a compile error: top-level declarations
+- `private` at the top level is error E0053: top-level declarations
   always belong to their namespace.
 - `protected` at the top level is error E0024: there is no class to derive
   from, so it has no meaning there.
@@ -257,8 +320,9 @@ The rules that follow from this:
 - An interface method is public, or `internal` when marked, and the method
   that implements it has exactly the same visibility
   ([chapter 6](06-classes.md#visibility-of-interface-methods)).
-- Code in `main.bazz` is outside every class and namespace, so it sees only
-  public members.
+- Code in `main.bazz` is in the global namespace, so it sees everything
+  the global namespace declares, and only the public declarations and
+  members of other namespaces.
 
 Using a name that exists but is not visible here is error E0021. The
 message says why: "`count` is internal to Bazzulto.Store", "`items` is

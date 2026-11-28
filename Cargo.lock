@@ -5,10 +5,16 @@ version = 4
 [[package]]
 name = "bazz-check"
 version = "0.0.0"
+dependencies = [
+ "bazz-syntax",
+]
 
 [[package]]
 name = "bazz-cli"
 version = "0.0.0"
+dependencies = [
+ "bazz-check",
+]
 
 [[package]]
 name = "bazz-syntax"

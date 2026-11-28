@@ -24,6 +24,12 @@ types match, the language rules hold.
 **Contextual keyword.** A word that is special only in one place, like `as`
 in an import. Everywhere else it can be used as a name.
 
+**Cycle.** A path in a graph that leads back to where it started: two
+namespaces that import each other, or a class that inherits from itself.
+
+**Depth-first search.** Exploring a graph by following one path as deep as
+it goes before trying the next. The checker uses it to find cycles.
+
 **Diagnostic.** A message about a problem in the program: a code, a message,
 a position and a hint.
 
@@ -39,6 +45,10 @@ of the program can reach anymore.
 **Grammar.** The rules that say how a language is written: a `while` is the
 word `while`, an expression, then a block.
 
+**Interning.** Storing each distinct value once and handing out a number
+for it, so two values are equal exactly when their numbers are. The
+checker interns types.
+
 **Interpreter (tree-walking).** A program that runs another program by
 visiting its syntax tree node by node.
 
@@ -53,6 +63,9 @@ which rule to follow.
 
 **Maximal munch.** The lexer rule "always take the longest token you can",
 so `>=` is one token, not `>` then `=`.
+
+**Multi-pass.** A compiler that reads the program more than once, each
+reading (a phase) building on the one before.
 
 **Name resolution.** Working out which declaration each name refers to.
 
@@ -71,6 +84,9 @@ precedence climbing.
 **Precedence.** Which operator is applied first: `a + b * c` is
 `a + (b * c)` because `*` has higher precedence than `+`.
 
+**Qualified name.** A name with its namespace in front: `Net.Stream`,
+`Bazzulto.Net.Stream`.
+
 **Recursive descent.** A way to write a parser with one function per
 grammar rule; a rule that contains another calls its function.
 
@@ -80,8 +96,26 @@ garbage collector, the built-ins, panic handling.
 **S-expression.** The notation `(+ a (* b c))`: every node is written as
 `(what its-parts...)`. The tests print syntax trees this way.
 
+**Scope.** The part of a program where a name is visible. A variable's
+scope runs from its declaration to the end of its block.
+
+**Scope chain.** The scopes around a place in the code, innermost first.
+Lookup walks it outwards.
+
+**Script.** The top level of `main.bazz`: its statements run from top to
+bottom.
+
+**Shadowing.** A name in an inner scope that hides the same name of an
+outer scope.
+
+**Side table.** A table kept next to the syntax tree, keyed by the place of
+a node, where a later stage writes what it found out.
+
 **Span.** A token's or node's position in the source file: where it starts
 and where it ends.
+
+**Symbol.** One thing a name can stand for: a class, a function, a field,
+a parameter, a local variable, a namespace.
 
 **Synchronize.** After a syntax error, skip tokens to a place where parsing
 can start fresh: the next `;`, or the `}` of the current block.
@@ -92,7 +126,13 @@ a name, a number, an operator.
 **Type argument.** The type that fills a type parameter: the `Int` in
 `Box<Int>`.
 
+**Type checking.** Making sure every value has a type that fits where it
+is used.
+
 **Type inference.** Working out a type the programmer did not write, as in
 `var x = 5` (x is an `Int`).
 
 **Virtual machine (VM).** A loop that runs bytecode instructions one by one.
+
+**Visibility.** Who may see a declaration: `private`, `protected`,
+`internal` or `public`.
