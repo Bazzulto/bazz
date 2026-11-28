@@ -424,9 +424,13 @@ pub struct Expression {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum ExpressionKind {
-    /// The value is already read from the text, so `0xFF` is 255. A literal
-    /// too large for an Int is reported (E0008) and stored as 0.
-    Integer(i64),
+    /// The value is already read from the text, so `0xFF` is 255. It is an
+    /// `i128` because a literal may be a UInt64 above the largest Int,
+    /// where the checker sees that a UInt64 is expected (spec chapter 3);
+    /// one above the largest Int anywhere else is E0008, reported by the
+    /// checker. A literal too large for any integer type is reported by
+    /// the parser (E0008) and stored as 0.
+    Integer(i128),
     Float(f64),
     /// `'a'`, with its escape decoded.
     Char(char),
@@ -493,6 +497,9 @@ pub enum ExpressionKind {
     DynamicObject(Vec<ObjectField>),
     /// `(a + b)`. Kept so a diagnostic can underline the parentheses too.
     Parenthesized(Box<Expression>),
+    /// `List<Int>` in `typeof(List<Int>)`: a type where only a type can be
+    /// written (spec chapter 8).
+    TypeName(Type),
     /// `color switch { Color.Red => "r", _ => "?" }`.
     Switch {
         subject: Box<Expression>,

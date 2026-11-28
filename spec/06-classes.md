@@ -600,6 +600,26 @@ error[E0021]: the `set` of `Name` is private to Person
   = help: assign it inside Person, or make the `set` public
 ```
 
+The visibility of an accessor must be narrower than the property's, as in
+C#: `private` or `protected` or `internal` on a `public` property,
+`private` on a `protected` or `internal` one. One as wide as the property,
+or wider, would say nothing new or open what the property keeps closed,
+so it is error E0070. `protected` and `internal` open to different code,
+so neither is narrower than the other. A property with no modifier is
+private in a class, and public in an interface.
+
+```text
+error[E0070]: `public set` is not less visible than `Balance`
+ --> main.bazz:2:32
+  |
+2 |   internal Balance: Int { get; public set; }
+  |                                ^^^^^^ `Balance` is internal
+  |
+  = help: an accessor's own visibility must be narrower than its property's; remove `public`, or make the property more visible
+```
+
+The same rule holds for the accessors of an indexer.
+
 A property may be `static`. A static auto property with a `set` would be a
 static field that can change, so it is error E0039, like one
 ([static](#static)).
@@ -671,6 +691,9 @@ It does not take part in inheritance:
 - nothing derives from a struct: naming one as a base is error E0042;
 - it cannot be `abstract`, and has no `protected` members (E0053).
 
+A struct is often made with an [object initializer](#object-initializers):
+`new Point { x = 1, y = 2 }`.
+
 ```text
 error[E0042]: `Point` is a struct, and a struct cannot be a base
  --> main.bazz:2:16
@@ -681,28 +704,51 @@ error[E0042]: `Point` is a struct, and a struct cannot be a base
   = help: make `Point` a class to derive from it, or name an interface here
 ```
 
-### Object initializers
+## Object initializers
 
-`new Point { x = 1, y = 2 }` is an **object initializer**: it creates a
-Point with the constructor that takes no arguments, then sets each field
-or property listed, as an assignment would. Each name must be a field or a
-property of the struct (E0010) that this code may set: a `readonly` field
-is E0014, a property with no `set` is E0049, a member it cannot see is
-E0021, and a value must fit its type (E0043). A name listed twice is E0018.
-The fields are separated by commas, with no comma after the last one.
+```bazz
+class Circle {
+  public radius: Float
+  public color: String = "red"
+}
 
-An object initializer works on a struct. On any other type it is error
-E0067:
+var c = new Circle { radius = 2.0 }
+var p = new Point { x = 1, y = 2 }
+```
+
+`new Circle { radius = 2.0 }` is an **object initializer**: it creates a
+Circle with the constructor that takes no arguments, then sets each field
+or property listed, as an assignment would. It works on any class or
+struct that can be created with `new T()`; one that cannot, such as an
+abstract class or a class whose constructors all take arguments, is the
+same error as `new T()` would be (E0047, E0044).
+
+Each name must be a field or a property of the type (E0010) that this code
+may set: a `readonly` field is E0014, a property with no `set` is E0049, a
+member it cannot see is E0021, and a value must fit its type (E0043). A
+name listed twice is E0018. The fields are separated by commas, with no
+comma after the last one.
+
+Bazz has no implicit default values: a field holds what you gave it. So
+every field of the type without an initial value must get one, either from
+the constructor that takes no arguments or from the initializer. A field
+that gets neither is error E0068:
 
 ```text
-error[E0067]: an object initializer needs a struct
- --> main.bazz:4:15
+error[E0068]: `new Circle { ... }` leaves `radius` without a value
+ --> main.bazz:6:13
   |
-4 | var box = new Box { size = 2 }
-  |               ^^^ `Box` is not a struct
+6 | var c = new Circle { color = "blue" }
+  |             ^^^^^^ it has no initial value, and the constructor does not set it
   |
-  = help: call a constructor, `new Box(...)`, and set the fields after it
+  = help: list it, as in `new Circle { radius = ... }`, or give it a value where it is declared
 ```
+
+A field of a base class is the base constructor's to set, so the rule
+looks at the fields the type declares itself. Without an initializer,
+`new Circle()` falls under the [definite assignment
+rule](04-declarations.md#assign-before-you-read) instead: its constructor
+must set every field that has no initial value.
 
 ## Enums
 
@@ -737,9 +783,21 @@ their names are PascalCase.
 Every enum is backed by an Int. A value takes the number after the one
 before it, starting at 0, unless it says otherwise: `Open = 1`. A number
 written there must be an Int known at compile time, like a
-[constant](04-declarations.md#constants-const) (E0033, E0043).
+[constant](04-declarations.md#constants-const) (E0033, E0043). Two values
+may share a number, as in C#: `Low = 1, Minimum = 1`.
 `value.ToInt()` gives the number; `ToString()` gives the name, `"Green"`,
 and is what `Console.WriteLine` prints.
+
+The other way, from a number to a value, can fail: not every Int is the
+number of a value. So every enum has a static `FromInt(n: Int)`, which
+returns a result, `(Color, Error)`, with an Error when no value has that
+number ([chapter 9](09-errors.md)). When several values share the number,
+it gives the first of them.
+
+```bazz
+var c, err = Color.FromInt(2)          // Color.Blue, null
+var d = Color.FromInt(7).OrElse(Color.Red)
+```
 
 Unlike C#, an enum may declare methods, after its values. Inside one,
 `this` is the value the method was called on, so `Color.Red.ToHex()` runs

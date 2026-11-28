@@ -99,3 +99,36 @@ fn a_type_in_parentheses_before_an_arrow_is_read_both_ways() {
         "(class C (property public Pair:(String, Int) (=> (tuple (string \"a\") 1))))"
     );
 }
+
+#[test]
+fn an_accessor_is_less_visible_than_its_property_e0070() {
+    for ok in [
+        "class C {\n  public P: Int { get; private set; }\n}",
+        "class C {\n  public P: Int { get; internal set; }\n}",
+        "class C {\n  internal P: Int { get; private set; }\n}",
+        "class C {\n  public this[i: Int]: Int {\n    get { return i }\n    protected set { }\n  }\n}",
+        "interface I1 {\n  P: Int { get; internal set; }\n}",
+    ] {
+        assert_eq!(codes(ok), Vec::<&str>::new(), "{ok}");
+    }
+    for wrong in [
+        "class C {\n  P: Int { get; private set; }\n}",
+        "class C {\n  public P: Int { get; public set; }\n}",
+        "class C {\n  protected P: Int { get; internal set; }\n}",
+        "class C {\n  internal P: Int { public get; set; }\n}",
+    ] {
+        assert_eq!(codes(wrong), ["E0070"], "{wrong}");
+    }
+    assert_eq!(
+        rendered("class C {\n  P: Int { get; private set; }\n}"),
+        "\
+error[E0070]: `private set` is not less visible than `P`
+ --> main.bazz:2:17
+  |
+2 |   P: Int { get; private set; }
+  |                 ^^^^^^^ `P` is private
+  |
+  = help: an accessor's own visibility must be narrower than its property's; remove `private`, or make the property more visible
+"
+    );
+}

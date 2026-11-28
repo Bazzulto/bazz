@@ -270,7 +270,7 @@ Each operator works on some types only:
   give back; an Int and a Float give a Float
   ([chapter 3](03-types.md#sized-numbers)). `+` also joins two Strings;
 - `<`, `<=`, `>` and `>=` on two numbers of the same type, or an Int and a
-  Float;
+  Float, and on two Chars, by their code points;
 - `==` and `!=` on two values where one fits the other's type
   ([chapter 3](03-types.md#equality));
 - `!`, `&&` and `||` on Bools; `-x` on a signed number; `typeof` on any
@@ -531,6 +531,48 @@ var same = "\{0} has \{1} items".Format("cart", 3)
 
 For a message known where it is written, interpolation is shorter:
 `"{name} has {count} items"`.
+
+A template may hold a literal brace too: `{{` is a `{` and `}}` a `}`, in
+the text the template has while the program runs. In a string literal,
+each brace is escaped, so the template `{{` is written `"\{\{"`. Any
+other brace, a lone `{` or `}`, or one around something that is not a
+number such as `{name}`, is a mistake in the template.
+
+Each placeholder needs its argument: `{1}` needs two arguments, because
+they count from 0. When the template is known at compile time (a string
+literal with no interpolation, or a constant holding one), a placeholder
+with no argument is error E0069, and so is a brace that is not a
+placeholder, `{{` or `}}`:
+
+```text
+error[E0069]: the template has a placeholder {1}, but 1 argument is given
+ --> main.bazz:1:26
+  |
+1 | var line = String.Format("\{0} has \{1} items", "cart")
+  |                          ^^^^^^^^^^^^^^^^^^^^^ placeholder {1} needs argument number 1, counting from 0
+  |
+  = help: pass one argument for each placeholder, or number the placeholders from 0
+```
+
+```text
+error[E0069]: the template has `{name}`, which is not a placeholder
+ --> main.bazz:1:23
+  |
+1 | var a = String.Format("\{name}", 1)
+  |                       ^^^^^^^^^ a placeholder is a number in braces, such as {0}
+  |
+  = help: write a literal brace twice, {{ or }}, or number the placeholder: {0}
+```
+
+A template read while the program runs cannot be checked before it runs,
+so there the same mistakes are a [panic](10-panics.md). When a List is
+passed as the `params` List itself
+([chapter 4](04-declarations.md#any-number-of-arguments-params)), the
+number of arguments is only known while the program runs, so it is
+checked then too.
+
+Format specifiers, such as `{0:N2}` for a number with two decimals, are on
+the [roadmap](12-roadmap.md).
 
 ## Commas separate, they never end
 

@@ -466,10 +466,16 @@ way.
 a Byte), and keeps arithmetic between equal types. `properties.rs` checks
 the accessors of properties and indexers, and who may assign them.
 `switch.rs` checks the patterns of a `switch` and the enum values it leaves
-out, and `enums.rs` the values of each enum.
+out, and `enums.rs` the values of each enum. `initializers.rs` checks
+`new T { ... }`, including the fields that would get no value (E0068), and
+`format.rs` the placeholders of a format template known at compile time
+(E0069). A constant expression such as `MAX * 2` adapts to a sized type
+like a literal: `numbers.rs` works out its value from the constants it
+uses.
 
-Not implemented yet: naming a library type through its namespace, as in
-`Bazzulto.Console`; the implicit import makes the bare name work.
+`Bazzulto` is a namespace too (`Program::library_namespace`), so a
+qualified name such as `Bazzulto.Console` reaches the library's type even
+where a declaration of your own hides the bare name.
 
 ## What the checker writes back
 
@@ -541,10 +547,12 @@ The tree stays exactly what the parser built.
 | E0060 | a namespace of your own inside `Bazzulto` | A |
 | E0061 | a call that two overloads fit equally well | C |
 | E0062 | a call that no overload fits | C |
-| E0063 | a number literal too large for its sized type | C |
+| E0008 | an integer literal above the largest Int where no UInt64 is expected | C |
+| E0063 | a number literal or constant too large for its sized type | C |
 | E0065 | `base.M()` on an abstract method | C |
 | E0066 | a `switch` pattern that is not a constant, an enum value or `_` | C |
-| E0067 | an object initializer on a type that is not a struct | C |
+| E0068 | an object initializer leaves a field with no value | C |
+| E0069 | a placeholder with no argument in a known format template | C |
 | W0001 | a file's namespace does not match its folder | A |
 | W0002 | an import is never used | B |
 | W0003 | `internal` on a top-level declaration | A |

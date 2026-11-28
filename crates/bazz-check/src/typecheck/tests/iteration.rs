@@ -74,3 +74,13 @@ fn two_names_take_a_position_over_a_list_and_pairs_elsewhere() {
     );
     assert_eq!(script_codes("for i, c in \"abc\" { }\n"), ["E0043"]);
 }
+
+#[test]
+fn chars_compare_by_code_point() {
+    assert_eq!(
+        script_codes("var c = 'q'\nvar lower = c >= 'a' && c <= 'z'\n"),
+        OK
+    );
+    assert_eq!(script_codes("var c = 'q'\nvar n = c < 5\n"), ["E0045"]);
+    assert_eq!(script_codes("var c = 'q'\nvar n = c + 'a'\n"), ["E0045"]);
+}

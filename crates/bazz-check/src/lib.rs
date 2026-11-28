@@ -27,6 +27,9 @@
 //! TODO(check): phase D. It walks the bodies again with the types of
 //! phase C (`Program::expression_types`) and checks the rules that follow
 //! the paths of the code: a variable read before it is assigned (E0013),
+//! a constructor that can end with a field still unset (E0013 too, so
+//! `new T()` with no initializer never makes an object whose field holds
+//! nothing),
 //! a function that can reach its end without `return`, `break` and
 //! `continue` outside a loop, `defer` at the top level, unreachable code.
 

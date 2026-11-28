@@ -20,8 +20,8 @@
 //!   and the overload they mean, the members of a value, properties and
 //!   indexers, and the built-in library (the one place that knows its
 //!   names);
-//! - `numbers`, `switch` and `enums`: sized numbers, `switch`, and the
-//!   values of enums;
+//! - `numbers`, `switch`, `enums` and `format`: sized numbers, `switch`,
+//!   the values of enums, and the templates of `String.Format`;
 //! - `relations`: when a type fits another, and generic substitution;
 //! - `narrowing` and `unstable`: what the checks in `if` conditions tell
 //!   about `null`, and which variables they cannot tell about;
@@ -42,8 +42,10 @@ mod constants;
 mod constructors;
 mod enums;
 mod expressions;
+mod format;
 mod implementations;
 mod inference;
+mod initializers;
 mod library;
 mod members;
 mod narrowing;
@@ -139,6 +141,10 @@ pub(crate) struct Frame {
     pub(crate) result: Option<TypeId>,
     /// For a lambda that infers its result: the type of its first `return`.
     pub(crate) returned: Option<TypeId>,
+    /// False for a lambda whose result is not written: `.Try()` needs a
+    /// result written with an Error (spec chapter 9), even where the place
+    /// the lambda goes expects one.
+    pub(crate) written: bool,
 }
 
 impl Frame {
@@ -147,6 +153,7 @@ impl Frame {
             name,
             result,
             returned: None,
+            written: true,
         }
     }
 }

@@ -1,5 +1,6 @@
 // Broken on purpose: characters, sized numbers, overloads, enums,
-// switch, structs and doc comments. Bazz rejects this before it runs.
+// switch, properties, initializers, templates and doc comments. Bazz
+// rejects this before it runs.
 /// Documents nothing: a blank line follows.
 
 function Show(x: Int) String { return "int" }
@@ -36,7 +37,11 @@ class Square : Shape {
 }
 
 class Box {
-  public size: Int = 0
+  public size: Int
+  public label: String = "box"
+  public Weight: Int { get; public set; }   // not narrower than the property
 }
 
-var box = new Box { size = 2 }     // a class, not a struct
+var box = new Box { label = "big" }   // size gets no value
+
+var line = String.Format("\{0} has \{1} items", "cart")   // no argument for {1}

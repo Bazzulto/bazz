@@ -27,18 +27,17 @@ fn the_largest_and_smallest_int_are_accepted() {
 }
 
 #[test]
-fn an_integer_above_the_int_maximum_is_e0008() {
+fn an_integer_above_every_integer_type_is_e0008() {
+    // Between the largest Int and the largest UInt64 the parser keeps the
+    // value: only the checker knows whether a UInt64 is expected there.
     for source in [
         "9223372036854775808",
-        "99999999999999999999999",
         "0x8000_0000_0000_0000",
-        "0b1000000000000000000000000000000000000000000000000000000000000000",
-        "-9223372036854775809",
-        // Only the decimal digits of 2^63 right after a minus are the smallest Int.
-        "-0x8000_0000_0000_0000",
-        // Postfix binds tighter than `-`, so the literal stands alone here.
-        "-9223372036854775808.ToString()",
+        "18446744073709551615",
     ] {
+        assert_eq!(codes(source), Vec::<&str>::new(), "{source}");
+    }
+    for source in ["18446744073709551616", "99999999999999999999999"] {
         assert_eq!(codes(source), vec!["E0008"], "{source}");
     }
 }
@@ -54,15 +53,15 @@ fn the_smallest_int_with_a_method_needs_parentheses() {
 #[test]
 fn e0008_for_a_decimal_literal() {
     assert_eq!(
-        rendered("var big = 9223372036854775808"),
+        rendered("var big = 99999999999999999999999"),
         "\
-error[E0008]: `9223372036854775808` is too large for an Int
+error[E0008]: `99999999999999999999999` is too large for any integer type
  --> main.bazz:1:11
   |
-1 | var big = 9223372036854775808
-  |           ^^^^^^^^^^^^^^^^^^^ the largest Int is 9223372036854775807
+1 | var big = 99999999999999999999999
+  |           ^^^^^^^^^^^^^^^^^^^^^^^ the largest integer, a UInt64, is 18446744073709551615
   |
-  = help: use a smaller number; an Int is 64-bit and signed
+  = help: use a smaller number; for a value this large, use a Float
 "
     );
 }

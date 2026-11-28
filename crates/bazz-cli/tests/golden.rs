@@ -43,8 +43,8 @@ const IMPLEMENTED: &[&str] = &[
     "E0037", "E0038", "E0039", "E0040", "E0041", "E0042", "E0043", "E0044", "E0045", "E0046",
     "E0047", "E0048", "E0049", "E0050", "E0051", "E0052", "E0053", "E0054", "E0055", "E0056",
     "E0057", "E0058", "E0059", "E0060", "E0061", "E0062", "E0063", "E0064", "E0065", "E0066",
-    "E0067", "W0001", "W0002", "W0003", "W0004", "W0005", "W0006", "W0007", "W0008", "W0009",
-    "W0010", "W0011",
+    "E0068", "E0069", "E0070", "W0001", "W0002", "W0003", "W0004", "W0005", "W0006", "W0007",
+    "W0008", "W0009", "W0010", "W0011",
 ];
 
 /// Runs `bazz <command> <file>` from inside tests/golden/, so diagnostics
@@ -147,6 +147,21 @@ fn programs_with_implemented_errors_fail_with_exactly_their_err() {
         assert!(!output.status.success(), "{}", program.display());
     }
     assert!(checked > 0, "no golden program is checkable yet");
+}
+
+/// `--release` changes how a program runs, not what the checker finds:
+/// `bazz check --release` prints exactly what `bazz check` prints.
+#[test]
+fn the_release_flag_does_not_change_what_check_reports() {
+    let program = golden_directory().join("11-feature-checks.bazz");
+    let debug = bazz("check", &program);
+    let release = Command::new(env!("CARGO_BIN_EXE_bazz"))
+        .args(["check", "--release", "11-feature-checks.bazz"])
+        .current_dir(golden_directory())
+        .output()
+        .expect("the bazz binary starts");
+    assert_eq!(release.stderr, debug.stderr);
+    assert_eq!(release.status.success(), debug.status.success());
 }
 
 // TODO(vm): remove #[ignore] once `bazz run` runs programs.

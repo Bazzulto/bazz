@@ -138,12 +138,31 @@ it has a rule ordinary methods do not:
 - `.Try()` is valid only inside a function, or fallible constructor, whose
   last result is `Error`. Anywhere else, there is no Error result to pass
   the failure to, and it is error E0015.
+- Inside a lambda, `.Try()` is valid only when the lambda **writes** its
+  result, and that result ends with `Error`:
+  `(n: Int) (Int, Error) => { ... }`. A lambda that infers its result is
+  E0015 even where the place it goes expects an Error: whether a lambda
+  can make its caller return should be visible in the lambda itself.
 
 ```bazz
 function Half(n: Int) Int {
   return Divide(n, 2).Try()     // error E0015: Half returns Int
 }
 ```
+
+```text
+error[E0015]: `.Try()` is used in a lambda that does not declare an Error result
+ --> main.bazz:2:37
+  |
+2 | var half = (n: Int) => Divide(n, 2).Try()
+  |                                     ^^^^^ this lambda does not write its result
+  |
+  = help: write the result after the parameters, such as `(x: Int) (Int, Error) => ...`, or handle the Error here with .OrElse(...) or .OrPanic(...)
+```
+
+On a result with several values, `.Try()` gives them all, as a tuple:
+`Split(text).Try()` on a `(String, String, Error)` gives a
+`(String, String)`.
 
 ## OrElse, OrPanic and MapError
 

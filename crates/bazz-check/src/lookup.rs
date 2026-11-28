@@ -228,6 +228,9 @@ impl Walker<'_> {
                 }
             }
         }
+        if matches.is_empty() && texts.len() > 1 && texts[0] == "Bazzulto" {
+            return Some(self.library_qualified(names, &texts, want));
+        }
         // The longest qualifier wins: `MyApp.Net.Stream` is the `Stream`
         // of `MyApp.Net` even if a namespace is also called `MyApp`.
         let length = matches.iter().map(|&(length, _, _)| length).max()?;
@@ -261,6 +264,28 @@ impl Walker<'_> {
             None => self.not_in_namespace(namespace, name),
         }
         Some(length)
+    }
+
+    /// `Bazzulto.Console`: a name of the library, named through its
+    /// namespace. It reaches the library's declaration even where one of
+    /// your own has the same name (spec chapter 11). Returns where the name
+    /// after `Bazzulto` is in `names`.
+    fn library_qualified(&mut self, names: &[Span], texts: &[&str], want: Want) -> usize {
+        let namespace = self.context.program.library_namespace;
+        self.record(names[0], self.context.program.namespace(namespace).symbol);
+        let found = self
+            .context
+            .program
+            .namespace(namespace)
+            .declarations
+            .get(texts[1])
+            .copied()
+            .filter(|&symbol| self.fits(symbol, want));
+        match found {
+            Some(symbol) => self.record(names[1], symbol),
+            None => self.not_in_namespace(namespace, names[1]),
+        }
+        1
     }
 
     /// Reports a lookup that did not find a visible symbol.

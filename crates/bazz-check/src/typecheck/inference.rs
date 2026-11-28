@@ -208,6 +208,7 @@ impl Checker<'_> {
             self.set_symbol_type(parameter.name, ty);
             types.push(ty);
         }
+        let written = result.is_some();
         let declared = match result {
             Some(written) => {
                 let written = self.written(written);
@@ -220,7 +221,10 @@ impl Checker<'_> {
         let known = std::mem::take(&mut self.known);
         let result = match body {
             LambdaBody::Expression(body) => {
-                self.frames.push(Frame::new("this lambda".into(), declared));
+                self.frames.push(Frame {
+                    written,
+                    ..Frame::new("this lambda".into(), declared)
+                });
                 let ty = self.expression(body, declared);
                 self.frames.pop();
                 match declared {
@@ -232,7 +236,10 @@ impl Checker<'_> {
                 }
             }
             LambdaBody::Block(block) => {
-                self.frames.push(Frame::new("this lambda".into(), declared));
+                self.frames.push(Frame {
+                    written,
+                    ..Frame::new("this lambda".into(), declared)
+                });
                 self.block(block);
                 let frame = self.frames.pop().expect("the lambda's frame");
                 declared.or(frame.returned).unwrap_or(self.common.nothing)

@@ -181,7 +181,13 @@ impl Checker<'_> {
             .program
             .expression_types
             .insert((self.file, callee.span), shown);
-        self.check_arguments(&found, &explicit, arguments, call.span)
+        let ty = self.check_arguments(&found, &explicit, arguments, call.span);
+        if let ExpressionKind::Member { object, .. } = &callee.kind {
+            if found.name == "Format" && found.symbol.is_none() {
+                self.format_template(&found, object, arguments);
+            }
+        }
+        ty
     }
 
     /// What a member called with `arguments` calls: the method, the one
@@ -248,11 +254,24 @@ impl Checker<'_> {
         let Some(frame) = self.frames.last() else {
             return;
         };
-        let result = frame.result;
-        if result.is_some_and(|result| self.context.program.types.is_result(result)) {
+        let (result, written) = (frame.result, frame.written);
+        let is_result = result.is_some_and(|result| self.context.program.types.is_result(result));
+        if is_result && written {
             return;
         }
         let name = frame.name.clone();
+        if !written {
+            self.report(
+                Diagnostic::error(
+                    "E0015",
+                    "`.Try()` is used in a lambda that does not declare an Error result",
+                    span,
+                    "this lambda does not write its result",
+                )
+                .with_help("write the result after the parameters, such as `(x: Int) (Int, Error) => ...`, or handle the Error here with .OrElse(...) or .OrPanic(...)"),
+            );
+            return;
+        }
         let returns = match result {
             Some(result) if self.get(result) != Type::Nothing => self.show(result),
             Some(_) => "nothing".to_string(),
@@ -271,7 +290,7 @@ impl Checker<'_> {
             _ if name.starts_with("the constructor") => {
                 "declare the constructor `new(...) Error`, or handle the Error here with .OrElse(...) or .OrPanic(...)".to_string()
             }
-            "the script" | "this lambda" => {
+            "the script" => {
                 "handle the Error here with .OrElse(...) or .OrPanic(...)".to_string()
             }
             _ => format!("make {name} return {fix}, or handle the Error here with .OrElse(...) or .OrPanic(...)"),
@@ -296,7 +315,7 @@ impl Checker<'_> {
         arguments: &[Expression],
         span: Span,
     ) -> TypeId {
-        let Some(parameters) = self.parameters_for(callee, arguments.len()) else {
+        let Some(parameters) = self.parameters_of_call(callee, arguments) else {
             self.argument_count(callee, arguments.len(), span);
             for argument in arguments {
                 self.expression(argument, None);
@@ -361,6 +380,41 @@ impl Checker<'_> {
     /// themselves, or, with `params`, the fixed ones and then the element
     /// type of the `params` List once for each argument left over. `None`
     /// when `count` cannot match.
+    /// The parameter type of each argument of a call, as `parameters_for`
+    /// says, except that a List of exactly the `params` type, in the
+    /// place of the `params` parameter, is passed as that List, not
+    /// collected as one element of a new one (spec chapter 4).
+    pub(crate) fn parameters_of_call(
+        &mut self,
+        callee: &Callee,
+        arguments: &[Expression],
+    ) -> Option<Vec<TypeId>> {
+        if self.passes_params_list(callee, arguments) {
+            return Some(callee.parameters.clone());
+        }
+        self.parameters_for(callee, arguments.len())
+    }
+
+    /// Is the last argument a List of exactly the `params` type? It is
+    /// typed once to see, without reporting anything; the call checks it
+    /// again the normal way.
+    pub(crate) fn passes_params_list(&mut self, callee: &Callee, arguments: &[Expression]) -> bool {
+        let (Some(&list), Some(last)) = (callee.parameters.last(), arguments.last()) else {
+            return false;
+        };
+        if !callee.params || arguments.len() != callee.parameters.len() || is_lambda(last) {
+            return false;
+        }
+        if !matches!(self.get(list), Type::List(_)) || self.mentions(list, &callee.type_parameters)
+        {
+            return false;
+        }
+        let saved = self.context.diagnostics.len();
+        let ty = self.expression(last, Some(list));
+        self.context.diagnostics.truncate(saved);
+        ty == list
+    }
+
     pub(crate) fn parameters_for(&self, callee: &Callee, count: usize) -> Option<Vec<TypeId>> {
         if !callee.params {
             return (count == callee.parameters.len()).then(|| callee.parameters.clone());

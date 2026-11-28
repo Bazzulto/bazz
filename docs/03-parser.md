@@ -406,12 +406,15 @@ an integer that is too large, an assignment to something that cannot be
 assigned. For those, the parser reports and carries on normally, without
 panic mode.
 
-## E0008: an integer too large for an Int
+## E0008: an integer too large
 
-An `Int` holds values from `-9223372036854775808` to `9223372036854775807`.
-The lexer reads `9223372036854775808` as an ordinary integer token. Whether
-it fits is decided here, because only the parser knows what stands in front
-of it.
+An `Int` holds values from `-9223372036854775808` to `9223372036854775807`,
+and a `UInt64` up to `18446744073709551615`. The lexer reads any run of
+digits as an ordinary integer token. The parser reads its value, as an
+`i128`, and reports only a literal above the largest UInt64, which no
+integer type can hold. A literal between the two largest values is fine
+where a UInt64 is expected, and only the checker knows what is expected
+there, so the checker reports it anywhere else, with the same code:
 
 ```text
 error[E0008]: `0x8000_0000_0000_0000` is too large for an Int
@@ -420,14 +423,14 @@ error[E0008]: `0x8000_0000_0000_0000` is too large for an Int
 6 | var huge = 0x8000_0000_0000_0000
   |            ^^^^^^^^^^^^^^^^^^^^^ the largest Int is 0x7FFF_FFFF_FFFF_FFFF (9223372036854775807)
   |
-  = help: use a smaller number; an Int is 64-bit and signed
+  = help: use a smaller number, or declare a UInt64 for a larger one: `var n: UInt64 = ...`
 ```
 
 The special case: a minus sign is not part of a number (spec chapter 2), so
 `-9223372036854775808` is `-` applied to `9223372036854775808`, which does
 not fit on its own. The smallest Int could not be written at all. So right
 after a unary `-`, the parser accepts exactly those digits and folds the two
-tokens into one literal, the smallest Int. It does this only when nothing
+tokens into one literal, the smallest Int, which the checker then accepts. It does this only when nothing
 postfix follows: `-9223372036854775808.ToString()` means
 `-(9223372036854775808.ToString())`, where the literal stands alone, so it
 is still E0008. The special case accepts only the decimal spelling:
@@ -472,10 +475,11 @@ W0010 at the end of the file.
 | E0053 | a modifier is repeated, or does not apply to the declaration | `readonly function F()` |
 | E0054 | a top-level import comes after a declaration or a statement | `var x = 1` then `import A` |
 | W0010 | a doc comment that documents nothing | `/// Note.` before a statement |
+| E0070 | an accessor no narrower than its property | `P: Int { get; public set; }` |
 | W0007 | modifiers in an order other than visibility, static, abstract, override, readonly | `static public x: Int` |
 | W0008 | `public` on an interface method, where it is already the default | `public function F()` in an interface |
 | W0009 | `internal` on a method of an internal interface | `internal function F()` in an interface with no modifier |
-| E0008 | an integer literal above the Int maximum | `9223372036854775808` |
+| E0008 | an integer literal above the UInt64 maximum (the checker reports one above the Int maximum where no UInt64 is expected) | `99999999999999999999999` |
 
 They are registered in [STYLE.md](../STYLE.md#the-code-registry), and each
 one has a rendered example in the spec chapter it enforces.

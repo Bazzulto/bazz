@@ -1,9 +1,8 @@
-//! Constructors: `new C(...)`, `new Point { x = 1 }`, `base(...)`, and the
-//! rule that a derived class runs the constructor of its base (spec
-//! chapter 6).
+//! Constructors: `new C(...)`, `base(...)`, and the rule that a derived
+//! class runs the constructor of its base (spec chapter 6). Object
+//! initializers, `new Point { x = 1 }`, are in `initializers.rs`.
 //!
-//! Entry points: `Checker::new_object`, `Checker::initializer`,
-//! `Checker::base_call_required`, and `base(...)`, which `calls.rs` turns
+//! Entry points: `Checker::new_object`, `Checker::base_call_required`, and `base(...)`, which `calls.rs` turns
 //! into a call of the base constructor. A class may have several
 //! constructors; a call picks one the way it picks an overload
 //! (`overloads.rs`).
@@ -13,18 +12,14 @@
 //! constructor declared `new(...) Error` can fail, so `new File(path)` is
 //! a result, `(File, Error)`, and is used like one (spec chapter 9).
 
-use std::collections::HashMap;
-
-use bazz_syntax::ast::{self, Expression, ExpressionKind, ObjectField};
+use bazz_syntax::ast::{self, Expression};
 use bazz_syntax::diagnostic::Diagnostic;
 use bazz_syntax::span::Span;
 
-use crate::symbols::{SymbolId, SymbolKind};
+use crate::symbols::SymbolId;
 use crate::types::{Type, TypeId};
 
 use super::calls::Callee;
-use super::members::Member;
-use super::report::Place;
 use super::Checker;
 
 impl Checker<'_> {
@@ -106,106 +101,6 @@ impl Checker<'_> {
                 self.context.program.types.result(pair)
             }
             false => ty,
-        }
-    }
-
-    /// `new Point { x = 1, y = 2 }`: an object made by the constructor that
-    /// takes nothing, then each listed field or property set, as by an
-    /// assignment (spec chapter 6, "Structs"). It works on structs; on any
-    /// other type it is E0067.
-    pub(crate) fn initializer(&mut self, written: &ast::Type, fields: &[ObjectField]) -> TypeId {
-        let ty = self.written(written);
-        let symbol = match self.get(ty) {
-            Type::Class { symbol, .. } if self.context.program.is_struct(symbol) => symbol,
-            other => {
-                if other != Type::Unknown {
-                    let shown = self.show(ty);
-                    self.report(
-                        Diagnostic::error(
-                            "E0067",
-                            "an object initializer needs a struct",
-                            written.span,
-                            format!("`{shown}` is not a struct"),
-                        )
-                        .with_help(format!(
-                            "call a constructor, `new {shown}(...)`, and set the fields after it"
-                        )),
-                    );
-                }
-                for field in fields {
-                    self.expression(&field.value, None);
-                }
-                return self.common.unknown;
-            }
-        };
-        let made = self.new_object(written, &[], written.span);
-        let map = self.arguments_of(ty);
-        let mut seen: HashMap<&str, Span> = HashMap::new();
-        for field in fields {
-            let text = self.text(field.name);
-            if let Some(&first) = seen.get(text) {
-                let diagnostic = crate::duplicate(
-                    self.files,
-                    (self.file, field.name),
-                    text,
-                    (self.file, first),
-                );
-                self.report(diagnostic);
-            }
-            seen.insert(text, field.name);
-            let expected = self.initialized(symbol, field.name, &map);
-            let found = self.expression(&field.value, expected);
-            if let Some(expected) = expected {
-                self.expect(found, expected, &field.value, Place::Variable(text));
-            }
-        }
-        made
-    }
-
-    /// The type a field of an initializer must have, or `None` when it
-    /// cannot be set there (reported).
-    fn initialized(
-        &mut self,
-        class: SymbolId,
-        name: Span,
-        map: &super::relations::Bindings,
-    ) -> Option<TypeId> {
-        let text = self.text(name);
-        let Some(member) = self.context.program.find_member(class, text) else {
-            let shown = self.name_of(class).to_string();
-            self.report(
-                Diagnostic::error(
-                    "E0010",
-                    format!("`{text}` is not defined in {shown}"),
-                    name,
-                    format!("{shown} has no field with this name"),
-                )
-                .with_help(
-                    "check the spelling; an initializer sets the fields the struct declares",
-                ),
-            );
-            return None;
-        };
-        self.visible_member(member, name);
-        match self.context.program.symbol(member).kind {
-            SymbolKind::Field => {
-                let target = Expression {
-                    kind: ExpressionKind::Name,
-                    span: name,
-                };
-                self.readonly(member, &target, false);
-            }
-            SymbolKind::Property => {
-                self.settable(member, name, false);
-            }
-            _ => {
-                self.cannot_assign(member, name);
-                return None;
-            }
-        }
-        match self.declared_member(member, map) {
-            Member::Value(ty) => Some(ty),
-            _ => None,
         }
     }
 

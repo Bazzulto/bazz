@@ -128,3 +128,82 @@ fn every_value_has_equals_hash_code_and_to_string() {
     let source = "class P { }\nvar p = new P()\nvar same: Bool = p.Equals(null)\nvar h: Int = 5.HashCode()\nvar t: String = 'c'.ToString()\nvar e = (1, 2).Equals((1, 2))\n";
     assert_eq!(script_codes(source), Vec::<&str>::new());
 }
+
+#[test]
+fn a_known_template_needs_an_argument_for_each_placeholder_e0069() {
+    let ok = "const TEMPLATE = \"\\{0} of \\{1}\"\nvar a = String.Format(\"\\{0} and \\{1}\", 1, 2)\nvar b = TEMPLATE.Format(1, 2)\nvar c = Error.Format(TEMPLATE, 1, 2)\nvar d = String.Format(\"\\{\\{2}} \\{0}\", 1)\n";
+    assert_eq!(script_codes(ok), OK);
+    assert_eq!(
+        script_codes("var a = String.Format(\"\\{0} and \\{1}\", 1)\n"),
+        ["E0069"]
+    );
+    assert_eq!(
+        script_codes("const T = \"\\{3}\"\nvar a = T.Format(1)\n"),
+        ["E0069"]
+    );
+    // A template read while the program runs is checked then.
+    assert_eq!(
+        script_codes("function Read() String { return \"\" }\nvar a = String.Format(Read(), 1)\n"),
+        OK
+    );
+    assert_eq!(
+        rendered(&[("main.bazz", "var line = String.Format(\"\\{0} has \\{1} items\", \"cart\")\n")]),
+        "\
+error[E0069]: the template has a placeholder {1}, but 1 argument is given
+ --> main.bazz:1:26
+  |
+1 | var line = String.Format(\"\\{0} has \\{1} items\", \"cart\")
+  |                          ^^^^^^^^^^^^^^^^^^^^^ placeholder {1} needs argument number 1, counting from 0
+  |
+  = help: pass one argument for each placeholder, or number the placeholders from 0
+"
+    );
+}
+
+#[test]
+fn a_library_name_can_be_qualified_with_bazzulto() {
+    let own = "class Console {\n  public static function WriteLine(value: Int) { }\n}\n";
+    let source = format!("{own}Console.WriteLine(1)\nBazzulto.Console.WriteLine(\"text\")\nvar n: Bazzulto.Int = Bazzulto.Int.Parse(\"1\").OrElse(0)\nvar e = new Bazzulto.Error(\"no\")\n");
+    assert_eq!(script_codes(&source), OK);
+    assert_eq!(
+        script_codes(&format!("{own}Console.WriteLine(\"text\")\n")),
+        ["E0043"]
+    );
+    assert_eq!(script_codes("Bazzulto.Nothing.F()\n"), ["E0010"]);
+}
+
+#[test]
+fn typeof_takes_a_type_name_too() {
+    let source = "class Shape { }\nenum Color { Red }\nvar a = typeof(Object).Base\nvar b = typeof(List<Int>).Name\nvar c = typeof Int\nvar d = typeof(Shape).Fields\nvar e = typeof(Color)\nvar f = typeof(Bazzulto.Console).Name\n";
+    assert_eq!(script_codes(source), OK);
+    assert_eq!(type_of(source, "typeof(List<Int>)"), "Type");
+    // Anywhere else a type name is not a value.
+    assert_eq!(script_codes("var a = Object\n"), ["E0043"]);
+}
+
+#[test]
+fn a_known_template_has_no_stray_brace_e0069() {
+    for wrong in ["\\{x}", "a \\{ b", "a \\} b", "\\{0:N2}"] {
+        let source = format!("var a = String.Format(\"{wrong}\", 1)\n");
+        assert_eq!(script_codes(&source), ["E0069"], "{wrong}");
+    }
+    assert_eq!(
+        rendered(&[("main.bazz", "var a = String.Format(\"\\{name}\", 1)\n")]),
+        "\
+error[E0069]: the template has `{name}`, which is not a placeholder
+ --> main.bazz:1:23
+  |
+1 | var a = String.Format(\"\\{name}\", 1)
+  |                       ^^^^^^^^^ a placeholder is a number in braces, such as {0}
+  |
+  = help: write a literal brace twice, {{ or }}, or number the placeholder: {0}
+"
+    );
+}
+
+#[test]
+fn typeof_takes_a_type_parameter() {
+    let source = "class Box<T> {\n  public function Kind() Type { return typeof(T) }\n}\nfunction Name<T>(x: T) String { return typeof(T).Name }\n";
+    assert_eq!(script_codes(source), OK);
+    assert_eq!(type_of(source, "typeof(T).Name"), "String");
+}

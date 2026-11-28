@@ -181,7 +181,8 @@ fn floats_need_a_digit_on_both_sides() {
 
 #[test]
 fn a_huge_integer_is_not_the_lexers_problem() {
-    // E0008 is reported by the parser, which knows about a unary minus.
+    // E0008 is reported later, by the parser and the checker, which know
+    // about a unary minus and the type that is expected.
     assert_eq!(kinds("9223372036854775808"), vec![Integer, SEMI, EndOfFile]);
 }
 
@@ -539,7 +540,7 @@ fn the_valid_golden_programs_have_no_lexical_errors() {
 #[test]
 fn golden_10_starts_with_the_lexer_diagnostics() {
     // The .err file holds every diagnostic of the program. The lexer's
-    // come first (E0006, E0007); the parser adds E0008 after them.
+    // come first (E0006, E0007); the checker adds E0008 after them.
     let source = golden("10-literal-errors.bazz");
     let expected = golden("10-literal-errors.err");
     let (_, _, diagnostics) = lex(&source);

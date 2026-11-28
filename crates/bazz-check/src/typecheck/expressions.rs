@@ -32,6 +32,7 @@ impl Checker<'_> {
         expected: Option<TypeId>,
     ) -> TypeId {
         let ty = self.compute(expression, expected);
+        let ty = self.adapt_constant(expression, ty, expected);
         self.context
             .program
             .expression_types
@@ -144,6 +145,7 @@ impl Checker<'_> {
                 self.common.unknown
             }
             ExpressionKind::Parenthesized(inner) => self.expression(inner, expected),
+            ExpressionKind::TypeName(_) => self.common.type_,
         }
     }
 
@@ -262,6 +264,16 @@ impl Checker<'_> {
     }
 
     fn unary(&mut self, operator: UnaryOperator, operand: &Expression) -> TypeId {
+        // `typeof Int`, `typeof(Shape)`: a type name is fine after `typeof`,
+        // where anywhere else it is not a value (spec chapter 8).
+        if operator == UnaryOperator::Typeof && self.names_a_type(operand) {
+            let type_ = self.common.type_;
+            self.context
+                .program
+                .expression_types
+                .insert((self.file, operand.span), type_);
+            return type_;
+        }
         let ty = self.expression(operand, None);
         match operator {
             UnaryOperator::Typeof => {
@@ -288,6 +300,25 @@ impl Checker<'_> {
                     None => self.common.unknown,
                 }
             }
+        }
+    }
+
+    /// Is `expression` the name of a type: a class, a struct, an interface,
+    /// an enum or a type of the library, or a written type?
+    fn names_a_type(&self, expression: &Expression) -> bool {
+        match &expression.kind {
+            ExpressionKind::TypeName(_) => true,
+            ExpressionKind::Parenthesized(inner) => self.names_a_type(inner),
+            _ => self.final_symbol(expression).is_some_and(|symbol| {
+                matches!(
+                    self.context.program.symbol(symbol).kind,
+                    SymbolKind::Class(_)
+                        | SymbolKind::Interface(_)
+                        | SymbolKind::Enum(_)
+                        | SymbolKind::BuiltinType
+                        | SymbolKind::TypeParameter
+                )
+            }),
         }
     }
 
@@ -371,6 +402,18 @@ impl Checker<'_> {
         );
         let types = &self.context.program.types;
         let (left_plain, right_plain) = (types.non_null(left_type), types.non_null(right_type));
+        // Chars compare by code point: `c >= 'a' && c <= 'z'`.
+        if comparison && self.get(left_plain) == Type::Char && self.get(right_plain) == Type::Char {
+            for (ty, plain, operand) in [
+                (left_type, left_plain, left),
+                (right_type, right_plain, right),
+            ] {
+                if ty != plain {
+                    self.may_be_null(operand, ty);
+                }
+            }
+            return self.common.bool;
+        }
         let numbers = self.number_or_unknown(left_plain) && self.number_or_unknown(right_plain);
         let mixed = match numbers {
             true => self.arithmetic(left_plain, right_plain),

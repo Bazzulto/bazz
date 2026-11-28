@@ -26,7 +26,7 @@
 //! diagnostics are dropped, and the chosen overload checks the arguments
 //! again, the normal way, with the expected types.
 
-use bazz_syntax::ast::{Expression, ExpressionKind, UnaryOperator};
+use bazz_syntax::ast::{Expression, ExpressionKind};
 use bazz_syntax::diagnostic::Diagnostic;
 use bazz_syntax::span::Span;
 
@@ -82,7 +82,7 @@ impl Checker<'_> {
         self.context.diagnostics.truncate(saved);
         let mut ranked = Vec::new();
         for candidate in &candidates {
-            let Some(parameters) = self.parameters_for(candidate, arguments.len()) else {
+            let Some(parameters) = self.parameters_of_call(candidate, arguments) else {
                 continue;
             };
             let fits: Option<Vec<Fit>> = arguments
@@ -294,21 +294,12 @@ impl Checker<'_> {
                 .all(|(&left, &right)| self.same(left, right))
     }
 
-    /// Does the literal `argument` take the type `parameter`: `200` where a
-    /// Byte is expected, `1.5` where a Float32 is (spec chapter 3, "Sized
-    /// numbers")?
+    /// Does the literal or constant `argument` take the type `parameter`:
+    /// `200` where a Byte is expected, `1.5` where a Float32 is (spec
+    /// chapter 3, "Sized numbers")?
     pub(crate) fn literal_fits(&self, argument: &Expression, parameter: TypeId) -> bool {
-        let plain = self.context.program.types.non_null(parameter);
-        match (literal(argument), self.get(plain)) {
-            (Some(Literal::Integer(value)), Type::Sized(number)) => match number.range() {
-                Some((low, high)) => (low..=high).contains(&value),
-                None => true,
-            },
-            (Some(Literal::Float(value)), Type::Sized(number)) => {
-                number.range().is_none() && value.abs() <= f64::from(f32::MAX)
-            }
-            _ => false,
-        }
+        self.constant_value(argument)
+            .is_some_and(|value| self.fits_number(&value, parameter))
     }
 }
 
@@ -325,27 +316,5 @@ fn lambda_arity(argument: &Expression) -> usize {
         ExpressionKind::Lambda { parameters, .. } => parameters.len(),
         ExpressionKind::Parenthesized(inner) => lambda_arity(inner),
         _ => usize::MAX,
-    }
-}
-
-/// The value of a number literal, with its sign: `-5` is a literal too.
-pub(crate) enum Literal {
-    Integer(i128),
-    Float(f64),
-}
-
-pub(crate) fn literal(expression: &Expression) -> Option<Literal> {
-    match &expression.kind {
-        ExpressionKind::Integer(value) => Some(Literal::Integer((*value).into())),
-        ExpressionKind::Float(value) => Some(Literal::Float(*value)),
-        ExpressionKind::Parenthesized(inner) => literal(inner),
-        ExpressionKind::Unary {
-            operator: UnaryOperator::Negate,
-            operand,
-        } => match literal(operand)? {
-            Literal::Integer(value) => Some(Literal::Integer(-value)),
-            Literal::Float(value) => Some(Literal::Float(-value)),
-        },
-        _ => None,
     }
 }

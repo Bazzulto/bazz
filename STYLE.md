@@ -181,13 +181,13 @@ checks them, so the compiler and the spec agree from the first day.
 | E0005 | a string interpolation `{...}` is empty or not closed | [2](spec/02-lexical-structure.md) |
 | E0006 | a non-ASCII letter in a name, such as `año` | [2](spec/02-lexical-structure.md) |
 | E0007 | a malformed number: a prefix with no digits, a digit outside the base, or a `_` at the end or inside the prefix | [2](spec/02-lexical-structure.md) |
-| E0008 | an integer literal above the Int maximum, in any base | [2](spec/02-lexical-structure.md) |
+| E0008 | an integer literal above the Int maximum, in any base, where no UInt64 is expected; or above the UInt64 maximum anywhere | [2](spec/02-lexical-structure.md) |
 | E0010 | a name is not defined where it is used | [4](spec/04-declarations.md) |
 | E0011 | `var x` has neither a type nor a value | [4](spec/04-declarations.md) |
 | E0012 | the Error of a call is discarded | [9](spec/09-errors.md) |
-| E0013 | a variable is read before it is assigned | [4](spec/04-declarations.md) |
+| E0013 | a variable is read before it is assigned, or a constructor can end with a field still unset | [4](spec/04-declarations.md) |
 | E0014 | a readonly field is assigned outside its constructor | [6](spec/06-classes.md) |
-| E0015 | `.Try()` in a function whose last result is not Error | [9](spec/09-errors.md) |
+| E0015 | `.Try()` in a function whose last result is not Error, or in a lambda that does not write an Error result | [9](spec/09-errors.md) |
 | E0016 | a field is added to an anonymous type after creation | [8](spec/08-anonymous-types-and-typeof.md) |
 | E0017 | `new dynamic {}` is used, but it is not available yet | [12](spec/12-roadmap.md) |
 | E0018 | a name is declared twice in the same scope, or two overloads (or two constructors) take the same parameter types | [4](spec/04-declarations.md) |
@@ -235,7 +235,10 @@ checks them, so the compiler and the spec agree from the first day.
 | E0064 | a character literal that does not hold exactly one character, or is not closed on its line | [2](spec/02-lexical-structure.md) |
 | E0065 | `base.M()` where the base method `M` is abstract | [6](spec/06-classes.md) |
 | E0066 | a `switch` pattern that is not a constant, an enum value or `_` | [5](spec/05-statements-and-expressions.md) |
-| E0067 | an object initializer, `new T { ... }`, on a type that is not a struct | [6](spec/06-classes.md) |
+| E0067 | retired: an object initializer on a type that is not a struct (initializers work on classes too; a type `new T()` cannot make gets the error `new T()` gets) | [6](spec/06-classes.md) |
+| E0068 | an object initializer leaves a field with no value: no initial value, not set by the constructor, not listed | [6](spec/06-classes.md) |
+| E0069 | in a format template known at compile time: a placeholder with no argument, or a brace that is not a placeholder, `{{` or `}}` | [5](spec/05-statements-and-expressions.md) |
+| E0070 | an accessor whose own visibility is not narrower than its property's | [6](spec/06-classes.md) |
 | W0001 | a file's namespace does not match its folder | [11](spec/11-namespaces-and-visibility.md) |
 | W0002 | an import is never used | [11](spec/11-namespaces-and-visibility.md) |
 | W0003 | `internal` on a top-level declaration, where it is already the default | [11](spec/11-namespaces-and-visibility.md) |

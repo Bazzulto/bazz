@@ -163,7 +163,10 @@ impl<'source> Parser<'source> {
         // `p.Name`: right after `typeof`, parentheses belong to `typeof`
         // itself (spec chapter 8), and postfix operators apply to the result.
         if operator == UnaryOperator::Typeof && self.at(TokenKind::LeftParen) {
-            let mut operand = self.parenthesized();
+            let mut operand = match self.written_type_in_parentheses() {
+                Some(operand) => operand,
+                None => self.parenthesized(),
+            };
             if let ExpressionKind::Parenthesized(inner) = operand.kind {
                 operand = *inner;
             }
@@ -185,6 +188,35 @@ impl<'source> Parser<'source> {
                 operand: Box::new(operand),
             },
         }
+    }
+
+    /// `typeof(List<Int>)`: a type in parentheses that could not be an
+    /// expression, because it has type arguments, a `?` or a `=>` (spec
+    /// chapter 8). A plain name such as `typeof(Object)` stays an
+    /// expression: whether it names a type or a value is the checker's
+    /// question. This only looks ahead, and rewinds when it finds no such
+    /// type, as `type_arguments_of_call` does.
+    fn written_type_in_parentheses(&mut self) -> Option<Expression> {
+        let saved = (self.position, self.diagnostics.len(), self.recovering);
+        self.recovering = false;
+        let open = self.advance();
+        let ty = self.ty();
+        let found =
+            self.diagnostics.len() == saved.1 && self.at(TokenKind::RightParen) && needs_type(&ty);
+        if found {
+            self.advance();
+            self.recovering = saved.2;
+            return Some(Expression {
+                span: self.span_from(open.span),
+                kind: ExpressionKind::Parenthesized(Box::new(Expression {
+                    span: ty.span,
+                    kind: ExpressionKind::TypeName(ty),
+                })),
+            });
+        }
+        (self.position, self.recovering) = (saved.0, saved.2);
+        self.diagnostics.truncate(saved.1);
+        None
     }
 
     /// postfix = primary { "." name | arguments | "[" expression "]"
@@ -548,5 +580,16 @@ impl<'source> Parser<'source> {
                 span: parser.span_from(start),
             }
         })
+    }
+}
+
+/// Does a type have a part no expression has: type arguments, a `?` or a
+/// `=>`? `List<Int>` does; `Object` and `(a, b)` could be expressions.
+fn needs_type(ty: &Type) -> bool {
+    match &ty.kind {
+        TypeKind::Named { arguments, .. } => !arguments.is_empty(),
+        TypeKind::Nullable(_) | TypeKind::Function { .. } => true,
+        TypeKind::Tuple(elements) => elements.iter().any(needs_type),
+        TypeKind::Error => false,
     }
 }

@@ -266,11 +266,22 @@ impl Checker<'_> {
         }
     }
 
+    /// `Color.FromInt(n)`, which every enum has: the value numbered `n`,
+    /// or an Error when no value has that number (spec chapter 6).
+    fn enum_from_int(&mut self, enumeration: TypeId) -> Callee {
+        let pair = self.intern(Type::Tuple(vec![enumeration, self.common.error]));
+        let result = self.context.program.types.result(pair);
+        Callee::new("FromInt", vec![self.common.int], result)
+    }
+
     /// `Shape.Largest`: a static member reached through its class.
     fn static_member(&mut self, class: SymbolId, name: Span) -> Member {
         let text = self.text(name);
         let Some(member) = self.context.program.find_member(class, text) else {
             let class_type = self.this_type(class);
+            if text == "FromInt" && matches!(self.get(class_type), Type::Enum(_)) {
+                return Member::Method(self.enum_from_int(class_type));
+            }
             return self.not_a_member(class_type, name);
         };
         self.visible_member(member, name);

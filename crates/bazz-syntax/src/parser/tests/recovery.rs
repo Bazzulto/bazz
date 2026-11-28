@@ -206,7 +206,7 @@ class C {
 fn several_kinds_of_error_in_one_file() {
     let source = "\
 namespace A
-var huge = 0x8000_0000_0000_0000
+var huge = 99999999999999999999999
 namespace B
 static var s = 1
 F() = 2
@@ -272,7 +272,9 @@ fn the_golden_programs_have_no_syntax_errors() {
 }
 
 #[test]
-fn golden_10_prints_exactly_its_err_file() {
+fn golden_10_starts_with_the_lexer_and_parser_diagnostics() {
+    // The checker adds E0008 for the hexadecimal literal: only it knows
+    // that no UInt64 is expected there.
     let source = golden("10-literal-errors.bazz");
     let expected = golden("10-literal-errors.err");
     let (file, diagnostics) = parse(&source);
@@ -281,7 +283,8 @@ fn golden_10_prints_exactly_its_err_file() {
         .map(|diagnostic| diagnostic.render("10-literal-errors.bazz", &source))
         .collect::<Vec<_>>()
         .join("\n");
-    assert_eq!(ours, expected);
+    assert!(expected.starts_with(&ours), "{ours}");
+    assert_eq!(diagnostics.len(), 4);
     assert!(dump::file(&file, &source).ends_with("(var lowest -9223372036854775808)"));
 }
 

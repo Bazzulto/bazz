@@ -1,9 +1,10 @@
 //! Literals: numbers, characters and strings, turned from text into values.
 //!
-//! Entry points: `integer_value` (with E0008 for an Int that is too large),
-//! `smallest_int` (the one case where a `-` changes what fits),
-//! `character_value` (`'a'`) and `string` (text and interpolations). The lexer already cut and checked the text
-//! (spec chapter 2); here it gets its value.
+//! Entry points: `integer_value` (with E0008 for a number too large for
+//! any integer type), `smallest_int` (the one case where a `-` changes
+//! what fits), `character_value` (`'a'`) and `string` (text and
+//! interpolations). The lexer already cut and checked the text (spec
+//! chapter 2); here it gets its value.
 
 use super::Parser;
 use crate::ast::*;
@@ -35,17 +36,22 @@ impl<'source> Parser<'source> {
         }
         self.advance();
         Some(Expression {
-            kind: ExpressionKind::Integer(i64::MIN),
+            kind: ExpressionKind::Integer(i64::MIN.into()),
             span: minus.merge(literal.span),
         })
     }
 
-    /// The value of an integer literal, with E0008 when it does not fit.
+    /// The value of an integer literal, with E0008 when it does not fit
+    /// even a UInt64, the widest integer type.
+    ///
+    /// A value between the largest Int and the largest UInt64 is kept: it
+    /// is fine where a UInt64 is expected, which only the checker knows, so
+    /// the checker reports it anywhere else (spec chapter 2).
     ///
     /// `from_str_radix` does the work once the prefix and the `_` are gone.
     /// A literal that is malformed (`0x`, `0b102`) was already reported by
     /// the lexer as E0007, so only overflow is reported here.
-    pub(super) fn integer_value(&mut self, token: Token) -> i64 {
+    pub(super) fn integer_value(&mut self, token: Token) -> i128 {
         let text = token.span.text(self.source);
         let (radix, digits) = match text.get(..2) {
             Some("0x") => (16, &text[2..]),
@@ -56,26 +62,19 @@ impl<'source> Parser<'source> {
             .chars()
             .filter(|character| *character != '_')
             .collect();
-        let fits = match u64::from_str_radix(&digits, radix) {
-            Ok(value) => i64::try_from(value).ok(),
-            Err(error) if *error.kind() == std::num::IntErrorKind::PosOverflow => None,
+        match u64::from_str_radix(&digits, radix) {
+            Ok(value) => return value.into(),
+            Err(error) if *error.kind() == std::num::IntErrorKind::PosOverflow => {}
             Err(_) => return 0,
-        };
-        if let Some(value) = fits {
-            return value;
         }
-        let largest = match radix {
-            16 => "0x7FFF_FFFF_FFFF_FFFF (9223372036854775807)",
-            _ => "9223372036854775807",
-        };
         self.error(
             Diagnostic::error(
                 "E0008",
-                format!("`{text}` is too large for an Int"),
+                format!("`{text}` is too large for any integer type"),
                 token.span,
-                format!("the largest Int is {largest}"),
+                "the largest integer, a UInt64, is 18446744073709551615",
             )
-            .with_help("use a smaller number; an Int is 64-bit and signed"),
+            .with_help("use a smaller number; for a value this large, use a Float"),
         );
         0
     }

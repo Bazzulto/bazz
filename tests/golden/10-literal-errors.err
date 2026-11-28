@@ -36,4 +36,4 @@ error[E0008]: `0x8000_0000_0000_0000` is too large for an Int
 6 | var huge = 0x8000_0000_0000_0000
   |            ^^^^^^^^^^^^^^^^^^^^^ the largest Int is 0x7FFF_FFFF_FFFF_FFFF (9223372036854775807)
   |
-  = help: use a smaller number; an Int is 64-bit and signed
+  = help: use a smaller number, or declare a UInt64 for a larger one: `var n: UInt64 = ...`

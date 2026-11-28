@@ -31,6 +31,23 @@ fields fits a type. It does not mix well with nominal inheritance (types
 that match by name, like `class Circle : Shape`) and it would make the type
 checker much bigger.
 
+## Static members in interfaces
+
+An interface lists what each object of a class can do. Some promises are
+about the class itself: "this type can be read from text", which .NET
+writes as `IParsable<T>` with a static `Parse`. Bazz v1 interfaces hold no
+static members; they come later, together with the library interfaces
+that need them.
+
+## Format specifiers
+
+`String.Format("\{0:N2}", x)` in C# formats a number with two decimals.
+Bazz v1 templates hold only numbered placeholders, `{0}`, and the literal
+braces `{{` and `}}` ([chapter 5](05-statements-and-expressions.md#formatting)).
+Specifiers after a `:` come later, with `IFormattable`; until then,
+`{0:N2}` is a brace that is not a placeholder (E0069, or a panic for a
+template read while the program runs).
+
 ## Concurrency
 
 Bazz v1 programs are single-threaded. A concurrency model comes after v1.

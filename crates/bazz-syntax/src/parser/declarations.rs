@@ -330,6 +330,8 @@ impl<'source> Parser<'source> {
             self.error_type()
         };
         let body = self.property_body(false);
+        let written = name.text(self.source).to_string();
+        self.accessor_visibility(modifiers.visibility, true, &body, &format!("`{written}`"));
         Property {
             doc,
             visibility: modifiers.visibility,

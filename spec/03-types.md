@@ -148,13 +148,31 @@ error[E0063]: `200` does not fit in an Int8
 
 A literal with a minus, such as `-40`, counts as a literal too. An integer
 literal fits a `Float32`; a float literal fits a `Float32` when it is not
-larger than its largest value. A literal is read as an Int first, so even
-a `UInt64` cannot be written with a literal above the largest Int
+larger than its largest value. Where a `UInt64` is expected, an integer
+literal may be larger than the largest Int, up to the largest UInt64:
+`var mask: UInt64 = 0xFFFF_FFFF_FFFF_FFFF`
 ([chapter 2](02-lexical-structure.md#numbers)).
 
+A **constant expression** adapts the same way: a constant, or arithmetic
+on literals and constants, whose value the compiler can work out. It
+takes the sized type expected where it goes when its value fits, and is
+E0063 when it does not:
+
+```bazz
+const MAX = 200
+var limit: Byte = MAX         // fine: 200 fits a Byte
+var double: Int16 = MAX * 2   // fine: 400 fits an Int16
+var level: Int8 = MAX         // error E0063: 200 does not fit an Int8
+```
+
+A variable is not a constant: its value is only known while the program
+runs, so `var n = 5` then `var b: Byte = n` is error E0043. Convert it:
+`n.ToByte()`.
+
 Arithmetic and comparisons work between two values of the same type, and
-give that type: an `Int32` plus an `Int32` is an `Int32`. A literal on one
-side takes the type of the other side, so `offset + 1` is an Int32 too.
+give that type: an `Int32` plus an `Int32` is an `Int32`. A literal or a
+constant on one side takes the type of the other side, so `offset + 1` is
+an Int32 too.
 Two different types do not mix, apart from the Int to Float rule below;
 `Int32 + Int` is error E0045:
 
@@ -243,7 +261,10 @@ A `Char` is one Unicode character: a *Unicode scalar value*, a number from
 and so does each round of `for c in text`
 ([chapter 5](05-statements-and-expressions.md#strings)).
 
-A Char is not a String: `var c: Char = "a"` is error E0043. Its text is
+A Char is not a String: `var c: Char = "a"` is error E0043. Two Chars
+compare with `<`, `<=`, `>` and `>=` by their numbers, their *code
+points*: `c >= 'a' && c <= 'z'` is a small Latin letter. There is no
+arithmetic on Chars; `c.Code + 1` works on the number. Its text is
 `c.ToString()`. Its number is `c.Code`, an Int, and `Char.FromCode(n)`
 goes the other way. Not every Int is a character, so `FromCode` returns a
 result, `(Char, Error)`, with an Error for a number that is not a Unicode

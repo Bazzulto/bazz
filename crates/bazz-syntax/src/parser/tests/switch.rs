@@ -48,3 +48,24 @@ fn an_object_initializer_follows_a_type() {
         "(var p (init Point (x 1) (y 2)))"
     );
 }
+
+#[test]
+fn typeof_takes_a_written_type_in_parentheses() {
+    assert_eq!(
+        tree("var t = typeof(List<Int>).Name"),
+        "(var t (. (typeof (type List<Int>)) Name))"
+    );
+    assert_eq!(
+        tree("var t = typeof(String?)"),
+        "(var t (typeof (type String?)))"
+    );
+    // A plain name, or names in a tuple, stay expressions.
+    assert_eq!(
+        tree("var t = typeof(Object).Base"),
+        "(var t (. (typeof Object) Base))"
+    );
+    assert_eq!(
+        tree("var t = typeof((a, b))"),
+        "(var t (typeof (tuple a b)))"
+    );
+}

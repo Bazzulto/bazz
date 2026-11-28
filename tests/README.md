@@ -41,11 +41,12 @@ expected output follows the spec.
   generics, `override` and `protected` visibility, static fields, unchecked
   results, shadowing and naming. Twelve errors and three warnings.
 - `10-literal-errors` is broken on purpose: names and numbers that are
-  rejected (E0006, E0007, E0008). Its last two lines are valid on purpose:
+  rejected (E0006, E0007, and E0008 from the checker). Its last two lines are valid on purpose:
   C#-style `_` separators and `-9223372036854775808`.
 - `11-feature-checks` is broken on purpose: doc comments, overloads,
   sized numbers, characters, enums and `switch`, `base` on an abstract
-  method, and object initializers. Eight errors and two warnings.
+  method, accessor visibility, object initializers and a format template.
+  Ten errors and two warnings.
 
 Diagnostics are printed in source order, errors and warnings mixed, with a
 blank line between two diagnostics. The `.err` files of `08` to `11` were

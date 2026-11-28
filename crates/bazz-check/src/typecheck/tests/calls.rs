@@ -113,3 +113,21 @@ fn a_generic_function_is_no_value_without_a_call() {
         OK
     );
 }
+
+#[test]
+fn a_list_of_exactly_the_params_type_is_passed_as_it_is() {
+    let sum = "function Sum(params xs: List<Int>) Int { return 0 }\n";
+    assert_eq!(
+        script_codes(&format!(
+            "{sum}var a = Sum(1, 2)\nvar all = [1, 2]\nvar b = Sum(all)\nvar c = Sum([])\n"
+        )),
+        Vec::<&str>::new()
+    );
+    assert_eq!(
+        script_codes(&format!("{sum}var b = Sum([1.5])\n")),
+        ["E0032"]
+    );
+    // A List<Int> is not a List<Object>: it is one argument, an Object.
+    let source = "var xs = [1, 2]\nvar text = String.Format(\"\\{0}\", xs)\nvar objects: List<Object> = [1, \"a\"]\nvar t = String.Format(\"\\{0} \\{1}\", objects)\n";
+    assert_eq!(script_codes(source), Vec::<&str>::new());
+}

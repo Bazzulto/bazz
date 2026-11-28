@@ -69,6 +69,34 @@ Console.WriteLine(typeof pair)  // (String, Int)
 You can write `typeof x` or `typeof(x)`. Use the parentheses when you go on
 to read a member: `typeof(p).Name`.
 
+`typeof` also takes a type itself, written by its name, and gives the
+`Type` that describes it, with no value needed:
+
+```bazz
+Console.WriteLine(typeof(Object).Base)      // null: Object is the root
+Console.WriteLine(typeof(List<Int>).Name)   // List<Int>
+Console.WriteLine(typeof(Point).Fields)     // ["x", "y"]
+Console.WriteLine(typeof Int)               // Int
+```
+
+Inside a generic class or function, `typeof(T)` gives the type argument
+`T` stands for in this use: in a `Box<Int>`, `typeof(T)` is `Int`. A
+variable or parameter with the same name as a type parameter wins, as
+names always do.
+
+```bazz
+function Describe<T>(value: T) String {
+  return "a {typeof(T).Name}"
+}
+Console.WriteLine(Describe("hi"))   // a String
+```
+
+A type with type arguments, a `?` or a `=>` must be in parentheses:
+`typeof(List<Int>)`, `typeof(String?)`. A name such as `Point` is read as
+the type when it names one, and as the variable when it names a variable.
+Anywhere else, a type name is not a value: `var t = Point` is still error
+E0043.
+
 A `Type` has these members:
 
 | Member | Value |

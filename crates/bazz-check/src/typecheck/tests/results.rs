@@ -129,3 +129,33 @@ fn or_panic_works_on_a_bare_error_too() {
         "nothing"
     );
 }
+
+#[test]
+fn try_in_a_lambda_needs_a_written_error_result_e0015() {
+    let written = format!("{DIVIDE}var f = (n: Int) (Int, Error) => {{\n  var q = Divide(n, 2).Try()\n  return q, null\n}}\n");
+    assert_eq!(script_codes(&written), OK);
+    let inferred = format!("{DIVIDE}var f = (n: Int) => Divide(n, 2).Try()\n");
+    assert_eq!(script_codes(&inferred), ["E0015"]);
+    // Even where the place it goes expects an Error result.
+    let expected = format!("{DIVIDE}function Run(f: (Int) => (Int, Error)) {{ }}\nRun(n => {{\n  var q = Divide(n, 2).Try()\n  return q, null\n}})\n");
+    assert_eq!(script_codes(&expected), ["E0015"]);
+    assert_eq!(
+        rendered(&[("main.bazz", &inferred)]),
+        "\
+error[E0015]: `.Try()` is used in a lambda that does not declare an Error result
+ --> main.bazz:5:34
+  |
+5 | var f = (n: Int) => Divide(n, 2).Try()
+  |                                  ^^^^^ this lambda does not write its result
+  |
+  = help: write the result after the parameters, such as `(x: Int) (Int, Error) => ...`, or handle the Error here with .OrElse(...) or .OrPanic(...)
+"
+    );
+}
+
+#[test]
+fn try_on_a_result_with_two_values_gives_both() {
+    let source = "function Split(s: String) (String, String, Error) { return s, s, null }\nfunction F() Error {\n  var parts = Split(\"a\").Try()\n  return null\n}\n";
+    assert_eq!(script_codes(source), OK);
+    assert_eq!(type_of(source, "Split(\"a\").Try()"), "(String, String)");
+}

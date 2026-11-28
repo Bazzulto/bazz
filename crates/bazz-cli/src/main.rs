@@ -15,6 +15,15 @@
 //!   script and `shapes/Geometry/Math.bazz` is in the folder `Geometry/`.
 //! - Several files, `bazz check main.bazz Shapes/Circle.bazz`: the paths
 //!   are taken as written, from the current folder.
+//!
+//! # Debug and release builds
+//!
+//! A build is a debug build unless `--release` is given, anywhere after
+//! the command (spec chapter 13, "Debug"). A release build turns
+//! `Debug.Assert` off, and does not evaluate its arguments. Nothing the
+//! checker reports depends on it, so `bazz check --release` prints what
+//! `bazz check` prints; the flag is accepted there so that one command line
+//! works for both.
 
 use std::env;
 use std::fs;
@@ -24,18 +33,24 @@ use std::process::ExitCode;
 use bazz_check::{check, CheckResult, SourceFile, MAIN};
 
 const USAGE: &str = "\
-usage: bazz <command> [arguments]
+usage: bazz <command> [--release] [arguments]
 
 commands:
   check <program>   check a program and print what is wrong with it
   run <program>     check a program and run it
   help              show this message
 
-a program is one .bazz file, a folder of .bazz files, or several files";
+a program is one .bazz file, a folder of .bazz files, or several files;
+--release makes a release build, where Debug.Assert does nothing";
 
 fn main() -> ExitCode {
     let arguments: Vec<String> = env::args().skip(1).collect();
-    let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
+    let release = arguments.iter().any(|argument| argument == "--release");
+    let arguments: Vec<&str> = arguments
+        .iter()
+        .map(String::as_str)
+        .filter(|&argument| argument != "--release")
+        .collect();
     match arguments.as_slice() {
         ["check", program @ ..] if !program.is_empty() => match check_program(program) {
             Ok(result) if result.has_errors() => ExitCode::FAILURE,
@@ -44,10 +59,12 @@ fn main() -> ExitCode {
         },
         ["run", program @ ..] if !program.is_empty() => match check_program(program) {
             Ok(result) if result.has_errors() => ExitCode::FAILURE,
-            // TODO(vm): run the checked program here.
-            Ok(_) => {
-                fail("bazz run: not implemented yet (the interpreter comes after the checker)")
-            }
+            // TODO(vm): run the checked program here, with `Debug.Assert`
+            // turned off in a release build.
+            Ok(_) => fail(&format!(
+                "bazz run: not implemented yet (the interpreter comes after the checker; this is a {} build)",
+                if release { "release" } else { "debug" }
+            )),
             Err(message) => fail(&message),
         },
         ["help"] | ["--help"] | ["-h"] => {

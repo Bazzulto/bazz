@@ -1,4 +1,4 @@
-// Broken on purpose: names and numbers the lexer and parser reject.
+// Broken on purpose: names and numbers the compiler rejects.
 var año = 2026
 var mask = 0x
 var flags = 0b102

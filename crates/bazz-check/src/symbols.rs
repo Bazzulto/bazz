@@ -126,6 +126,10 @@ pub struct Program {
     /// The declarations of `Bazzulto`, the library namespace every file
     /// imports without writing it (spec chapter 11, lookup step 7).
     pub library: HashMap<&'static str, SymbolId>,
+    /// `Bazzulto` itself, as a namespace, for the qualified names that
+    /// reach the library past a declaration of your own with the same
+    /// name: `Bazzulto.Console`.
+    pub library_namespace: NamespaceId,
     /// The answer of name resolution: the symbol of every name, keyed by
     /// the site of the name. Declarations are in it too, so the site of a
     /// declared name leads to its own symbol.
@@ -152,6 +156,7 @@ impl Program {
             symbols: Vec::new(),
             namespaces: Vec::new(),
             library: HashMap::new(),
+            library_namespace: NamespaceId(0),
             resolutions: HashMap::new(),
             types: TypeTable::default(),
             written_types: HashMap::new(),
@@ -165,6 +170,15 @@ impl Program {
             program.library.insert(name, id);
         }
         crate::typecheck::library_interfaces(&mut program);
+        program.library_namespace = program.add_namespace("Bazzulto");
+        let declarations = program
+            .library
+            .iter()
+            .map(|(&name, &symbol)| (name.to_string(), symbol))
+            .collect();
+        program
+            .namespace_mut(program.library_namespace)
+            .declarations = declarations;
         program
     }
 

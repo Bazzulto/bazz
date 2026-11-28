@@ -32,6 +32,11 @@ Only `Bazzulto` itself is imported this way. Its sub-namespaces, such as
 `Bazzulto.IO` or `Bazzulto.Text`, are named after the crates of the
 Bazzulto Standard Library and need an `import` like any other namespace.
 
+A name of the library can always be written with its namespace:
+`Bazzulto.Console`, `Bazzulto.Int`. That is how code with a `Console` of
+its own reaches the library's
+([chapter 11](11-namespaces-and-visibility.md#how-a-name-is-found)).
+
 ## What it declares
 
 This is the surface of v1. Each member is listed with its signature, in
@@ -119,7 +124,10 @@ the second, and so on. Each argument is converted with its own
 `ToString()`. In a string literal, braces start an interpolation, so a
 literal template writes them escaped, `\{0}`; a template read while the
 program runs writes `{0}` plainly
-([chapter 5](05-statements-and-expressions.md#formatting)).
+([chapter 5](05-statements-and-expressions.md#formatting)). `{{` and `}}`
+are literal braces. A placeholder with no argument is error E0069 in a
+template known at compile time, and a panic in one read while the program
+runs.
 
 ### List<T>
 
@@ -211,9 +219,13 @@ A class with only static functions: checks for the program's author.
 |--------|-----------|--------------|
 | `Assert` | `static Assert(condition: Bool, message: String)` | in a debug build, panics with `message` when `condition` is false ([chapter 10](10-panics.md)) |
 
-`Debug.Assert` is active only in a debug build; in any other build it does
-nothing. Use it for what must be true if the program is correct, never to
-check input: input is checked with [errors](09-errors.md).
+Every build is a debug build, unless it is a release build:
+`bazz run --release` and `bazz check --release`. In a release build,
+`Debug.Assert` does nothing, and its arguments are not evaluated, so a
+check that is slow, or that has an effect, costs nothing there.
+`--release` changes nothing the checker reports. Use `Debug.Assert` for
+what must be true if the program is correct, never to check input: input
+is checked with [errors](09-errors.md).
 
 `Console`, `Runtime` and `Debug` have no instances: `new Console()` is
 error E0047, as is `new` of a built-in type such as `Int`.

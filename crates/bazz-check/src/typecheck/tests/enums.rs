@@ -116,3 +116,19 @@ warning[W0011]: this switch leaves out `Color.Blue`
 "
     );
 }
+
+#[test]
+fn values_may_share_numbers_and_from_int_finds_one() {
+    assert_eq!(
+        script_codes("enum Level { Low = 1, Minimum = 1, High }\n"),
+        OK
+    );
+    let source =
+        with_color("var c, err = Color.FromInt(5)\nvar d = Color.FromInt(1).OrElse(Color.Red)");
+    assert_eq!(script_codes(&source), OK);
+    assert_eq!(type_of(&source, "Color.FromInt(5)"), "(Color, Error)");
+    assert_eq!(
+        script_codes(&with_color("var c = Color.FromInt(\"5\")")),
+        ["E0043"]
+    );
+}

@@ -109,3 +109,52 @@ fn an_unsigned_number_has_no_minus() {
     assert_eq!(script_codes("var a: Int16 = 1\nvar b = -a\n"), OK);
     assert_eq!(script_codes("var a: UInt16 = 1\nvar b = -a\n"), ["E0045"]);
 }
+
+#[test]
+fn an_integer_above_the_largest_int_fits_only_a_uint64_e0008() {
+    assert_eq!(script_codes("var n: UInt64 = 18446744073709551615\n"), OK);
+    assert_eq!(script_codes("var n: UInt64 = 0x8000_0000_0000_0000\n"), OK);
+    for source in [
+        "var n = 9223372036854775808\n",
+        "var n = 0x8000_0000_0000_0000\n",
+        "var n = 0b1000000000000000000000000000000000000000000000000000000000000000\n",
+        "var n = -9223372036854775809\n",
+        // Only the decimal digits of 2^63 right after a minus are the smallest Int.
+        "var n = -0x8000_0000_0000_0000\n",
+        // Postfix binds tighter than `-`, so the literal stands alone here.
+        "var n = -9223372036854775808.ToInt64()\n",
+        "var n: UInt64 = -9223372036854775809\n",
+    ] {
+        assert_eq!(script_codes(source), ["E0008"], "{source}");
+    }
+    assert_eq!(script_codes("var n = -9223372036854775808\n"), OK);
+    assert_eq!(
+        rendered(&[("main.bazz", "var big = 9223372036854775808\n")]),
+        "\
+error[E0008]: `9223372036854775808` is too large for an Int
+ --> main.bazz:1:11
+  |
+1 | var big = 9223372036854775808
+  |           ^^^^^^^^^^^^^^^^^^^ the largest Int is 9223372036854775807
+  |
+  = help: use a smaller number, or declare a UInt64 for a larger one: `var n: UInt64 = ...`
+"
+    );
+}
+
+#[test]
+fn a_constant_expression_adapts_like_a_literal() {
+    let source = "const MAX = 200\nvar b: Byte = MAX\nvar c: Byte = 5 + 3\nvar d: Int16 = MAX * 2\nvar e: Byte = (MAX)\n";
+    assert_eq!(script_codes(source), OK);
+    assert_eq!(
+        script_codes("const MAX = 200\nvar b: Int8 = MAX\n"),
+        ["E0063"]
+    );
+    assert_eq!(script_codes("var b: Byte = 255 + 1\n"), ["E0063"]);
+    assert_eq!(
+        script_codes("const MAX = 200\nvar b: Byte = 1\nvar c = b + MAX\nvar d: Byte = MAX + b\n"),
+        OK
+    );
+    // A variable is not a constant: its value is not known.
+    assert_eq!(script_codes("var n = 5\nvar b: Byte = n\n"), ["E0043"]);
+}

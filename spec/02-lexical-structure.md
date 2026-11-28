@@ -247,8 +247,10 @@ A prefix with no digits (`0x`), a digit that does not belong to the base
 
 An integer literal must fit in `Int`, a 64-bit signed integer
 ([chapter 3](03-types.md#int)). The largest is `9223372036854775807`, in
-any base: `0x7FFF_FFFF_FFFF_FFFF`. A literal above it, in any base, is
-error E0008:
+any base: `0x7FFF_FFFF_FFFF_FFFF`. The one exception is a literal used
+where a `UInt64` is expected ([chapter 3](03-types.md#sized-numbers)):
+there it may go up to the largest UInt64, `18446744073709551615`. A
+literal above the largest Int anywhere else, in any base, is error E0008:
 
 ```text
 error[E0008]: `9223372036854775808` is too large for an Int
@@ -257,12 +259,21 @@ error[E0008]: `9223372036854775808` is too large for an Int
 1 | var big = 9223372036854775808
   |           ^^^^^^^^^^^^^^^^^^^ the largest Int is 9223372036854775807
   |
-  = help: use a smaller number; an Int is 64-bit and signed
+  = help: use a smaller number, or declare a UInt64 for a larger one: `var n: UInt64 = ...`
 ```
 
-This holds for every integer literal, even one used as a `UInt64`, whose
-largest value is above it: a literal is read as an Int first
-([chapter 3](03-types.md#sized-numbers)).
+A literal above the largest UInt64 fits no integer type at all, so it is
+error E0008 wherever it is:
+
+```text
+error[E0008]: `99999999999999999999999` is too large for any integer type
+ --> main.bazz:1:17
+  |
+1 | var n: UInt64 = 99999999999999999999999
+  |                 ^^^^^^^^^^^^^^^^^^^^^^^ the largest integer, a UInt64, is 18446744073709551615
+  |
+  = help: use a smaller number; for a value this large, use a Float
+```
 
 There is one special case. The smallest Int, `-9223372036854775808`, is one
 further from zero than the largest, so `9223372036854775808` on its own does

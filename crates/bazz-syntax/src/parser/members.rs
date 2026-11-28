@@ -89,6 +89,8 @@ impl<'source> Parser<'source> {
                 },
             );
             let body = self.property_body(true);
+            let written = name.text(self.source).to_string();
+            self.accessor_visibility(modifiers.visibility, false, &body, &format!("`{written}`"));
             return Member::Property(Property {
                 doc,
                 visibility: modifiers.visibility,
@@ -183,6 +185,7 @@ impl<'source> Parser<'source> {
             self.error_type()
         };
         let body = self.property_body(true);
+        self.accessor_visibility(modifiers.visibility, false, &body, "the indexer");
         if let PropertyBody::Accessors { get, set } = &body {
             let auto = get
                 .iter()
@@ -294,6 +297,65 @@ impl<'source> Parser<'source> {
             }
         }
         PropertyBody::Accessors { get, set }
+    }
+
+    /// E0070: an accessor with a visibility of its own must be less
+    /// visible than its property, as in C#: `public Name { get; private
+    /// set; }`. One as visible as the property, or more, says nothing new,
+    /// or opens what the property keeps closed. `protected` and `internal`
+    /// open to different code, so neither is narrower than the other.
+    ///
+    /// A property with no visibility is private in a class, and public in
+    /// an interface (`in_interface`).
+    pub(super) fn accessor_visibility(
+        &mut self,
+        property: Option<Visibility>,
+        in_interface: bool,
+        body: &PropertyBody,
+        name: &str,
+    ) {
+        let PropertyBody::Accessors { get, set } = body else {
+            return;
+        };
+        let rank = |kind: VisibilityKind| match kind {
+            VisibilityKind::Private => 0,
+            VisibilityKind::Protected | VisibilityKind::Internal => 1,
+            VisibilityKind::Public => 2,
+        };
+        let own = match (property.map(|written| written.kind), in_interface) {
+            (Some(kind), _) => kind,
+            (None, true) => VisibilityKind::Public,
+            (None, false) => VisibilityKind::Private,
+        };
+        for accessor in get.iter().chain(set) {
+            let Some(written) = accessor.visibility else {
+                continue;
+            };
+            if rank(written.kind) < rank(own) {
+                continue;
+            }
+            let (word, keyword) = (
+                written.span.text(self.source),
+                accessor.keyword.text(self.source),
+            );
+            let own_word = match own {
+                VisibilityKind::Private => "private",
+                VisibilityKind::Protected => "protected",
+                VisibilityKind::Internal => "internal",
+                VisibilityKind::Public => "public",
+            };
+            self.error(
+                Diagnostic::error(
+                    "E0070",
+                    format!("`{word} {keyword}` is not less visible than {name}"),
+                    written.span,
+                    format!("{name} is {own_word}"),
+                )
+                .with_help(format!(
+                    "an accessor's own visibility must be narrower than its property's; remove `{word}`, or make the property more visible"
+                )),
+            );
+        }
     }
 
     /// E0050: code in a property of an interface.

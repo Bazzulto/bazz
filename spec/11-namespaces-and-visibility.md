@@ -286,6 +286,19 @@ name as a library type (`class Console`, `class Error`): it hides the
 library's where it is visible, because the closer scope wins. That is not
 an error.
 
+The library's name is still there, through its namespace: a qualified
+name that starts with `Bazzulto` always means the library's declaration.
+
+```bazz
+class Console {
+  public static function WriteLine(value: Int) { }
+}
+
+Console.WriteLine(1)                    // your Console
+Bazzulto.Console.WriteLine("hello")     // the library's
+var n: Bazzulto.Int = 0                 // a type works the same way
+```
+
 A match stops the search even when the code may not see it. If a class
 inherits a private member `count`, a bare `count` in that class is error
 E0021, even when a `count` exists further down the list.

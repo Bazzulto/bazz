@@ -511,6 +511,7 @@ pub fn expression(value: &Expression, source: &str) -> String {
         ExpressionKind::AnonymousObject(fields) => list("object", object_fields(fields, source)),
         ExpressionKind::DynamicObject(fields) => list("dynamic", object_fields(fields, source)),
         ExpressionKind::Parenthesized(inner) => list("paren", vec![expression(inner, source)]),
+        ExpressionKind::TypeName(written) => list("type", vec![ty(written, source)]),
         ExpressionKind::Error => "<error>".to_string(),
     }
 }

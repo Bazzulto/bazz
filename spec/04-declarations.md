@@ -47,6 +47,16 @@ This is called **definite assignment analysis**. It is why Bazz does not
 need default values such as `0` or `null` for every variable: a variable you
 read always holds a value you gave it.
 
+The same rule holds for the fields of an object. A field with no initial
+value must be assigned by the constructor, on every path through it,
+before the object is used. So `new Point()`, with no
+[object initializer](06-classes.md#object-initializers), is error E0013
+when its constructor can reach its end with a field still unset. (An object
+initializer finishes the job itself: what it must list is E0068.)
+
+Not implemented yet: the checker does not follow the flow of a program,
+so E0013 and the rule for fields are not checked yet.
+
 ### Several variables from one value
 
 A function can return several values (see below), and so can a tuple. You
@@ -92,7 +102,7 @@ second one:
   `main.bazz`;
 - the fields of one `new { ... }`
   ([chapter 8](08-anonymous-types-and-typeof.md)), and of one object
-  initializer ([chapter 6](06-classes.md#structs)).
+  initializer ([chapter 6](06-classes.md#object-initializers)).
 
 Functions and methods are the one exception: several may share a name, as
 [overloads](#overloading), when their parameter types differ.
@@ -375,6 +385,19 @@ The parameters before it take their arguments as usual, so
 `function Log(label: String, params values: List<Object>)` needs at least
 one argument, the label. Each argument left over must fit the element
 type of the List, here `Int` (E0043).
+
+A List you already have can go in its place, as in C#. When the last
+argument is a List of exactly the `params` type, it is passed as that
+List, not as one element of a new one:
+
+```bazz
+var all = [1, 2, 3]
+Console.WriteLine(Sum(all))     // 6: all is the List<Int> of xs
+```
+
+Only exactly that type counts. A `List<Int>` passed to
+`params values: List<Object>` is a single value, an Object, so
+`Log("numbers", all)` collects one element.
 
 The rules:
 

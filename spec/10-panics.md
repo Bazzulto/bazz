@@ -36,6 +36,10 @@ These cause a panic:
   build ([chapter 13](13-the-bazzulto-namespace.md#debug));
 - a [`switch`](05-statements-and-expressions.md#switch) where no arm
   matches the value;
+- `String.Format`, `Error.Format` or `text.Format` with a template read
+  while the program runs that has a placeholder with no argument, or a
+  brace that is not a placeholder, `{{` or `}}`
+  ([chapter 5](05-statements-and-expressions.md#formatting));
 - an integer division by zero, with `/` or `%` (a Float division by zero
   gives infinity or NaN instead);
 - a list index outside the list;

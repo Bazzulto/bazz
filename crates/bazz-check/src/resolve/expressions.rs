@@ -15,7 +15,9 @@
 
 use std::collections::HashMap;
 
-use bazz_syntax::ast::{Expression, ExpressionKind, LambdaBody, ObjectField, Pattern, StringPart};
+use bazz_syntax::ast::{
+    Expression, ExpressionKind, LambdaBody, ObjectField, Pattern, StringPart, UnaryOperator,
+};
 use bazz_syntax::span::Span;
 
 use super::{Scope, Walker};
@@ -42,6 +44,10 @@ impl Walker<'_> {
                     }
                 }
             }
+            ExpressionKind::Unary {
+                operator: UnaryOperator::Typeof,
+                operand,
+            } if matches!(operand.kind, ExpressionKind::Name) => self.typeof_name(operand),
             ExpressionKind::Unary { operand, .. } => self.expression(operand),
             ExpressionKind::Binary { left, right, .. } => {
                 self.expression(left);
@@ -89,6 +95,9 @@ impl Walker<'_> {
                 self.object_fields(fields)
             }
             ExpressionKind::Parenthesized(inner) => self.expression(inner),
+            ExpressionKind::TypeName(ty) => {
+                self.lower(ty);
+            }
             // The field names belong to the type, which phase C knows.
             ExpressionKind::Initializer { ty, fields } => {
                 self.lower(ty);
@@ -105,6 +114,27 @@ impl Walker<'_> {
                     self.expression(&arm.value);
                 }
             }
+        }
+    }
+
+    /// `typeof x`, where `x` may also be a type parameter: `typeof(T)`
+    /// gives the type `T` stands for (spec chapter 8). A value of that
+    /// name wins, as everywhere; a type parameter is tried only when there
+    /// is none.
+    fn typeof_name(&mut self, name: &Expression) {
+        if let Found::Symbol(_) = self.find(self.text(name.span), Want::Value) {
+            return self.dotted(&[name.span]);
+        }
+        match self.find(self.text(name.span), Want::Type) {
+            Found::Symbol(symbol)
+                if matches!(
+                    self.context.program.symbol(symbol).kind,
+                    crate::symbols::SymbolKind::TypeParameter
+                ) =>
+            {
+                self.record(name.span, symbol)
+            }
+            _ => self.dotted(&[name.span]),
         }
     }
 
