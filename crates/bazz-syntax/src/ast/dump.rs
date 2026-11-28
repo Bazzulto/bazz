@@ -1,0 +1,406 @@
+//! A compact text form of the syntax tree, for tests and debugging.
+//!
+//! Entry point: `file`. `a + b * c` prints as `(+ a (* b c))`.
+//!
+//! A tree printed with `{:?}` is dozens of lines of nested structs, and the
+//! one detail a test cares about drowns in it. This form is an
+//! S-expression, the notation of Lisp: every node is `(what its-parts...)`,
+//! so the shape of the tree is the shape of the parentheses. Types print as
+//! you write them in Bazz (`List<Int>`, `String?`), and a name prints as its
+//! text. The output is meant for people, not for parsing back.
+
+use super::*;
+
+/// The whole file: the namespace line, if any, then one line per item.
+pub fn file(file: &File, source: &str) -> String {
+    let mut lines = Vec::new();
+    if let Some(namespace) = &file.namespace {
+        lines.push(format!("(namespace {})", path(namespace, source)));
+    }
+    for item in &file.items {
+        lines.push(match item {
+            Item::Function(function) => self::function(function, source),
+            Item::Class(class) => self::class(class, source),
+            Item::Interface(interface) => self::interface(interface, source),
+            Item::Statement(statement) => self::statement(statement, source),
+        });
+    }
+    lines.join("\n")
+}
+
+/// `(head part part ...)`, skipping the parts that are empty.
+fn list(head: &str, parts: Vec<String>) -> String {
+    let mut text = format!("({head}");
+    for part in parts.into_iter().filter(|part| !part.is_empty()) {
+        text.push(' ');
+        text.push_str(&part);
+    }
+    text.push(')');
+    text
+}
+
+fn path(path: &Path, source: &str) -> String {
+    let names: Vec<&str> = path
+        .segments
+        .iter()
+        .map(|segment| segment.text(source))
+        .collect();
+    names.join(".")
+}
+
+fn visibility(visibility: &Option<Visibility>) -> String {
+    match visibility.map(|visibility| visibility.kind) {
+        None => String::new(),
+        Some(VisibilityKind::Private) => "private".to_string(),
+        Some(VisibilityKind::Protected) => "protected".to_string(),
+        Some(VisibilityKind::Internal) => "internal".to_string(),
+        Some(VisibilityKind::Public) => "public".to_string(),
+    }
+}
+
+fn flag(set: bool, word: &str) -> String {
+    if set {
+        word.to_string()
+    } else {
+        String::new()
+    }
+}
+
+/// `Name` or `Name<T, U>`.
+fn generic_name(name: Span, parameters: &[Span], source: &str) -> String {
+    if parameters.is_empty() {
+        return name.text(source).to_string();
+    }
+    let parameters: Vec<&str> = parameters.iter().map(|span| span.text(source)).collect();
+    format!("{}<{}>", name.text(source), parameters.join(", "))
+}
+
+/// `(a:Int b:Int)`, or `(x)` for a lambda parameter without a type.
+fn parameters(parameters: &[Parameter], source: &str) -> String {
+    let parameters: Vec<String> = parameters
+        .iter()
+        .map(|parameter| match &parameter.ty {
+            Some(ty) => format!("{}:{}", parameter.name.text(source), self::ty(ty, source)),
+            None => parameter.name.text(source).to_string(),
+        })
+        .collect();
+    format!("({})", parameters.join(" "))
+}
+
+fn function(function: &Function, source: &str) -> String {
+    let mut parts = vec![
+        visibility(&function.visibility),
+        flag(function.is_static, "static"),
+        flag(function.is_abstract, "abstract"),
+        flag(function.is_override, "override"),
+        generic_name(function.name, &function.type_parameters, source),
+        parameters(&function.parameters, source),
+    ];
+    if let Some(result) = &function.result {
+        parts.push(ty(result, source));
+    }
+    for constraint in &function.constraints {
+        let mut where_parts = vec![constraint.parameter.text(source).to_string()];
+        where_parts.extend(
+            constraint
+                .interfaces
+                .iter()
+                .map(|interface| ty(interface, source)),
+        );
+        parts.push(list("where", where_parts));
+    }
+    if let Some(body) = &function.body {
+        parts.push(block(body, source));
+    }
+    list("function", parts)
+}
+
+fn class(class: &Class, source: &str) -> String {
+    let mut parts = vec![
+        visibility(&class.visibility),
+        flag(class.is_abstract, "abstract"),
+        generic_name(class.name, &class.type_parameters, source),
+    ];
+    if !class.bases.is_empty() {
+        parts.push(list(
+            ":",
+            class.bases.iter().map(|base| ty(base, source)).collect(),
+        ));
+    }
+    for member in &class.members {
+        parts.push(match member {
+            Member::Field(field) => list(
+                "field",
+                vec![
+                    visibility(&field.visibility),
+                    flag(field.is_static, "static"),
+                    flag(field.is_readonly, "readonly"),
+                    format!("{}:{}", field.name.text(source), ty(&field.ty, source)),
+                    field
+                        .value
+                        .as_ref()
+                        .map_or(String::new(), |value| expression(value, source)),
+                ],
+            ),
+            Member::Method(method) => function(method, source),
+            Member::Constructor(constructor) => list(
+                "new",
+                vec![
+                    visibility(&constructor.visibility),
+                    parameters(&constructor.parameters, source),
+                    constructor
+                        .result
+                        .as_ref()
+                        .map_or(String::new(), |result| ty(result, source)),
+                    block(&constructor.body, source),
+                ],
+            ),
+            Member::Const(constant) => self::constant(constant, source),
+        });
+    }
+    list("class", parts)
+}
+
+fn interface(interface: &Interface, source: &str) -> String {
+    let mut parts = vec![
+        visibility(&interface.visibility),
+        generic_name(interface.name, &interface.type_parameters, source),
+    ];
+    parts.extend(
+        interface
+            .methods
+            .iter()
+            .map(|method| function(method, source)),
+    );
+    list("interface", parts)
+}
+
+fn constant(constant: &Const, source: &str) -> String {
+    list(
+        "const",
+        vec![
+            visibility(&constant.visibility),
+            constant.name.text(source).to_string(),
+            expression(&constant.value, source),
+        ],
+    )
+}
+
+fn block(block: &Block, source: &str) -> String {
+    list(
+        "block",
+        block
+            .statements
+            .iter()
+            .map(|statement| self::statement(statement, source))
+            .collect(),
+    )
+}
+
+fn statement(statement: &Statement, source: &str) -> String {
+    match &statement.kind {
+        StatementKind::Var { names, ty, value } => {
+            let names: Vec<&str> = names.iter().map(|name| name.text(source)).collect();
+            let mut target = if names.len() == 1 {
+                names[0].to_string()
+            } else {
+                format!("({})", names.join(" "))
+            };
+            if let Some(ty) = ty {
+                target = format!("{target}:{}", self::ty(ty, source));
+            }
+            let value = value
+                .as_ref()
+                .map_or(String::new(), |value| expression(value, source));
+            list("var", vec![target, value])
+        }
+        StatementKind::Const(constant) => self::constant(constant, source),
+        StatementKind::Assign {
+            target,
+            operator,
+            value,
+        } => {
+            let operator = match operator {
+                AssignOperator::Assign => "=",
+                AssignOperator::Add => "+=",
+                AssignOperator::Subtract => "-=",
+                AssignOperator::Multiply => "*=",
+                AssignOperator::Divide => "/=",
+            };
+            list(
+                operator,
+                vec![expression(target, source), expression(value, source)],
+            )
+        }
+        StatementKind::Expression(value) => expression(value, source),
+        StatementKind::If {
+            condition,
+            then_block,
+            else_branch,
+        } => list(
+            "if",
+            vec![
+                expression(condition, source),
+                block(then_block, source),
+                else_branch
+                    .as_ref()
+                    .map_or(String::new(), |branch| self::statement(branch, source)),
+            ],
+        ),
+        StatementKind::While { condition, body } => list(
+            "while",
+            vec![expression(condition, source), block(body, source)],
+        ),
+        StatementKind::For {
+            variable,
+            iterable,
+            body,
+        } => list(
+            "for",
+            vec![
+                variable.text(source).to_string(),
+                expression(iterable, source),
+                block(body, source),
+            ],
+        ),
+        StatementKind::Return(values) => list("return", expressions(values, source)),
+        StatementKind::Break => "(break)".to_string(),
+        StatementKind::Continue => "(continue)".to_string(),
+        StatementKind::Defer(call) => list("defer", vec![expression(call, source)]),
+        StatementKind::Block(inner) => block(inner, source),
+        StatementKind::Import(import) => {
+            let mut parts = vec![path(&import.path, source)];
+            match &import.kind {
+                ImportKind::Whole => {}
+                ImportKind::Alias(alias) => {
+                    parts.push("as".to_string());
+                    parts.push(alias.text(source).to_string());
+                }
+                ImportKind::Selective(names) => {
+                    let names: Vec<&str> = names.iter().map(|name| name.text(source)).collect();
+                    parts.push(format!("{{{}}}", names.join(" ")));
+                }
+            }
+            list("import", parts)
+        }
+    }
+}
+
+fn expressions(values: &[Expression], source: &str) -> Vec<String> {
+    values
+        .iter()
+        .map(|value| expression(value, source))
+        .collect()
+}
+
+/// One expression, such as `(+ a (* b c))`.
+pub fn expression(value: &Expression, source: &str) -> String {
+    match &value.kind {
+        ExpressionKind::Integer(number) => number.to_string(),
+        ExpressionKind::Float(number) => format!("{number:?}"),
+        ExpressionKind::Bool(truth) => truth.to_string(),
+        ExpressionKind::Null => "null".to_string(),
+        ExpressionKind::String(parts) => list(
+            "string",
+            parts
+                .iter()
+                .map(|part| match part {
+                    StringPart::Text { value, .. } => format!("{value:?}"),
+                    StringPart::Interpolation(inner) => expression(inner, source),
+                })
+                .collect(),
+        ),
+        ExpressionKind::Name => value.span.text(source).to_string(),
+        ExpressionKind::This => "this".to_string(),
+        ExpressionKind::Base => "base".to_string(),
+        ExpressionKind::Unary { operator, operand } => {
+            let operator = match operator {
+                UnaryOperator::Negate => "-",
+                UnaryOperator::Not => "!",
+                UnaryOperator::Typeof => "typeof",
+            };
+            list(operator, vec![expression(operand, source)])
+        }
+        ExpressionKind::Binary {
+            operator,
+            left,
+            right,
+        } => list(
+            operator.as_str(),
+            vec![expression(left, source), expression(right, source)],
+        ),
+        ExpressionKind::Call {
+            callee,
+            type_arguments,
+            arguments,
+        } => {
+            let mut callee = expression(callee, source);
+            if !type_arguments.is_empty() {
+                let types: Vec<String> = type_arguments.iter().map(|t| ty(t, source)).collect();
+                callee = format!("{callee}<{}>", types.join(", "));
+            }
+            let mut parts = vec![callee];
+            parts.extend(expressions(arguments, source));
+            list("call", parts)
+        }
+        ExpressionKind::Member { object, name } => list(
+            ".",
+            vec![expression(object, source), name.text(source).to_string()],
+        ),
+        ExpressionKind::Index { object, index } => list(
+            "index",
+            vec![expression(object, source), expression(index, source)],
+        ),
+        ExpressionKind::Lambda { parameters, body } => {
+            let body = match body {
+                LambdaBody::Expression(inner) => expression(inner, source),
+                LambdaBody::Block(inner) => block(inner, source),
+            };
+            list("lambda", vec![self::parameters(parameters, source), body])
+        }
+        ExpressionKind::List(elements) => list("list", expressions(elements, source)),
+        ExpressionKind::Tuple(elements) => list("tuple", expressions(elements, source)),
+        ExpressionKind::New { ty, arguments } => {
+            let mut parts = vec![self::ty(ty, source)];
+            parts.extend(expressions(arguments, source));
+            list("new", parts)
+        }
+        ExpressionKind::AnonymousObject(fields) => list("object", object_fields(fields, source)),
+        ExpressionKind::DynamicObject(fields) => list("dynamic", object_fields(fields, source)),
+        ExpressionKind::Parenthesized(inner) => list("paren", vec![expression(inner, source)]),
+        ExpressionKind::Error => "<error>".to_string(),
+    }
+}
+
+fn object_fields(fields: &[ObjectField], source: &str) -> Vec<String> {
+    fields
+        .iter()
+        .map(|field| {
+            format!(
+                "({} {})",
+                field.name.text(source),
+                expression(&field.value, source)
+            )
+        })
+        .collect()
+}
+
+/// A type, written as in Bazz: `List<Int>`, `(Int, Error)`, `(Int) => Int`.
+fn ty(ty: &Type, source: &str) -> String {
+    let join = |types: &[Type]| -> String {
+        let types: Vec<String> = types.iter().map(|inner| self::ty(inner, source)).collect();
+        types.join(", ")
+    };
+    match &ty.kind {
+        TypeKind::Named { path, arguments } if arguments.is_empty() => self::path(path, source),
+        TypeKind::Named { path, arguments } => {
+            format!("{}<{}>", self::path(path, source), join(arguments))
+        }
+        TypeKind::Nullable(inner) => format!("{}?", self::ty(inner, source)),
+        TypeKind::Tuple(elements) => format!("({})", join(elements)),
+        TypeKind::Function { parameters, result } => {
+            format!("({}) => {}", join(parameters), self::ty(result, source))
+        }
+        TypeKind::Error => "<error>".to_string(),
+    }
+}

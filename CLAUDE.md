@@ -8,7 +8,7 @@ aarch64-unknown-linux-musl and run inside Bazzulto).
 ## Map
 
 - `crates/bazz-syntax/`: `span.rs`, `token.rs`, `diagnostic.rs` (the
-  renderer for every error). Next: `lexer.rs`, then `ast.rs` and
+  renderer for every error), `lexer.rs`, `ast.rs` (with `ast/dump.rs`) and
   `parser.rs`. The module plan is in `src/lib.rs`.
 - `crates/bazz-check/`: name resolution and types (empty, planned).
 - `crates/bazz-vm/`: interpreter, later bytecode VM and GC (empty, planned).

@@ -46,6 +46,20 @@ Every file except `main.bazz` starts with a `namespace` line, and has only
 one. Every file with the same namespace is part of the same group: they see
 each other's declarations without any import, as if they were one big file.
 
+The `namespace` line comes before any other code: before every import,
+declaration and statement. Comments may come before it. A `namespace` line
+anywhere else, including a second one, is error E0051:
+
+```text
+error[E0051]: the `namespace` line must come before any other code
+ --> Shapes/Circle.bazz:2:1
+  |
+2 | namespace Bazzulto.Shapes
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^ this comes after other code
+  |
+  = help: a file has one `namespace` line, at the top; move it there or remove it
+```
+
 What you import is a namespace, never a file. You can move a class to
 another file of the same namespace and nobody who uses it notices.
 

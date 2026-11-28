@@ -154,8 +154,18 @@ A prefix with no digits (`0x`), a digit that does not belong to the base
 
 An integer literal must fit in `Int`, a 64-bit signed integer
 ([chapter 3](03-types.md#int)). The largest is `9223372036854775807`, in
-any base: `0x7FFF_FFFF_FFFF_FFFF`. A literal above it, decimal or hex, is
-error E0008.
+any base: `0x7FFF_FFFF_FFFF_FFFF`. A literal above it, in any base, is
+error E0008:
+
+```text
+error[E0008]: `9223372036854775808` is too large for an Int
+ --> main.bazz:1:11
+  |
+1 | var big = 9223372036854775808
+  |           ^^^^^^^^^^^^^^^^^^^ the largest Int is 9223372036854775807
+  |
+  = help: use a smaller number; an Int is 64-bit and signed
+```
 
 There is one special case. The smallest Int, `-9223372036854775808`, is one
 further from zero than the largest, so `9223372036854775808` on its own does

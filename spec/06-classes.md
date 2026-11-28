@@ -295,6 +295,33 @@ public abstract class Shape {
 `protected` follows inheritance, not namespaces: a class in another
 namespace that derives from `Shape` sees `label` and can override `Area`.
 
+## Modifiers
+
+The words before a member say what kind of member it is: a visibility
+(`public`, `protected`, `internal`, `private`), `static`, `readonly`,
+`abstract` and `override`. Each word fits only some declarations:
+
+| Modifier | Fits |
+|----------|------|
+| a visibility | classes, interfaces, functions, constants, and every class member |
+| `static` | fields and methods |
+| `readonly` | fields |
+| `abstract` | classes and methods |
+| `override` | methods |
+
+A modifier on a declaration it does not fit, the same modifier written
+twice, or two visibilities on one declaration is error E0053:
+
+```text
+error[E0053]: `readonly` does not apply to a method
+ --> main.bazz:2:10
+  |
+2 |   public readonly function Area() Float { return 1.0 }
+  |          ^^^^^^^^ only fields can be readonly
+  |
+  = help: remove `readonly`
+```
+
 ## Printing an object
 
 `Print(p)` shows `Point { x: 3, y: 4 }`. A class that declares

@@ -55,6 +55,19 @@ Assignment is a statement, not an expression: `if (x = 5)` does not exist.
 Assigning to `_` evaluates the right side and throws the result away on
 purpose; see [chapter 9](09-errors.md#discarding-an-error-on-purpose).
 
+The left side is a variable, a field (`this.x`, `ana.age`) or `_`. Anything
+else, such as a call, has no place to store the value, and is error E0052:
+
+```text
+error[E0052]: `Area()` cannot be assigned to
+ --> main.bazz:1:1
+  |
+1 | Area() = 4.5
+  | ^^^^^^ this is on the left of `=`
+  |
+  = help: assign to a variable, a field or `_`, such as `total = 0` or `this.x = x`
+```
+
 ## defer
 
 `defer` schedules a call to run when the current function returns. It works
@@ -197,3 +210,23 @@ These are visible everywhere, without an import:
 
 `Print` shows a class instance as `Point { x: 3, y: 4 }`. A class can choose
 its own text by declaring `function ToString() String`.
+
+## When the code does not follow the grammar
+
+The chapters of this reference describe how each statement, expression and
+declaration is written. Code that does not follow them, such as a missing
+`)` or two statements on one line without a `;` between them, is error
+E0050. The message says what the compiler expected and what it found:
+
+```text
+error[E0050]: expected end of line, found `var`
+ --> main.bazz:1:15
+  |
+1 | var total = 0 var count = 1
+  |               ^^^ expected end of line
+  |
+  = help: put each statement on its own line, or separate them with `;`
+```
+
+The compiler reports every such mistake in a file, not only the first one:
+after a mistake it skips to the end of that statement and goes on.

@@ -1,0 +1,422 @@
+# The parser
+
+The lexer gave you a flat list of tokens. The **parser** finds the structure
+in that list: which tokens belong together, what is inside what, and in
+which order things happen. It builds a **syntax tree**.
+
+Take this line from `tests/golden/04-errors-as-values.bazz`:
+
+```bazz
+var q, err = Divide(10, 2)
+```
+
+The lexer gives twelve tokens: `var`, `q`, `,`, `err`, `=`, `Divide`,
+`(`, `10`, `,`, `2`, `)`, and the automatic `;`. The parser sees one statement:
+a `var` that declares two names and takes their values from a call.
+
+```mermaid
+flowchart TD
+    var["Var"] -->|names| q["q"]
+    var -->|names| err["err"]
+    var -->|value| call["Call"]
+    call -->|callee| divide["Name: Divide"]
+    call -->|argument| ten["Integer: 10"]
+    call -->|argument| two["Integer: 2"]
+```
+
+This tree is the **AST**, the *abstract* syntax tree. Abstract, because it
+keeps only the meaning: the commas, the `=`, the parentheses of the call and
+the `;` helped you write the line, and they are gone. What is left is plain
+data that the next stage, the checker, can walk.
+
+The types of the tree are in `crates/bazz-syntax/src/ast.rs`. The parser is
+`crates/bazz-syntax/src/parser.rs`, and its entry point is
+`parse(source) -> (File, Vec<Diagnostic>)`.
+
+## What a node holds
+
+Every node of the tree is a small struct: what it is, its parts, and its
+**span** (where it is in the file). An expression, for example, is an
+`Expression { kind, span }`, and its `kind` says which expression it is:
+`Integer(10)`, `Name`, `Call { callee, arguments, .. }` and so on.
+
+Like a token, a node does not copy names. The name `Divide` is stored as its
+span; `span.text(source)` gives the text back when someone needs it. The one
+exception is the text of a string literal: `"a\tb"` has an escape, so its
+text differs from the source, and the parser decodes it once.
+
+## A tree you can read
+
+A tree printed field by field is dozens of lines. For tests and debugging,
+`ast::dump` prints it as an **S-expression**, the notation of Lisp: every
+node is `(what its-parts...)`.
+
+```text
+(var (q err) (call Divide 10 2))
+```
+
+You will see this notation in the rest of this page and in every parser
+test. `(+ a (* b c))` means "add `a` to the product of `b` and `c`".
+
+## The grammar, and one function per rule
+
+A **grammar** is the set of rules that says how a language is built. The
+spec states them in words and examples; written compactly, the rule for a
+`while` loop is:
+
+```text
+while = "while" expression block
+block = "{" { statement } "}"
+```
+
+Read it as: a `while` is the keyword `while`, then an expression, then a
+block. A block is `{`, any number of statements (that is what `{ }` means
+in the rule), then `}`.
+
+The Bazz parser is a **recursive descent** parser. That sounds hard, but it
+is the simplest kind there is: **one function per rule**, and a rule that
+mentions another rule calls that rule's function. Here is the `while` rule
+as code, slightly simplified from `Parser::statement`:
+
+```rust
+TokenKind::Keyword(Keyword::While) => {
+    self.advance();                   // "while"
+    let condition = self.expression(); // expression
+    let body = self.block();           // block
+    StatementKind::While { condition, body }
+}
+```
+
+And `block` calls `statement` for each statement, which may be another
+`while`, which calls `block` again. The functions call each other as deep
+as the code is nested; that is the "recursive" in the name. The "descent" is
+because it starts at the top rule (a whole file) and goes down to the
+smallest ones (a number, a name).
+
+Each function looks at the current token to decide what to do. Looking at a
+token without consuming it is called **lookahead**. Most decisions need one
+token: `if` starts an if-statement, `(` after an expression starts a call.
+A few need more, and this page shows them below.
+
+The parser reads a file like this:
+
+```mermaid
+flowchart TD
+    file["file"] --> item["item"]
+    item --> class["class"]
+    item --> function["function"]
+    item --> statement["statement"]
+    class --> member["member: field, method, constructor, const"]
+    member --> function
+    function --> block["block"]
+    statement --> block
+    block --> statement
+    statement --> expression["expression"]
+    expression --> type["type"]
+    function --> type
+```
+
+## Expressions: precedence and associativity
+
+Statements are easy, because each one starts with a keyword that says what
+it is. Expressions are harder. Look at:
+
+```bazz
+a + b * c - d
+```
+
+Which operation happens first? You know the answer from school: `*` before
+`+` and `-`. That is **precedence**: some operators bind tighter than
+others. Then `+` and `-` have the same precedence, and they go from left to
+right: `(a + b * c) - d`. That is **associativity**: which side groups first
+when two operators have the same precedence. `+`, `-`, `*`, `/`, `%`, `&&`
+and `||` are **left-associative**: `a - b - c` is `(a - b) - c`.
+
+Bazz's precedence levels, from spec chapter 5, loosest first:
+
+| Level | Operators | Associativity |
+|-------|-----------|---------------|
+| 1 | `\|\|` | left |
+| 2 | `&&` | left |
+| 3 | `==` `!=` | none: they do not chain |
+| 4 | `<` `<=` `>` `>=` | none: they do not chain |
+| 5 | `..` | none: it does not chain |
+| 6 | `+` `-` | left |
+| 7 | `*` `/` `%` | left |
+| prefix | `-` `!` `typeof` | |
+| postfix | `.m` `(args)` `[i]` | |
+
+"Does not chain" means `a < b < c` is reported as a mistake, instead of
+quietly meaning `(a < b) < c`, which compares a Bool with `c`. Write
+`a < b && b < c`. The spec does not state this yet; it is what the parser
+does today, the strict choice that can be relaxed later.
+
+### Why not one function per level?
+
+You could write precedence with recursive descent alone: a function for
+`||` that calls a function for `&&`, which calls one for `==`, and so on,
+seven functions deep. It works, but the seven functions are the same loop
+with a different operator list, and every new level means a new function.
+
+**Pratt parsing**, also called **precedence climbing**, writes that loop
+once. Each operator gets a number, its *binding power*: the level from the
+table. One function, `binary(minimum)`, reads an operand, then keeps joining
+operators whose level is at least `minimum`. For the operand on the right of
+an operator at level L, it calls itself with `minimum = L + 1`, so that
+operand only takes operators that bind tighter.
+
+```rust
+fn binary(&mut self, minimum: u8) -> Expression {
+    let mut left = self.unary();
+    while let Some((operator, level)) = binary_operator(self.peek_kind()) {
+        if level < minimum {
+            break;
+        }
+        self.advance();
+        let right = self.binary(level + 1);
+        left = Binary { operator, left, right };
+    }
+    left
+}
+```
+
+That is the whole idea. The real one in `parser.rs` adds spans and the
+"does not chain" check.
+
+### A worked example: `a + b * c - d`
+
+The parser calls `binary(1)`, which accepts every operator. Follow it:
+
+| Step | Call | Sees | Does |
+|------|------|------|------|
+| 1 | `binary(1)` | `a` | reads `a` as the left operand |
+| 2 | `binary(1)` | `+`, level 6 | 6 ≥ 1, so take it; read the right side with `binary(7)` |
+| 3 | `binary(7)` | `b` | reads `b` |
+| 4 | `binary(7)` | `*`, level 7 | 7 ≥ 7, so take it; read the right side with `binary(8)` |
+| 5 | `binary(8)` | `c`, then `-` | reads `c`; `-` is level 6 < 8, stop, return `c` |
+| 6 | `binary(7)` | `-`, level 6 | builds `b * c`; 6 < 7, stop, return `b * c` |
+| 7 | `binary(1)` | `-`, level 6 | builds `a + (b * c)`; 6 ≥ 1, take `-`; right side `binary(7)` |
+| 8 | `binary(7)` | `d`, end of line | reads `d`, nothing more, return `d` |
+| 9 | `binary(1)` | end of line | builds `(a + (b * c)) - d`, done |
+
+Steps 2 to 6 are precedence: the `*` was taken by the inner call, so it
+ended up deeper in the tree. Step 7 is associativity: the `-` was taken by
+the outer loop, after `+` had already been joined, so `+` groups first.
+
+```mermaid
+flowchart TD
+    minus["Binary: -"] --> plus["Binary: +"]
+    minus --> d["Name: d"]
+    plus --> a["Name: a"]
+    plus --> times["Binary: *"]
+    times --> b["Name: b"]
+    times --> c["Name: c"]
+```
+
+In dump form: `(- (+ a (* b c)) d)`. The deeper a node, the earlier it is
+computed.
+
+### Prefix and postfix operators
+
+`binary` reads its operands with `unary`. If the token is `-`, `!` or
+`typeof`, `unary` reads the operator and calls itself for the operand, so
+`- -x` works. Otherwise it reads a **primary** (a name, a number, a string,
+`(...)`, `[...]`, `new ...`, a lambda) and hands it to `postfix`.
+
+`postfix` is a loop: as long as the next token is `.`, `(` or `[`, it wraps
+what it has in a member access, a call or an index. That is why
+`shapes.Map(f).Sum()` reads left to right, and why postfix binds tightest:
+`-a.b` is `-(a.b)`.
+
+One prefix operator has a twist. Spec chapter 8 says `typeof(p).Name` reads
+the `Name` of the type of `p`. So when `(` comes right after `typeof`, the
+parentheses belong to `typeof`, and the postfix loop runs on the result:
+`typeof(p).Name` is `(. (typeof p) Name)`, while `typeof p.Name` is
+`(typeof (. p Name))`.
+
+### Lambdas need more lookahead
+
+`(a, b) => a + b` is a lambda, but `(a, b)` alone is a tuple. Both start
+with `(`, and only the token after the matching `)` tells them apart. So
+when the parser meets `(`, it looks ahead, counting parentheses, to the
+matching `)`, and checks whether `=>` follows (`starts_lambda`). A single
+name before `=>`, as in `n => n * 2`, needs only one token of lookahead.
+
+## Spans flow from tokens into nodes
+
+Every node has a span, built from the spans of its tokens. The parser
+remembers where a node starts, reads its parts, then stretches the span to
+the end of the last token it read (`span_from`). For a binary expression it
+joins the spans of both operands with `Span::merge`, which gives the
+smallest span that covers both:
+
+```text
+var total = price * 2 + Tax(price)
+            ^^^^^^^^^                 left operand of +
+                        ^^^^^^^^^^    right operand of +
+            ^^^^^^^^^^^^^^^^^^^^^^    their merge: the whole expression
+```
+
+This is what lets the checker underline exactly `Divide(10, 0)` in E0012,
+or exactly the `null` in E0030, long after the tokens are gone.
+
+## Strings with interpolation
+
+The lexer already cut `"year + 1 = {year + 1}"` into tokens:
+
+```text
+StringStart  StringText("year + 1 = ")  InterpolationStart
+Identifier(year)  Plus  Integer(1)
+InterpolationEnd  StringEnd
+```
+
+So the parser's job is small: it collects the parts in order. Text becomes a
+`StringPart::Text` with its escapes decoded (`\n` becomes a real newline),
+and each `InterpolationStart ... InterpolationEnd` becomes a
+`StringPart::Interpolation` holding an ordinary expression, parsed by the
+ordinary `expression` function:
+
+```text
+(string "year + 1 = " (+ year 1))
+```
+
+A mistake inside the braces stays there: the parser skips to the
+`InterpolationEnd` and goes on with the string.
+
+## Is `<` a generic argument or less-than?
+
+`<` has two jobs in Bazz. In `count < limit` it compares. In
+`Swap<String>(pair)` it starts **type arguments**, the types that fill a
+generic's type parameters (spec chapter 7). In a *type*, there is no
+question: after `var xs:` or `new`, `List<Int>` is always a type. The
+question only comes up in an expression, right after a name.
+
+The rule the parser uses:
+
+> After a name or a member (`.name`), `<` starts type arguments when the
+> tokens after it read as a list of types up to a matching `>`, **and** a
+> `(` comes right after that `>`. Otherwise `<` is less-than.
+
+So the parser *tries*: it reads types after the `<`, and checks for the
+`>` and the `(`. If anything fails, it rewinds to the `<` as if nothing
+happened and reads a comparison. Trying one way and going back is called
+**backtracking**; here it is cheap, because the tokens are already in a
+list.
+
+| Code | Reads as | Why |
+|------|----------|-----|
+| `Swap<String>(pair)` | a call with type argument `String` | types, `>`, then `(` |
+| `count < limit` | less-than | no `>` after `limit` |
+| `n < 1 \|\| n > 65535` | two comparisons | `1` is not a type |
+| `a < b > (c)` | the call `a<b>(c)` | types, `>`, then `(` |
+
+The last line is the one case where the rule decides between two readings.
+As two comparisons, `a < b > (c)` would chain comparisons, which is a
+mistake anyway. C# uses the same rule. The spec does not state it yet; it is
+the parser's choice until the owner decides.
+
+## When the code is wrong: error recovery
+
+A parser that stops at the first mistake is easy to write and annoying to
+use: you fix one error, compile again, and meet the next. The Bazz parser
+reports every mistake it can, in one run. Reporting and carrying on is
+called **error recovery**. The hard part is carrying on *well*: one missing
+`)` must not produce twenty errors about the tokens after it.
+
+The parser uses **panic mode**. When it finds a mistake:
+
+1. It reports it, usually as E0050, "expected X, found Y".
+2. It puts a placeholder in the tree (`ExpressionKind::Error` or
+   `TypeKind::Error`), so the tree stays whole.
+3. It enters panic mode: until the end of the statement, it reports nothing
+   more. Whatever goes wrong next is most likely the same mistake.
+4. At the end of the statement it **synchronizes**: it skips tokens up to
+   the next `;`, or up to a `}` that closes the current block, then starts
+   fresh.
+
+```mermaid
+stateDiagram-v2
+    Normal: reading normally
+    Panic: panic mode, quiet
+    [*] --> Normal
+    Normal --> Panic: a mistake, reported once
+    Panic --> Panic: more tokens that do not fit
+    Panic --> Normal: synchronize at the next ; or before }
+```
+
+`;` and `}` are good places to start again because they end statements, and
+the lexer puts a `;` at the end of almost every line. While skipping, the
+parser counts brackets, so a `}` inside a skipped `{ ... }` does not stop it
+early. Here is a file with three mistakes:
+
+```bazz
+var a = 1 2        // two values with nothing between them
+Print(a b)         // a missing comma
+var c = * 3        // no value before *
+var d = 4          // fine
+```
+
+The parser reports exactly three errors, one per line, and `var d = 4` is
+in the tree. A mistake inside a class body skips to the next member; a
+mistake inside a block skips to the next statement of that block.
+
+Some mistakes do not leave the parser lost: a modifier that does not apply,
+an integer that is too large, an assignment to something that cannot be
+assigned. For those, the parser reports and carries on normally, without
+panic mode.
+
+## E0008: an integer too large for an Int
+
+An `Int` holds values from `-9223372036854775808` to `9223372036854775807`.
+The lexer reads `9223372036854775808` as an ordinary integer token. Whether
+it fits is decided here, because only the parser knows what stands in front
+of it.
+
+```text
+error[E0008]: `0x8000_0000_0000_0000` is too large for an Int
+ --> 10-literal-errors.bazz:6:12
+  |
+6 | var huge = 0x8000_0000_0000_0000
+  |            ^^^^^^^^^^^^^^^^^^^^^ the largest Int is 0x7FFF_FFFF_FFFF_FFFF (9223372036854775807)
+  |
+  = help: use a smaller number; an Int is 64-bit and signed
+```
+
+The special case: a minus sign is not part of a number (spec chapter 2), so
+`-9223372036854775808` is `-` applied to `9223372036854775808`, which does
+not fit on its own. The smallest Int could not be written at all. So right
+after a unary `-`, the parser accepts exactly those digits and folds the two
+tokens into one literal, the smallest Int. It does this only when nothing
+postfix follows: `-9223372036854775808.ToString()` means
+`-(9223372036854775808.ToString())`, where the literal stands alone, so it
+is still E0008. Today the special case accepts only the decimal spelling;
+`-0x8000_0000_0000_0000` is E0008.
+
+A literal the lexer already reported as malformed, such as `0x`, is not
+reported again.
+
+## The parser's error codes
+
+| Code | Meaning | Example |
+|------|---------|---------|
+| E0050 | the code does not follow the grammar: something else was expected here | `var a = 1 var b = 2` |
+| E0051 | the `namespace` line comes after other code, or appears twice | `import A` then `namespace B` |
+| E0052 | the left side of an assignment is not a variable, a field or `_` | `F() = 1` |
+| E0053 | a modifier is repeated, or does not apply to the declaration | `readonly function F()` |
+| E0008 | an integer literal above the Int maximum | `9223372036854775808` |
+
+They are registered in [STYLE.md](../STYLE.md#the-code-registry), and each
+one has a rendered example in the spec chapter it enforces.
+
+## How it is tested
+
+The tests are in `crates/bazz-syntax/src/parser/tests.rs`. Most of them
+parse a line and compare its dump: `tree("a + b * c")` must be
+`(+ a (* b c))`. Error tests compare the rendered diagnostics, exactly as
+the command line prints them. And every golden program in
+[tests/golden/](../tests/golden/) is parsed: 01 to 09 must give no syntax
+errors (their errors belong to the checker), and 10 must print exactly its
+`.err` file.
+
+The grammar the parser implements is spread over spec chapters
+[4](../spec/04-declarations.md) to [11](../spec/11-namespaces-and-visibility.md).

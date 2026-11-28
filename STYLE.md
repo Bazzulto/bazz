@@ -206,6 +206,10 @@ checks them, so the compiler and the spec agree from the first day.
 | E0038 | a class named as a generic constraint; constraints are interfaces | [7](spec/07-generics.md) |
 | E0039 | a `static` field that is not `readonly` | [6](spec/06-classes.md) |
 | E0040 | an override that changes the visibility of the base method | [6](spec/06-classes.md) |
+| E0050 | the code does not follow the grammar: something else was expected here | [5](spec/05-statements-and-expressions.md) |
+| E0051 | the `namespace` line comes after other code, or appears twice | [11](spec/11-namespaces-and-visibility.md) |
+| E0052 | the left side of an assignment is not a variable, a field or `_` | [5](spec/05-statements-and-expressions.md) |
+| E0053 | a modifier is repeated, or does not apply to the declaration | [6](spec/06-classes.md) |
 | W0001 | a file's namespace does not match its folder | [11](spec/11-namespaces-and-visibility.md) |
 | W0002 | an import is never used | [11](spec/11-namespaces-and-visibility.md) |
 | W0003 | `internal` on a top-level declaration, where it is already the default | [11](spec/11-namespaces-and-visibility.md) |
