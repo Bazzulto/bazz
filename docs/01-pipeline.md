@@ -52,7 +52,7 @@ The tree is called an **AST**, an *abstract* syntax tree, because it keeps
 only the meaning: the parentheses, commas and semicolons that helped you
 write the code are gone.
 
-Code: `crates/bazz-syntax/src/parser.rs`. Explained in [The parser](03-parser.md).
+Code: `crates/bazz-syntax/src/parser.rs` and `parser/`. Explained in [The parser](03-parser.md).
 
 ### 3. The checker: does it make sense?
 

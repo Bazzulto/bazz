@@ -9,7 +9,8 @@ aarch64-unknown-linux-musl and run inside Bazzulto).
 
 - `crates/bazz-syntax/`: `span.rs`, `token.rs`, `diagnostic.rs` (the
   renderer for every error), `lexer.rs`, `ast.rs` (with `ast/dump.rs`) and
-  `parser.rs`. The module plan is in `src/lib.rs`.
+  `parser.rs` (with one file per part of the grammar in `parser/`). The
+  module plan is in `src/lib.rs`.
 - `crates/bazz-check/`: name resolution and types (empty, planned).
 - `crates/bazz-vm/`: interpreter, later bytecode VM and GC (empty, planned).
 - `crates/bazz-cli/`: the `bazz` binary; `tests/golden.rs` is the harness.

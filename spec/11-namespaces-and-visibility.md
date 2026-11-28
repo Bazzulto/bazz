@@ -118,6 +118,27 @@ import Bazzulto.Net.Stream as NetStream  // one name, renamed
 An import that names a namespace that does not exist is error E0020. An
 import that nothing uses is warning W0002.
 
+### Imports come first
+
+At the top level, the imports come right after the `namespace` line (or at
+the very start of `main.bazz`), before any declaration or statement. Then
+the top of a file tells you every name it brings in, and nothing in the
+middle of the file changes which names are visible below it. An import at
+the top level after other code is error E0054:
+
+```text
+error[E0054]: an import comes after other code
+ --> main.bazz:4:1
+  |
+4 | import Bazzulto.Text
+  | ^^^^^^^^^^^^^^^^^^^^ the code starts on line 3
+  |
+  = help: move it up, next to the other imports at the top of the file; or, to use it in one place, put it inside that block
+```
+
+[Scoped imports](#scoped-imports) are different: inside a block, an import
+may come anywhere, and it is visible from that line on.
+
 ### Scoped imports
 
 An import may appear inside a function or a block. It is visible only in
@@ -233,8 +254,9 @@ The rules that follow from this:
 - To `override` a method, the derived class must see it. A private method
   cannot be overridden (error E0036); a protected, public, or same-namespace
   internal one can.
-- Interface methods are public, so a method that implements one must be
-  `public`.
+- An interface method is public, or `internal` when marked, and the method
+  that implements it has exactly the same visibility
+  ([chapter 6](06-classes.md#visibility-of-interface-methods)).
 - Code in `main.bazz` is outside every class and namespace, so it sees only
   public members.
 

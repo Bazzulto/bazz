@@ -10,6 +10,17 @@ Sometimes you need an object to group a few values, but a whole class would
 be too much ceremony. `new { ... }` makes an object of an **anonymous
 type**: a type with no name, whose fields are the ones you list.
 
+The fields are separated by commas, even when each one is on its own line.
+A newline alone does not separate two fields, and no comma comes after the
+last one ([chapter 5](05-statements-and-expressions.md#commas-separate-they-never-end)):
+
+```bazz
+var carla = new {
+  name = "Carla",
+  age = 27
+}
+```
+
 ## The shape is fixed when you create it
 
 An anonymous type is still a static type. The compiler knows its fields and

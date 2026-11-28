@@ -66,6 +66,36 @@ You can always write them yourself, as in `Swap<String>(...)`.
 
 A method can have type parameters of its own, written the same way.
 
+### Is `<` a type argument or less-than?
+
+In `Swap<String>(pair)`, `<` opens type arguments. In `count < limit`, it
+compares. After `var xs:` or `new`, a type is expected, so `List<Int>` is
+always a type. But in an expression, right after a name, both readings are
+possible, and the compiler needs one rule to choose. Bazz uses the rule of
+C#:
+
+> After a name or a member (`.Name`), `<` opens type arguments when the
+> tokens after it read as types up to a matching `>`, and a `(` comes right
+> after that `>`. Otherwise `<` is less-than.
+
+| Code | Reads as | Why |
+|------|----------|-----|
+| `Swap<String>(pair)` | a call with the type argument `String` | types, `>`, then `(` |
+| `list.Cast<Shape>()` | a call with the type argument `Shape` | the same, after a member |
+| `count < limit` | less-than | no `>` after `limit` |
+| `n < 1 \|\| n > 65535` | two comparisons | `1` is not a type |
+| `a < b > (c)` | the call `a<b>(c)` | types, `>`, then `(` |
+
+The last line is the one place where the rule decides between two
+readings. `a < b > (c)` reads as a generic call. As two comparisons it
+would be a [chained comparison](05-statements-and-expressions.md#operators),
+which is an error anyway, so no correct program changes meaning.
+
+The lexer reads the longest operator it can, so `>=` and `>` `=` are not
+the same: `var xs: List<Int>=x` is an error, and
+`var xs: List<Int> = x` is fine
+([chapter 2](02-lexical-structure.md#operators-and-punctuation)).
+
 ## Constraints: where
 
 Inside a generic function, the compiler only lets you do what works for
@@ -128,6 +158,49 @@ The whole signature, `where` included, stays on one line: a newline after
 
 This is the C# style. Constraints are checked where the generic is used, so
 an error points at your call, not inside the generic code.
+
+### Constraints on a generic class
+
+A generic class takes `where` too, after its name, its type parameters and
+its bases, before the `{`:
+
+```bazz
+class SortedList<T> where T : Comparable<T> {
+  items: List<T>
+
+  public new() {
+    this.items = []
+  }
+
+  // Adds the item at the end, then moves it left past every larger one.
+  public function Add(item: T) {
+    items.Add(item)
+    var at = items.Length - 1
+    while at > 0 && items[at - 1].CompareTo(item) > 0 {
+      items[at] = items[at - 1]
+      items[at - 1] = item
+      at -= 1
+    }
+  }
+}
+```
+
+Every method of the class can then use what the constraint promises, here
+`CompareTo`. With the `Version` class [below](#generic-interfaces),
+`new SortedList<Version>()` is a list that keeps its versions in order. The constraint is checked where a type argument is given:
+`new SortedList<Shape>()` is error E0034 when `Shape` does not implement
+`Comparable<Shape>`.
+
+A class with a base names it first: `class Index<TKey> : Base where TKey :
+Comparable<TKey> { ... }`. As for functions, the header stays on one line.
+
+A generic interface takes `where` the same way, after its bases:
+
+```bazz
+interface Sorted<T> : Describable where T : Comparable<T> {
+  function First() T
+}
+```
 
 ## Generic interfaces
 

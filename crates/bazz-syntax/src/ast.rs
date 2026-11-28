@@ -133,6 +133,8 @@ pub struct Class {
     /// an interface (both are names), so it keeps them in order; the checker
     /// knows that only the first one may be a class.
     pub bases: Vec<Type>,
+    /// `where T : Comparable<T>`, one entry per `where`, as on a function.
+    pub constraints: Vec<Constraint>,
     pub members: Vec<Member>,
     pub span: Span,
 }
@@ -175,17 +177,25 @@ pub struct Interface {
     pub visibility: Option<Visibility>,
     pub name: Span,
     pub type_parameters: Vec<Span>,
-    /// Signatures only: every `body` is `None`.
+    /// The interfaces this one extends: `interface Shape : Describable`.
+    pub bases: Vec<Type>,
+    /// `where T : Comparable<T>`, one entry per `where`, as on a class.
+    pub constraints: Vec<Constraint>,
+    /// Signatures only: every `body` is `None`. A method without a
+    /// visibility is public (spec chapter 6).
     pub methods: Vec<Function>,
     pub span: Span,
 }
 
-/// `const MAX = 3`, at the top level, in a class or in a block.
+/// `const MAX = 3` or `const MAX: Int = 3`, at the top level, in a class
+/// or in a block.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Const {
     /// Only a top-level or class constant can have one.
     pub visibility: Option<Visibility>,
     pub name: Span,
+    /// The type, when it is written; otherwise it comes from the value.
+    pub ty: Option<Type>,
     pub value: Expression,
     pub span: Span,
 }
@@ -229,7 +239,8 @@ pub enum StatementKind {
         value: Option<Expression>,
     },
     Const(Const),
-    /// `total += p`. The target is a name, a member or `_`.
+    /// `total += p`. The target is a name, a member, an index such as
+    /// `xs[i]`, or `_`.
     Assign {
         target: Expression,
         operator: AssignOperator,
@@ -246,7 +257,9 @@ pub enum StatementKind {
         condition: Expression,
         body: Block,
     },
+    /// `for x in xs`, or `for i, x in xs` with the position in `index`.
     For {
+        index: Option<Span>,
         variable: Span,
         iterable: Expression,
         body: Block,
@@ -331,9 +344,11 @@ pub enum ExpressionKind {
         object: Box<Expression>,
         index: Box<Expression>,
     },
-    /// `x => x * 2`, `(a, b) => a + b`, `(a: Int) => { return a }`.
+    /// `x => x * 2`, `(a, b) => a + b`, `(a: Int) Int => { return a }`.
     Lambda {
         parameters: Vec<Parameter>,
+        /// The return type, when it is written after the parameters.
+        result: Option<Type>,
         body: LambdaBody,
     },
     /// `[1, 2, 3]`

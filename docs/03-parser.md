@@ -29,9 +29,21 @@ keeps only the meaning: the commas, the `=`, the parentheses of the call and
 the `;` helped you write the line, and they are gone. What is left is plain
 data that the next stage, the checker, can walk.
 
-The types of the tree are in `crates/bazz-syntax/src/ast.rs`. The parser is
-`crates/bazz-syntax/src/parser.rs`, and its entry point is
-`parse(source) -> (File, Vec<Diagnostic>)`.
+The types of the tree are in `crates/bazz-syntax/src/ast.rs`. The parser's
+entry point is `parse(source) -> (File, Vec<Diagnostic>)`, in
+`crates/bazz-syntax/src/parser.rs`. The parser is one `Parser` struct whose
+methods are spread over several files, one per part of the grammar, so each
+file reads in one sitting:
+
+| File | What it reads |
+|------|---------------|
+| `parser.rs` | `parse`, the `Parser` struct, looking at tokens, reporting, recovering |
+| `parser/declarations.rs` | the file, classes, interfaces, functions, constants, generics |
+| `parser/modifiers.rs` | `public`, `static`, `readonly`..., and which declaration takes which |
+| `parser/statements.rs` | `var`, `if`, loops, `defer`, `import`, assignments, blocks |
+| `parser/expressions.rs` | operators (Pratt parsing), calls, lambdas, `new` |
+| `parser/literals.rs` | numbers and strings |
+| `parser/types.rs` | `Int`, `List<T>`, `T?`, tuples, function types |
 
 ## What a node holds
 
@@ -147,9 +159,9 @@ Bazz's precedence levels, from spec chapter 5, loosest first:
 | postfix | `.m` `(args)` `[i]` | |
 
 "Does not chain" means `a < b < c` is reported as a mistake, instead of
-quietly meaning `(a < b) < c`, which compares a Bool with `c`. Write
-`a < b && b < c`. The spec does not state this yet; it is what the parser
-does today, the strict choice that can be relaxed later.
+quietly meaning `(a < b) < c`, which compares a Bool with `c`. The help
+line suggests `a < b && b < c`, built from the code as written. Spec
+chapter 5 states the rule, with a chaining column in its operator table.
 
 ### Why not one function per level?
 
@@ -180,8 +192,8 @@ fn binary(&mut self, minimum: u8) -> Expression {
 }
 ```
 
-That is the whole idea. The real one in `parser.rs` adds spans and the
-"does not chain" check.
+That is the whole idea. The real one in `parser/expressions.rs` adds spans
+and the "does not chain" check.
 
 ### A worked example: `a + b * c - d`
 
@@ -241,6 +253,21 @@ with `(`, and only the token after the matching `)` tells them apart. So
 when the parser meets `(`, it looks ahead, counting parentheses, to the
 matching `)`, and checks whether `=>` follows (`starts_lambda`). A single
 name before `=>`, as in `n => n * 2`, needs only one token of lookahead.
+
+A lambda may also write its return type between the `)` and the `=>`:
+`(a: Int) Int => a * 2`. So when a type could start after the `)`,
+`starts_lambda` reads one and checks for `=>` after it, then puts the
+parser back where it was. Nothing else in an expression has `=>` after a
+`)`, so `(f)(x)` still reads as a call: `(x)` reads as a type, but no `=>`
+follows.
+
+One detail keeps this from going wrong. In a type, `(Int, Error) => R` is
+a function type, so a return type read the usual way would swallow the
+lambda's own `=>`. The return type of a lambda is therefore read with
+`lambda_result`, which never takes a `=>` at the top level: the first `=>`
+always starts the body. A lambda that returns a function puts its return
+type in parentheses, `() ((Int) => Int) => ...`, which works because
+parentheses around one type only group it.
 
 ## Spans flow from tokens into nodes
 
@@ -312,8 +339,22 @@ list.
 
 The last line is the one case where the rule decides between two readings.
 As two comparisons, `a < b > (c)` would chain comparisons, which is a
-mistake anyway. C# uses the same rule. The spec does not state it yet; it is
-the parser's choice until the owner decides.
+mistake anyway. C# uses the same rule, and spec chapter 7 states it.
+
+## Lists separated by commas
+
+Arguments, parameters, list elements, tuple elements, type arguments, the
+fields of `new { }` and selective imports are all the same shape: items
+separated by commas, between two brackets. One helper, `comma_list`, reads
+them all. It reads an item, and as long as a `,` follows, another one,
+until the closing bracket.
+
+Bazz has no trailing commas (spec chapter 5): a comma always promises one
+more item. So when the closing bracket follows a comma, `trailing_comma`
+reports it (E0050) and the list ends as if the comma were not there. The
+lists without a closing bracket (bases, `where` constraints, `return a, b`,
+`var a, b`) look at the token after the comma instead: if it cannot start
+another item, the comma was the last thing in the list.
 
 ## When the code is wrong: error recovery
 
@@ -389,8 +430,8 @@ after a unary `-`, the parser accepts exactly those digits and folds the two
 tokens into one literal, the smallest Int. It does this only when nothing
 postfix follows: `-9223372036854775808.ToString()` means
 `-(9223372036854775808.ToString())`, where the literal stands alone, so it
-is still E0008. Today the special case accepts only the decimal spelling;
-`-0x8000_0000_0000_0000` is E0008.
+is still E0008. The special case accepts only the decimal spelling:
+`-0x8000_0000_0000_0000` is E0008 too. Spec chapter 2 states both.
 
 A literal the lexer already reported as malformed, such as `0x`, is not
 reported again.
@@ -401,8 +442,12 @@ reported again.
 |------|---------|---------|
 | E0050 | the code does not follow the grammar: something else was expected here | `var a = 1 var b = 2` |
 | E0051 | the `namespace` line comes after other code, or appears twice | `import A` then `namespace B` |
-| E0052 | the left side of an assignment is not a variable, a field or `_` | `F() = 1` |
+| E0052 | the left side of an assignment is not a variable, a field, a list element or `_` | `F() = 1` |
 | E0053 | a modifier is repeated, or does not apply to the declaration | `readonly function F()` |
+| E0054 | a top-level import comes after a declaration or a statement | `var x = 1` then `import A` |
+| W0007 | modifiers in an order other than visibility, static, abstract, override, readonly | `static public x: Int` |
+| W0008 | `public` on an interface method, where it is already the default | `public function F()` in an interface |
+| W0009 | `internal` on a method of an internal interface | `internal function F()` in an interface with no modifier |
 | E0008 | an integer literal above the Int maximum | `9223372036854775808` |
 
 They are registered in [STYLE.md](../STYLE.md#the-code-registry), and each
@@ -410,7 +455,8 @@ one has a rendered example in the spec chapter it enforces.
 
 ## How it is tested
 
-The tests are in `crates/bazz-syntax/src/parser/tests.rs`. Most of them
+The tests are in `crates/bazz-syntax/src/parser/tests/`, one file per part
+of the grammar, with the helpers they share in `parser/tests.rs`. Most of them
 parse a line and compare its dump: `tree("a + b * c")` must be
 `(+ a (* b c))`. Error tests compare the rendered diagnostics, exactly as
 the command line prints them. And every golden program in

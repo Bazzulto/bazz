@@ -99,20 +99,36 @@ fn function(function: &Function, source: &str) -> String {
     if let Some(result) = &function.result {
         parts.push(ty(result, source));
     }
-    for constraint in &function.constraints {
-        let mut where_parts = vec![constraint.parameter.text(source).to_string()];
-        where_parts.extend(
-            constraint
-                .interfaces
-                .iter()
-                .map(|interface| ty(interface, source)),
-        );
-        parts.push(list("where", where_parts));
-    }
+    parts.extend(constraints(&function.constraints, source));
     if let Some(body) = &function.body {
         parts.push(block(body, source));
     }
     list("function", parts)
+}
+
+/// `(where T Comparable<T>)`, one per `where`.
+fn constraints(constraints: &[Constraint], source: &str) -> Vec<String> {
+    constraints
+        .iter()
+        .map(|constraint| {
+            let mut parts = vec![constraint.parameter.text(source).to_string()];
+            parts.extend(
+                constraint
+                    .interfaces
+                    .iter()
+                    .map(|interface| ty(interface, source)),
+            );
+            list("where", parts)
+        })
+        .collect()
+}
+
+/// `(: Base Describable)`, or nothing when there are no bases.
+fn bases(bases: &[Type], source: &str) -> String {
+    if bases.is_empty() {
+        return String::new();
+    }
+    list(":", bases.iter().map(|base| ty(base, source)).collect())
 }
 
 fn class(class: &Class, source: &str) -> String {
@@ -121,12 +137,8 @@ fn class(class: &Class, source: &str) -> String {
         flag(class.is_abstract, "abstract"),
         generic_name(class.name, &class.type_parameters, source),
     ];
-    if !class.bases.is_empty() {
-        parts.push(list(
-            ":",
-            class.bases.iter().map(|base| ty(base, source)).collect(),
-        ));
-    }
+    parts.push(bases(&class.bases, source));
+    parts.extend(constraints(&class.constraints, source));
     for member in &class.members {
         parts.push(match member {
             Member::Field(field) => list(
@@ -165,7 +177,9 @@ fn interface(interface: &Interface, source: &str) -> String {
     let mut parts = vec![
         visibility(&interface.visibility),
         generic_name(interface.name, &interface.type_parameters, source),
+        bases(&interface.bases, source),
     ];
+    parts.extend(constraints(&interface.constraints, source));
     parts.extend(
         interface
             .methods
@@ -180,7 +194,10 @@ fn constant(constant: &Const, source: &str) -> String {
         "const",
         vec![
             visibility(&constant.visibility),
-            constant.name.text(source).to_string(),
+            match &constant.ty {
+                Some(ty) => format!("{}:{}", constant.name.text(source), self::ty(ty, source)),
+                None => constant.name.text(source).to_string(),
+            },
             expression(&constant.value, source),
         ],
     )
@@ -252,13 +269,17 @@ fn statement(statement: &Statement, source: &str) -> String {
             vec![expression(condition, source), block(body, source)],
         ),
         StatementKind::For {
+            index,
             variable,
             iterable,
             body,
         } => list(
             "for",
             vec![
-                variable.text(source).to_string(),
+                match index {
+                    Some(index) => format!("({} {})", index.text(source), variable.text(source)),
+                    None => variable.text(source).to_string(),
+                },
                 expression(iterable, source),
                 block(body, source),
             ],
@@ -351,12 +372,22 @@ pub fn expression(value: &Expression, source: &str) -> String {
             "index",
             vec![expression(object, source), expression(index, source)],
         ),
-        ExpressionKind::Lambda { parameters, body } => {
+        ExpressionKind::Lambda {
+            parameters,
+            result,
+            body,
+        } => {
             let body = match body {
                 LambdaBody::Expression(inner) => expression(inner, source),
                 LambdaBody::Block(inner) => block(inner, source),
             };
-            list("lambda", vec![self::parameters(parameters, source), body])
+            let result = result
+                .as_ref()
+                .map_or(String::new(), |result| ty(result, source));
+            list(
+                "lambda",
+                vec![self::parameters(parameters, source), result, body],
+            )
         }
         ExpressionKind::List(elements) => list("list", expressions(elements, source)),
         ExpressionKind::Tuple(elements) => list("tuple", expressions(elements, source)),
@@ -395,6 +426,11 @@ fn ty(ty: &Type, source: &str) -> String {
         TypeKind::Named { path, arguments } if arguments.is_empty() => self::path(path, source),
         TypeKind::Named { path, arguments } => {
             format!("{}<{}>", self::path(path, source), join(arguments))
+        }
+        // `((Int) => Int)?`: without the parentheses it would read as a
+        // function that returns an `Int?`.
+        TypeKind::Nullable(inner) if matches!(inner.kind, TypeKind::Function { .. }) => {
+            format!("({})?", self::ty(inner, source))
         }
         TypeKind::Nullable(inner) => format!("{}?", self::ty(inner, source)),
         TypeKind::Tuple(elements) => format!("({})", join(elements)),

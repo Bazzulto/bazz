@@ -194,6 +194,10 @@ next to the Error, `q` here, is usable only where `err` is known to be `null`
   in `nums.Filter(n => n % 2 == 0)`, `n` is an `Int` because `nums` is a
   `List<Int>`.
 - A list literal takes the type of its elements.
+- An empty list, `[]`, has no elements to look at, so it takes its type from
+  where it goes: `var xs: List<Int> = []`, or an argument passed to a
+  parameter of type `List<String>`. With nothing to say the type, as in
+  `var xs = []`, it is a compile error: write the type.
 
 Function parameters, function results and class fields are never inferred.
 You always write them. See [chapter 4](04-declarations.md).

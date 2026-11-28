@@ -34,11 +34,20 @@ while i < 10 { i += 1 }
 for p in primes { Print(p) }        // every element of a list
 
 for i in 0..3 { Print(i) }          // 0, 1, 2
+
+for i, name in names {              // the position and the element
+  Print("{i}: {name}")              // 0: Ana, 1: Bob, ...
+}
 ```
 
 `a..b` is a **half-open range**: it starts at `a` and stops before `b`. So
 `0..n` runs exactly `n` times, which is what you want when you count list
 positions.
+
+With two names, `for i, x in xs`, the first name gets the position of the
+element, starting at 0, and the second the element itself. This form works
+on lists. A range has no positions apart from its own numbers, so
+`for i, x in 0..10` is a compile error: write `for x in 0..10`.
 
 `break` leaves the loop. `continue` jumps to the next round. Both are compile
 errors outside a loop.
@@ -48,6 +57,8 @@ errors outside a loop.
 ```bazz
 total = 0
 total += p      // also -=, *=, /=
+primes[0] = 1   // one element of a list
+counts[i] += 1
 _ = Divide(5, 0)
 ```
 
@@ -55,8 +66,9 @@ Assignment is a statement, not an expression: `if (x = 5)` does not exist.
 Assigning to `_` evaluates the right side and throws the result away on
 purpose; see [chapter 9](09-errors.md#discarding-an-error-on-purpose).
 
-The left side is a variable, a field (`this.x`, `ana.age`) or `_`. Anything
-else, such as a call, has no place to store the value, and is error E0052:
+The left side is a variable, a field (`this.x`, `ana.age`), an element of a
+list (`xs[i]`, see [Lists](#lists)) or `_`. Anything else, such as a call,
+has no place to store the value, and is error E0052:
 
 ```text
 error[E0052]: `Area()` cannot be assigned to
@@ -65,7 +77,7 @@ error[E0052]: `Area()` cannot be assigned to
 1 | Area() = 4.5
   | ^^^^^^ this is on the left of `=`
   |
-  = help: assign to a variable, a field or `_`, such as `total = 0` or `this.x = x`
+  = help: assign to a variable, a field, a list element or `_`, such as `total = 0` or `xs[i] = 0`
 ```
 
 ## defer
@@ -97,23 +109,66 @@ The rules:
 - Deferred calls do not run on a [panic](10-panics.md). A panic aborts the
   program without unwinding, and there is no `recover`.
 
+`defer` may appear in any block of a function, a method, a constructor or a
+lambda, however deeply nested. It always belongs to that function: a call
+deferred inside a loop or an `if` still runs when the function returns, not
+when the block ends.
+
+```bazz
+function PrintAll(paths: List<String>) Error {
+  for path in paths {
+    var file = new File(path).Try()
+    defer file.Close()       // runs when PrintAll returns, not after each round
+    Print(file.Read())
+  }
+  return null
+}
+```
+
+Outside every function, in the top-level code of `main.bazz`, there is no
+function to return from, so `defer` there is a compile error.
+
 ## Operators
 
 From the loosest to the tightest binding:
 
-| Operators | Meaning |
-|-----------|---------|
-| `\|\|` | or |
-| `&&` | and |
-| `==` `!=` | equal, not equal |
-| `<` `<=` `>` `>=` | comparison |
-| `..` | range |
-| `+` `-` | add, subtract; `+` also joins Strings |
-| `*` `/` `%` | multiply, divide, remainder |
-| `!` `-` `typeof` | not, negate, type of (prefix) |
-| `.m` `(args)` `[i]` | member, call, index (postfix) |
+| Operators | Meaning | Chaining |
+|-----------|---------|----------|
+| `\|\|` | or | left to right |
+| `&&` | and | left to right |
+| `==` `!=` | equal, not equal | none |
+| `<` `<=` `>` `>=` | comparison | none |
+| `..` | range | none |
+| `+` `-` | add, subtract; `+` also joins Strings | left to right |
+| `*` `/` `%` | multiply, divide, remainder | left to right |
+| `!` `-` `typeof` | not, negate, type of (prefix) | nest: `- -x` |
+| `.m` `(args)` `[i]` | member, call, index (postfix) | left to right |
 
 So `a + b * c` is `a + (b * c)`, and `x > 1 && x < 10` needs no parentheses.
+
+The last column says what happens when two operators of the same row meet.
+"Left to right" means the pair on the left groups first: `a - b - c` is
+`(a - b) - c`, and `a.b(c)[d]` reads one step at a time from the left.
+
+"None" means two operators of that row cannot follow each other.
+`a < b < c` and `a == b == c` are error E0050. Why? In mathematics,
+`a < b < c` means "b is between a and c". Read left to right, it would
+compare the Bool `a < b` with `c`, which is almost never what you meant.
+The compiler says how to write the mathematical meaning:
+
+```text
+error[E0050]: unexpected `<` after `low < x`
+ --> main.bazz:1:23
+  |
+1 | var inRange = low < x < high
+  |                       ^ comparisons do not chain
+  |
+  = help: compare twice and join with `&&`: `low < x && x < high`
+```
+
+Operators of different rows still mix: `a < b == c < d` is
+`(a < b) == (c < d)`. Parentheses always say which comes first, so
+`(a == b) == c` is fine.
 
 `&&` and `||` stop early: in `a && b`, `b` is not evaluated when `a` is
 false.
@@ -132,6 +187,15 @@ Print(nums.Filter(n => n % 2 == 0))     // [2, 4, 6, 8, 10]
 - Several, or none, need them: `(a, b) => a + b`, `() => 42`.
 - Parameter types are inferred from where the lambda is used. Write them
   when there is nothing to infer from, as in `var double = (x: Int) => ...`.
+- The return type comes from the body. You can also write it after the
+  parameter list, as for a function: `(x: Int) Int => x * 2`, or
+  `(a: Int, b: Int) (Int, Error) => Divide(a, b)`. It needs the
+  parentheses, even for one parameter, so `n => n * 2` stays the short
+  form.
+- The first `=>` after the return type starts the body. A lambda that
+  returns a function therefore groups its return type in parentheses
+  ([chapter 4](04-declarations.md#functions-are-values)):
+  `() ((Int) => Int) => x => x + 1`.
 - The body is one expression, or a block with `return`:
 
 ```bazz
@@ -159,6 +223,26 @@ primes.Add(13)
 ```
 
 Indexes start at 0. An index outside the list is a [panic](10-panics.md).
+
+`[]` is an empty list. It has no elements to take a type from, so its type
+comes from where it goes ([chapter 3](03-types.md#how-inference-works)):
+
+```bazz
+var names: List<String> = []
+```
+
+A list can be changed in place, one element at a time. The index rules are
+the same as for reading, so an index outside the list is a panic:
+
+```bazz
+primes[0] = 1
+counts[i] += 1
+```
+
+A [String](#strings) can be read by index too, but never changed this way,
+or any other way: Strings are immutable
+([chapter 3](03-types.md#strings-are-immutable)).
+
 Lists have these methods, most of which take a lambda:
 
 | Method | Result |
@@ -188,7 +272,12 @@ var loud = words
 ## Strings
 
 `Length`, `Upper()`, `Lower()`, `Split(separator)`, `Contains(text)`, and
-`+` to join two Strings. Interpolation (`"Hi {name}"`) is described in
+`+` to join two Strings. `name[i]` reads one character, as a String of length 1:
+`"Bazz"[1]` is `"a"`. The index counts characters, not bytes, so
+`"año"[2]` is `"o"`, and it starts at 0, as for lists. An index outside the
+String is a [panic](10-panics.md). Reading is all an index does on a
+String: `name[0] = "b"` is a compile error, because Strings are immutable
+([chapter 3](03-types.md#strings-are-immutable)). Interpolation (`"Hi {name}"`) is described in
 [chapter 2](02-lexical-structure.md#string-interpolation).
 
 ## Numbers
@@ -210,6 +299,30 @@ These are visible everywhere, without an import:
 
 `Print` shows a class instance as `Point { x: 3, y: 4 }`. A class can choose
 its own text by declaring `function ToString() String`.
+
+## Commas separate, they never end
+
+Wherever items are separated by commas, a comma always promises one more
+item. A comma after the last one is error E0050. That holds for list
+literals, the arguments of a call, the parameters of a function or a
+lambda, type arguments and type parameters, tuples and tuple types, the
+fields of `new { }`, selective imports, the bases of a class or an
+interface, `where` constraints, `return a, b` and `var a, b = ...`:
+
+```text
+error[E0050]: unexpected `,` at the end of the list
+ --> main.bazz:1:7
+  |
+1 | F(a, b,)
+  |       ^ nothing comes after this comma
+  |
+  = help: remove the `,`; a list does not end with a comma
+```
+
+Why so strict? One rule everywhere is easier to remember than a list of
+places where a trailing comma is allowed. It also keeps `(a,)` from
+looking like a tuple of one: it is the same error, and `(a)` is just `a`
+in parentheses.
 
 ## When the code does not follow the grammar
 

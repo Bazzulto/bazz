@@ -208,14 +208,18 @@ checks them, so the compiler and the spec agree from the first day.
 | E0040 | an override that changes the visibility of the base method | [6](spec/06-classes.md) |
 | E0050 | the code does not follow the grammar: something else was expected here | [5](spec/05-statements-and-expressions.md) |
 | E0051 | the `namespace` line comes after other code, or appears twice | [11](spec/11-namespaces-and-visibility.md) |
-| E0052 | the left side of an assignment is not a variable, a field or `_` | [5](spec/05-statements-and-expressions.md) |
+| E0052 | the left side of an assignment is not a variable, a field, a list element or `_` | [5](spec/05-statements-and-expressions.md) |
 | E0053 | a modifier is repeated, or does not apply to the declaration | [6](spec/06-classes.md) |
+| E0054 | a top-level import comes after a declaration or a statement | [11](spec/11-namespaces-and-visibility.md) |
 | W0001 | a file's namespace does not match its folder | [11](spec/11-namespaces-and-visibility.md) |
 | W0002 | an import is never used | [11](spec/11-namespaces-and-visibility.md) |
 | W0003 | `internal` on a top-level declaration, where it is already the default | [11](spec/11-namespaces-and-visibility.md) |
 | W0004 | a file other than `main.bazz` has no `namespace` line | [11](spec/11-namespaces-and-visibility.md) |
 | W0005 | a local variable or parameter hides a variable of an outer scope | [4](spec/04-declarations.md) |
 | W0006 | a name that does not follow the naming rule, including namespace segments and anonymous-object fields | [2](spec/02-lexical-structure.md) |
+| W0007 | modifiers in an order other than visibility, static, abstract, override, readonly | [6](spec/06-classes.md) |
+| W0008 | `public` on an interface method, where it is already the default | [6](spec/06-classes.md) |
+| W0009 | `internal` on a method of an internal interface, where it is already the effect | [6](spec/06-classes.md) |
 
 A panic is not a diagnostic and has no code: it happens while the program
 runs, not before. See [chapter 10](spec/10-panics.md).

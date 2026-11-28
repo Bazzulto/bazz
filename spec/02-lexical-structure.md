@@ -172,6 +172,18 @@ further from zero than the largest, so `9223372036854775808` on its own does
 not fit. Written right after a unary minus, as `-9223372036854775808`, it is
 accepted and means the smallest Int.
 
+The special case is narrow on purpose:
+
+- **Decimal only.** `-0x8000_0000_0000_0000` is error E0008, because
+  `0x8000_0000_0000_0000` on its own is too large. Write the smallest Int
+  in decimal.
+- **The minus must apply to the literal alone.** Postfix operators bind
+  tighter than a unary minus ([chapter 5](05-statements-and-expressions.md#operators)),
+  so `-9223372036854775808.ToString()` means
+  `-(9223372036854775808.ToString())`. There the literal stands alone, and
+  it is error E0008. Put the parentheses where you mean them:
+  `(-9223372036854775808).ToString()`.
+
 A decimal integer is a run of decimal digits. A float has digits on both sides of
 the dot: `3.5` is a float, but `3.` and `.5` are not. This is what keeps
 `0..3` a range: the dot after `0` is not followed by a digit, so `0` stays an
@@ -234,7 +246,10 @@ Both are error E0005. To write a literal brace, escape it: `"\{"`.
 ```
 
 The lexer always takes the longest operator it can: `==` is one token, not
-two `=`.
+two `=`. This is called **maximal munch**, and it holds everywhere, even
+right after type arguments. As in C#, `var xs: List<Int>=x` is read as
+`List<Int` followed by the operator `>=`, so the `<` has nothing to close it
+and the line is error E0050. Write a space: `var xs: List<Int> = x`.
 
 Any other character outside a string or comment is error E0001.
 
@@ -300,6 +315,10 @@ var total = first +
 
 You may still write `;` to put two statements on one line:
 `var a = 1; var b = 2`.
+
+A `;` with no statement before it is ignored, wherever a statement or a
+declaration could start. So `;;`, or a `;` typed out of habit at the end of
+a line, does no harm.
 
 When an automatic semicolon is where the parser did not expect one, the
 error calls it "end of line", not `';'`, because that is what you see.

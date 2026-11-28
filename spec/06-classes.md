@@ -180,8 +180,8 @@ var shapes: List<Shape> = [new Circle(1.5), new Rect(2, 3.5)]
 ```
 
 Bazz has **single inheritance**: a class has at most one base class. This
-keeps it always clear where a method comes from. Inheritance cycles are a
-compile error.
+keeps it always clear where a method comes from. Inheritance cycles, of
+classes or of [interfaces](#interfaces), are a compile error.
 
 ### Calling the base constructor
 
@@ -269,10 +269,79 @@ fields. A class that lists it promises to have those methods. A class has at
 most one base class but may implement many interfaces. The base class comes
 first: `class Circle : Shape, Describable, Drawable`.
 
-Interface methods are public, so the method that implements one must be
-`public` too ([chapter 11](11-namespaces-and-visibility.md)). A class that
-does not implement every method of its interfaces is a compile error, unless
-it is abstract. You cannot create an instance of an interface.
+A class that does not implement every method of its interfaces is a compile
+error, unless it is abstract. You cannot create an instance of an interface.
+
+### Interfaces that extend interfaces
+
+An interface can build on others. It lists them after a `:`, the way a class
+lists its base:
+
+```bazz
+interface Shape : Describable, Comparable<Shape> {
+  function Area() Float
+}
+```
+
+`Shape` now asks for `Area`, plus `Describe` from `Describable` and
+`CompareTo` from `Comparable<Shape>`. A class that implements `Shape` must
+provide all three, and it can be used wherever any of the three interfaces
+is expected. An interface extends only interfaces: naming a class after its
+`:` is a compile error.
+
+### Visibility of interface methods
+
+An interface method is **public** unless you mark it `internal`:
+
+```bazz
+public interface Store {
+  function Get(key: String) String?      // public: everyone may call it
+  internal function Compact()            // only code in this namespace
+}
+```
+
+An `internal` method is visible only in the namespace of the interface
+([chapter 11](11-namespaces-and-visibility.md)). It lets a namespace keep a
+helper in the interface without showing it to the code that imports it.
+
+Writing `public` is allowed, but it is already the default, so it is
+warning W0008:
+
+```text
+warning[W0008]: `public` on an interface method is redundant
+ --> main.bazz:2:3
+  |
+2 |   public function Describe() String
+  |   ^^^^^^ interface methods are already public
+  |
+  = help: remove `public`
+```
+
+On a method of an interface that is itself internal, `internal` says
+nothing new either: nobody outside the namespace sees the interface, so
+nobody sees the method. A top-level interface without a modifier is
+internal ([chapter 11](11-namespaces-and-visibility.md#visibility)), so
+this is warning W0009:
+
+```text
+warning[W0009]: `internal` on a method of an internal interface is redundant
+ --> main.bazz:2:3
+  |
+2 |   internal function Compact()
+  |   ^^^^^^^^ the interface is already visible only in its namespace
+  |
+  = help: remove `internal`, or make the interface `public`
+```
+
+`private` and `protected` have no meaning on an interface method: nobody
+could call a private signature, and no class derives from a method. Both
+are error E0053.
+
+The method that implements an interface method has exactly its visibility:
+`public` for a public one, `internal` for an internal one. Anything else is
+a compile error, for the same reason an override keeps the visibility of
+the base method: code that sees the interface method must see the
+implementation the same way.
 
 ## Visibility of members
 
@@ -303,11 +372,26 @@ The words before a member say what kind of member it is: a visibility
 
 | Modifier | Fits |
 |----------|------|
-| a visibility | classes, interfaces, functions, constants, and every class member |
+| a visibility | classes, interfaces, functions, constants, every class member, and interface methods (only `public` or `internal`) |
 | `static` | fields and methods |
 | `readonly` | fields |
 | `abstract` | classes and methods |
 | `override` | methods |
+
+The words may come in any order, but every declaration reads the same way
+when they follow one order: the visibility, then `static`, `abstract`,
+`override` and `readonly`. Another order is warning W0007, and the help
+line gives the words in the usual order:
+
+```text
+warning[W0007]: the modifiers are not in the usual order
+ --> main.bazz:2:3
+  |
+2 |   static public readonly LIMIT: Int = 10
+  |   ^^^^^^^^^^^^^^^^^^^^^^ the order is visibility, static, abstract, override, readonly
+  |
+  = help: write `public static readonly`
+```
 
 A modifier on a declaration it does not fit, the same modifier written
 twice, or two visibilities on one declaration is error E0053:

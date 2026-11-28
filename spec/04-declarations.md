@@ -111,9 +111,32 @@ for i in 0..MAX { Print("i = {i}") }
 ```
 
 A constant gets its value once, where it is declared, and never changes.
-Assigning to it later is a compile error. Constants can live at the top level
-of a file or inside a class. Their names are UPPER_CASE
+Assigning to it later is a compile error. Their names are UPPER_CASE
 ([chapter 2](02-lexical-structure.md#naming)).
+
+A constant can live at the top level of a file, inside a class, or inside
+any block. In a block it follows the same [scope](#scopes) rule as a
+variable: it is visible from its declaration to the end of that block.
+
+```bazz
+function Retry(action: () => Error) Error {
+  const ATTEMPTS = 3              // visible only inside Retry
+  var err: Error? = null
+  for i in 0..ATTEMPTS {
+    err = action()
+    if err == null { return null }
+    Print("attempt {i + 1} failed")
+  }
+  return err
+}
+```
+
+Like a variable, a constant may spell out its type. The value must fit it:
+
+```bazz
+const MAX = 3                  // the type comes from the value: Int
+const RATIO: Float = 1         // written: a Float, from the Int 1
+```
 
 The value of a constant must be known at compile time. That means it is
 built only from literals, other constants and operators:
@@ -185,6 +208,16 @@ function Twice(f: (Int) => Int, x: Int) Int {
   return f(f(x))
 }
 Print(Twice(x => x + 10, 1))   // 21
+```
+
+Parentheses around a single type only group it: `(Int)` is just `Int`, never
+a tuple, since a tuple has at least two types. Grouping matters when a
+function type is part of a bigger type:
+
+```bazz
+var onDone: ((Int) => Int)? = null     // a function, or null
+var maybe: (Int) => Int?               // a function that returns an Int?
+var steps: List<((Int) => Int)>        // the same as List<(Int) => Int>
 ```
 
 Lambdas, the short way to write a function inline, are in

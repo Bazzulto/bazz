@@ -3,8 +3,9 @@
 //! Start reading at `span.rs` (where things are), then `token.rs` (what the
 //! lexer produces), then `diagnostic.rs` (how every stage reports problems),
 //! then `lexer.rs` (how source text becomes tokens; docs/02-lexer.md explains
-//! it), then `ast.rs` (the tree) and `parser.rs` (how tokens become the tree;
-//! docs/03-parser.md explains it).
+//! it), then `ast.rs` (the tree) and `parser.rs` (how tokens become the tree,
+//! with one file per part of the grammar in `parser/`; docs/03-parser.md
+//! explains it).
 //!
 //! # How a program flows through this crate
 //!
