@@ -45,6 +45,8 @@ All four of the first commands must pass before a change is done.
   `Diagnostic::render`. Every new code gets a row in the STYLE.md registry
   and a test. Codes never change meaning and are never reused.
 - Spec, tests and code change together, in the same change.
+- Unit tests live in their own file: `foo.rs` ends with `#[cfg(test)] mod tests;`
+  and the tests go in `foo/tests.rs`, so the code file stays short.
 - Diagrams in docs and spec are Mermaid, never text art (STYLE.md, Diagrams).
 - The spec is normative: it states decisions, never open questions.
   Undecided points go to the owner, not into the spec.

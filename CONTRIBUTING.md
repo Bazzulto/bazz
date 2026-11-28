@@ -20,6 +20,10 @@ your pull request will not bounce.
 
 To run one crate's tests: `cargo test -p bazz-syntax`.
 
+Unit tests live in a file of their own: `lexer.rs` ends with
+`#[cfg(test)] mod tests;`, and its tests are in `lexer/tests.rs`. That keeps
+each code file short enough to read in one sitting.
+
 ## Add a golden test
 
 A golden test is a Bazz program plus its exact expected output. They live in
