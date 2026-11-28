@@ -12,8 +12,8 @@
 //! value: that is E0033 too.
 //!
 //! "Known at compile time" means built only from literals, other
-//! constants and operators. A call, even `Int.Parse("1")`, runs only while
-//! the program runs.
+//! constants and operators, and strings whose interpolations are all of
+//! these. A call, even `Int.Parse("1")`, runs only while the program runs.
 
 use bazz_syntax::ast::{self, BinaryOperator, Expression, ExpressionKind, StringPart};
 use bazz_syntax::diagnostic::Diagnostic;
@@ -111,7 +111,7 @@ impl Checker<'_> {
     }
 
     /// Is `value` built only from literals, constants and operators?
-    fn compile_time(&self, value: &Expression) -> bool {
+    pub(crate) fn compile_time(&self, value: &Expression) -> bool {
         let is_constant = |span| {
             self.symbol_at(span).is_some_and(|symbol| {
                 matches!(self.context.program.symbol(symbol).kind, SymbolKind::Const)
@@ -120,12 +120,14 @@ impl Checker<'_> {
         match &value.kind {
             ExpressionKind::Integer(_)
             | ExpressionKind::Float(_)
+            | ExpressionKind::Char(_)
             | ExpressionKind::Bool(_)
             | ExpressionKind::Error => true,
-            // An interpolation runs code to make its text.
-            ExpressionKind::String(parts) => parts
-                .iter()
-                .all(|part| matches!(part, StringPart::Text { .. })),
+            // `"v{MAJOR}.{MINOR}"`: the text of constants is known too.
+            ExpressionKind::String(parts) => parts.iter().all(|part| match part {
+                StringPart::Text { .. } => true,
+                StringPart::Interpolation(inner) => self.compile_time(inner),
+            }),
             ExpressionKind::Name => is_constant(value.span),
             ExpressionKind::Member { name, .. } => is_constant(*name),
             ExpressionKind::Unary { operator, operand } => {

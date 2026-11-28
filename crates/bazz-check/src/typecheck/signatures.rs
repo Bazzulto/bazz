@@ -29,16 +29,22 @@ pub(crate) struct Tables<'a> {
     /// Functions, methods and interface methods.
     pub(crate) functions: HashMap<SymbolId, (FileId, &'a ast::Function)>,
     pub(crate) fields: HashMap<SymbolId, &'a ast::Field>,
+    /// Properties of classes, structs and interfaces.
+    pub(crate) properties: HashMap<SymbolId, &'a ast::Property>,
+    /// Indexers, by their symbol (the member `this` of their class).
+    pub(crate) indexers: HashMap<SymbolId, &'a ast::Indexer>,
+    pub(crate) enums: HashMap<SymbolId, (FileId, &'a ast::Enum)>,
     /// Top-level and class constants; constants in blocks are checked
     /// where they are.
     pub(crate) constants: HashMap<SymbolId, (FileId, &'a ast::Const)>,
     /// The constants being checked right now, to catch `const A = B` and
     /// `const B = A`.
     pub(crate) constants_in_progress: HashSet<SymbolId>,
-    /// The constructor of each class that declares one, by class.
-    pub(crate) constructors: HashMap<SymbolId, Constructor>,
+    /// The constructors of each class that declares any, by class, in
+    /// source order.
+    pub(crate) constructors: HashMap<SymbolId, Vec<Constructor>>,
     /// The bases of each class and interface, with their type arguments
-    /// written in terms of its own type parameters: `Comparable<T>`.
+    /// written in terms of its own type parameters: `IComparable<T>`.
     pub(crate) supertypes: HashMap<SymbolId, Vec<TypeId>>,
     /// The interfaces each type parameter must implement (`where`).
     pub(crate) constraints: HashMap<SymbolId, Vec<TypeId>>,
@@ -52,12 +58,15 @@ pub(crate) struct Tables<'a> {
 }
 
 /// A constructor: what `new C(...)` takes, and whether it can fail.
+#[derive(Clone)]
 pub(crate) struct Constructor {
     pub(crate) parameters: Vec<TypeId>,
     pub(crate) fallible: bool,
     /// The last parameter is `params`.
     pub(crate) params: bool,
     pub(crate) visibility: Visibility,
+    /// Where it is written, for messages.
+    pub(crate) span: Span,
 }
 
 /// A value taken from a result, `q` in `var q, err = Divide(1, 0)`: it
@@ -86,6 +95,7 @@ pub(crate) fn collect<'a>(files: &'a [ParsedFile], context: &mut Context) -> Tab
                 Item::Function(function) => reader.function(function),
                 Item::Class(class) => reader.class(class),
                 Item::Interface(interface) => reader.interface(interface),
+                Item::Enum(declaration) => reader.enumeration(declaration),
                 Item::Statement(ast::Statement {
                     kind: StatementKind::Const(constant),
                     ..
@@ -269,16 +279,27 @@ impl<'a> Reader<'a, '_> {
                         Some(ast::VisibilityKind::Internal) => Visibility::Internal,
                         Some(ast::VisibilityKind::Public) => Visibility::Public,
                     };
-                    // A second constructor is E0018 already; the first counts.
                     self.tables
                         .constructors
                         .entry(owner)
-                        .or_insert(Constructor {
+                        .or_default()
+                        .push(Constructor {
                             parameters,
                             fallible: constructor.result.is_some(),
                             params,
                             visibility,
+                            span: constructor.span,
                         });
+                }
+                Member::Property(property) => self.property(property),
+                Member::Indexer(indexer) => {
+                    let ty = self.written(&indexer.ty);
+                    self.parameters(std::slice::from_ref(&indexer.parameter));
+                    if let Some(symbol) = self.symbol(indexer.keyword) {
+                        self.context.program.symbol_types.insert(symbol, ty);
+                        self.tables.indexers.insert(symbol, indexer);
+                    }
+                    self.setter_value(&indexer.body, ty);
                 }
             }
         }
@@ -292,6 +313,48 @@ impl<'a> Reader<'a, '_> {
         self.supertypes(owner, &interface.bases);
         self.constraints(&interface.constraints);
         for method in &interface.methods {
+            self.function(method);
+        }
+        for property in &interface.properties {
+            self.property(property);
+        }
+    }
+
+    /// A property: its type is the type of its symbol, as for a field.
+    fn property(&mut self, property: &'a ast::Property) {
+        let ty = self.written(&property.ty);
+        if let Some(symbol) = self.symbol(property.name) {
+            self.context.program.symbol_types.insert(symbol, ty);
+            self.tables.properties.insert(symbol, property);
+        }
+        self.setter_value(&property.body, ty);
+    }
+
+    /// `value` in a `set` has the type of its property or indexer. Phase B
+    /// recorded its symbol at the word `set`.
+    fn setter_value(&mut self, body: &ast::PropertyBody, ty: TypeId) {
+        let ast::PropertyBody::Accessors { set: Some(set), .. } = body else {
+            return;
+        };
+        if let Some(value) = self.symbol(set.keyword) {
+            self.context.program.symbol_types.insert(value, ty);
+        }
+    }
+
+    /// An enum: each value has the type of the enum, and its methods have
+    /// signatures like any method.
+    fn enumeration(&mut self, declaration: &'a ast::Enum) {
+        let Some(owner) = self.symbol(declaration.name) else {
+            return;
+        };
+        self.tables.enums.insert(owner, (self.file, declaration));
+        let ty = self.context.program.types.intern(Type::Enum(owner));
+        for value in &declaration.values {
+            if let Some(symbol) = self.symbol(value.name) {
+                self.context.program.symbol_types.insert(symbol, ty);
+            }
+        }
+        for method in &declaration.methods {
             self.function(method);
         }
     }

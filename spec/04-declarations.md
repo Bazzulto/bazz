@@ -84,16 +84,18 @@ second one:
 
 - a block, and the parameters and `for` variables that belong to it;
 - the parameters of one function, and its type parameters;
-- a class or an interface: its fields, methods and constants share one
-  set of names, so a field and a method cannot be called the same;
+- a class, a struct, an interface or an enum: its fields, properties,
+  methods, constants and values share one set of names, so a field and a
+  method cannot be called the same;
 - a namespace: its top-level declarations, in all of its files. The
   global namespace shares its names with the top-level variables of
   `main.bazz`;
 - the fields of one `new { ... }`
-  ([chapter 8](08-anonymous-types-and-typeof.md)).
+  ([chapter 8](08-anonymous-types-and-typeof.md)), and of one object
+  initializer ([chapter 6](06-classes.md#structs)).
 
-A class also has one constructor at most; a second one is E0018 as well
-([chapter 6](06-classes.md#constructors)).
+Functions and methods are the one exception: several may share a name, as
+[overloads](#overloading), when their parameter types differ.
 
 A nested block may declare a name that already exists outside it; inside the
 block, the new one hides the outer one. This is called **shadowing**. It is
@@ -186,8 +188,13 @@ built only from literals, other constants and operators:
 const KB = 1024
 const MAX_SIZE = 64 * KB          // fine: constants and operators
 const GREETING = "hello" + "!"    // fine
+const LABEL = "max {MAX_SIZE}"    // fine: every part is a constant
 const START = Now()               // error E0033: Now() runs only at run time
 ```
+
+A string with interpolations is known at compile time when every
+interpolation is: `"v{MAJOR}.{MINOR}"` with two constants is a constant
+too.
 
 Why so strict? Because the compiler can then put the value straight into the
 code, and a reader knows the value without running anything. For a value
@@ -254,10 +261,100 @@ error[E0044]: `Square` takes 1 argument, but 2 are given
 The most common use of several results is `(T, Error)`, a value or a
 failure. It has [its own chapter](09-errors.md).
 
-Bazz v1 has no **overloading**: two functions with the same name and
-different parameters. A namespace holds one declaration per name, so a
-second `function Divide`, whatever its parameters, is error E0018
-([Scopes](#scopes)). Give each its own name: `Divide`, `DivideFloat`.
+### Overloading
+
+```bazz
+function Show(n: Int) String { return "the number {n}" }
+function Show(text: String) String { return "the text {text}" }
+function Show(x: Float, digits: Int) String { return "about {x.Round(digits)}" }
+
+Console.WriteLine(Show(7))          // the number 7
+Console.WriteLine(Show("seven"))    // the text seven
+Console.WriteLine(Show(7.26, 1))    // about 7.3
+```
+
+Several functions may share a name when their parameter lists differ, in
+the number of parameters or in their types. They are **overloads** of one
+name, as in C#. Methods and constructors may be overloaded the same way
+([chapter 6](06-classes.md#methods)). Why? One idea, such as "show this",
+keeps one name, whatever it is shown from, and you do not have to invent
+`ShowInt` and `ShowString`.
+
+Two overloads must differ in their parameter types; the names of the
+parameters and the result do not count, because a call does not say them.
+Two with the same parameter types are E0018:
+
+```text
+error[E0018]: `Area` is declared twice
+ --> main.bazz:2:10
+  |
+2 | function Area(width: Float) Float { return width }
+  |          ^^^^ the first `Area` is on line 1
+  |
+  = help: overloads need different parameter types; give one of them another name, or other parameters
+```
+
+Only functions and methods share names this way: a field and a method, or
+a function and a class, still cannot.
+
+#### Which overload a call means
+
+A call picks its overload as C# does, in three steps:
+
+1. Keep the overloads that take as many arguments as the call passes.
+2. Keep those where every argument fits its parameter.
+3. Among those, pick the one that fits **best**. An argument fits
+   *exactly* when its type is the parameter's type; any other fit needs a
+   conversion: an Int where a Float is expected, a literal that takes a
+   sized type, a `T` where a `T?` is, an object where its base class or an
+   interface is. The best overload fits every argument at least as well
+   as each other one, and one argument better.
+
+```bazz
+function Half(n: Int) Int { return n / 2 }
+function Half(x: Float) Float { return x / 2 }
+
+var a = Half(7)      // Half(n: Int): 7 fits it exactly; a is the Int 3
+var b = Half(7.0)    // Half(x: Float): the only one that fits; b is 3.5
+```
+
+`Half(7)` fits both overloads, but `Half(x: Float)` needs the Int to Float
+conversion, so `Half(n: Int)` fits best.
+
+When no overload fits, the call is error E0062:
+
+```text
+error[E0062]: no overload of `Show` takes these arguments
+ --> main.bazz:3:1
+  |
+3 | Show(true)
+  | ^^^^^^^^^^ this passes (Bool)
+  |
+  = help: call one of `Show(Int)` or `Show(String)`
+```
+
+When two or more fit and none fits best, the call is **ambiguous**, error
+E0061. Here each overload needs one Int to Float conversion:
+
+```bazz
+function Scale(x: Int, factor: Float) { }
+function Scale(x: Float, factor: Int) { }
+Scale(2, 3)
+```
+
+```text
+error[E0061]: the call to `Scale` is ambiguous
+ --> main.bazz:3:1
+  |
+3 | Scale(2, 3)
+  | ^^^^^^^^^^^ more than one overload fits equally well
+  |
+  = help: convert an argument so that one fits best: `Scale(Int, Float)` or `Scale(Float, Int)`
+```
+
+A name with overloads has no one function type, so it cannot be used as a
+value without a call: `var f = Show` is error E0046. Wrap the one you mean
+in a lambda: `(n: Int) => Show(n)`.
 
 ### Any number of arguments: `params`
 

@@ -103,8 +103,8 @@ fn a_member_of_a_generic_class_is_seen_with_its_arguments() {
 #[test]
 fn a_member_of_a_namespace_is_reached_through_its_import() {
     let files = [
-        ("main.bazz", "import Bazzulto.Geometry as Geo\nvar a: Float = Geo.Square(Geo.PI)\n"),
-        ("Geometry/Math.bazz", "namespace Bazzulto.Geometry\n\npublic const PI = 3.14159\npublic function Square(x: Float) Float { return x * x }\n"),
+        ("main.bazz", "import Workshop.Geometry as Geo\nvar a: Float = Geo.Square(Geo.PI)\n"),
+        ("Geometry/Math.bazz", "namespace Workshop.Geometry\n\npublic const PI = 3.14159\npublic function Square(x: Float) Float { return x * x }\n"),
     ];
     assert_eq!(codes(&files), OK);
 }
@@ -126,6 +126,6 @@ error[E0035]: `Double` is not available on `T`
   = help: add `where T : I` to Twice, where `I` is an interface that declares `Double()`
 "
     );
-    let constrained = "interface HasArea {\n  function Area() Float\n}\nfunction Larger<T>(a: T, b: T) T where T : HasArea {\n  if a.Area() >= b.Area() { return a }\n  return b\n}\n";
+    let constrained = "interface IHasArea {\n  function Area() Float\n}\nfunction Larger<T>(a: T, b: T) T where T : IHasArea {\n  if a.Area() >= b.Area() { return a }\n  return b\n}\n";
     assert_eq!(script_codes(constrained), OK);
 }

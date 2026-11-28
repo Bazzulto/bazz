@@ -40,7 +40,7 @@ fn functions_and_their_return_types() {
 #[test]
 fn a_class_with_every_kind_of_member() {
     let source = "\
-public abstract class Shape : Base, Describable {
+public abstract class Shape : Base, IDescribable {
   public readonly label: String
   count: Int = 0
   public static readonly DEFAULT: String = \"x\"
@@ -56,7 +56,7 @@ public abstract class Shape : Base, Describable {
 }";
     assert_eq!(
         tree(source),
-        "(class public abstract Shape (: Base Describable) \
+        "(class public abstract Shape (: Base IDescribable) \
          (field public readonly label:String) \
          (field count:Int 0) \
          (field public static readonly DEFAULT:String (string \"x\")) \
@@ -116,8 +116,8 @@ fn a_trailing_comma_in_a_declaration_is_an_error() {
 #[test]
 fn an_interface_extends_other_interfaces() {
     assert_eq!(
-        tree("interface Shape : Describable, Comparable<Shape> {\n  function Area() Float\n}"),
-        "(interface Shape (: Describable Comparable<Shape>) (function Area () Float))"
+        tree("interface Shape : IDescribable, IComparable<Shape> {\n  function Area() Float\n}"),
+        "(interface Shape (: IDescribable IComparable<Shape>) (function Area () Float))"
     );
 }
 
@@ -126,16 +126,16 @@ fn an_interface_extends_other_interfaces() {
 #[test]
 fn generic_declarations() {
     assert_eq!(
-        tree("function Max<T>(a: T, b: T) T where T : Comparable<T> { }"),
-        "(function Max<T> (a:T b:T) T (where T Comparable<T>) (block))"
+        tree("function Max<T>(a: T, b: T) T where T : IComparable<T> { }"),
+        "(function Max<T> (a:T b:T) T (where T IComparable<T>) (block))"
     );
     assert_eq!(
         tree("class Pair<TFirst, TSecond> { }"),
         "(class Pair<TFirst, TSecond>)"
     );
     assert_eq!(
-        tree("interface Comparable<T> {\n  function CompareTo(other: T) Int\n}"),
-        "(interface Comparable<T> (function CompareTo (other:T) Int))"
+        tree("interface IComparable<T> {\n  function CompareTo(other: T) Int\n}"),
+        "(interface IComparable<T> (function CompareTo (other:T) Int))"
     );
 }
 
@@ -143,29 +143,29 @@ fn generic_declarations() {
 fn a_generic_interface_with_constraints() {
     assert_eq!(
         tree(
-            "interface Sorted<T> : Describable where T : Comparable<T> {\n  function First() T\n}"
+            "interface Sorted<T> : IDescribable where T : IComparable<T> {\n  function First() T\n}"
         ),
-        "(interface Sorted<T> (: Describable) (where T Comparable<T>) (function First () T))"
+        "(interface Sorted<T> (: IDescribable) (where T IComparable<T>) (function First () T))"
     );
 }
 
 #[test]
 fn a_generic_class_with_constraints() {
     assert_eq!(
-        tree("class SortedList<T> where T : Comparable<T> { }"),
-        "(class SortedList<T> (where T Comparable<T>))"
+        tree("class SortedList<T> where T : IComparable<T> { }"),
+        "(class SortedList<T> (where T IComparable<T>))"
     );
     assert_eq!(
-        tree("public class Index<TKey, TValue> : Base where TKey : Hashable where TValue : Describable { }"),
-        "(class public Index<TKey, TValue> (: Base) (where TKey Hashable) (where TValue Describable))"
+        tree("public class Index<TKey, TValue> : Base where TKey : Hashable where TValue : IDescribable { }"),
+        "(class public Index<TKey, TValue> (: Base) (where TKey Hashable) (where TValue IDescribable))"
     );
 }
 
 #[test]
 fn several_constraints_and_several_wheres() {
     assert_eq!(
-        tree("function Show<T>(item: T) String where T : HasArea, Describable { }"),
-        "(function Show<T> (item:T) String (where T HasArea Describable) (block))"
+        tree("function Show<T>(item: T) String where T : IHasArea, IDescribable { }"),
+        "(function Show<T> (item:T) String (where T IHasArea IDescribable) (block))"
     );
     assert_eq!(
         tree("function Pick<K, V>(k: K, v: V) where K : A where V : B { }"),

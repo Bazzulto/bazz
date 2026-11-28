@@ -113,3 +113,18 @@ fn a_call_of_runtime_panic_always_leaves() {
     let source = "function F(s: String?) Int {\n  if s == null { Runtime.Panic(\"no\") }\n  return s.Length\n}\n";
     assert_eq!(script_codes(source), OK);
 }
+
+#[test]
+fn debug_assert_takes_a_condition_and_a_message() {
+    assert_eq!(
+        script_codes("Debug.Assert(1 < 2, \"math works\")\n"),
+        Vec::<&str>::new()
+    );
+    assert_eq!(script_codes("Debug.Assert(1, \"no\")\n"), ["E0043"]);
+}
+
+#[test]
+fn every_value_has_equals_hash_code_and_to_string() {
+    let source = "class P { }\nvar p = new P()\nvar same: Bool = p.Equals(null)\nvar h: Int = 5.HashCode()\nvar t: String = 'c'.ToString()\nvar e = (1, 2).Equals((1, 2))\n";
+    assert_eq!(script_codes(source), Vec::<&str>::new());
+}

@@ -20,11 +20,11 @@ fn for_with_a_position_over_a_range_is_an_error() {
     assert_eq!(
         rendered(&[("main.bazz", "for i, x in 0..10 { }\n")]),
         "\
-error[E0043]: `for i, x` needs a List, and `0..10` is a range
+error[E0043]: `for i, x` needs a List or pairs, and `0..10` gives Ints
  --> main.bazz:1:5
   |
 1 | for i, x in 0..10 { }
-  |     ^ a range has no positions apart from its own numbers
+  |     ^ each value is an Int, not a pair
   |
   = help: write `for x in 0..10`
 "

@@ -1,0 +1,118 @@
+//! Enums and `switch`: values, methods, the conversion to Int, patterns
+//! (E0066) and the cases a switch leaves out (W0011), spec chapters 5
+//! and 6.
+
+use super::type_of;
+use crate::tests::{rendered, script_codes};
+
+const OK: [&str; 0] = [];
+
+const COLOR: &str = "enum Color {\n  Red,\n  Green = 5,\n  Blue\n\n  public function IsWarm() Bool { return this == Color.Red }\n  public static function Default() Color { return Color.Green }\n}\n";
+
+fn with_color(line: &str) -> String {
+    format!("{COLOR}{line}\n")
+}
+
+#[test]
+fn an_enum_has_values_methods_and_an_int() {
+    let source = with_color("var c = Color.Red\nvar warm = c.IsWarm()\nvar n: Int = Color.Blue.ToInt()\nvar text: String = c.ToString()\nvar d = Color.Default()\nvar same = c == Color.Red");
+    assert_eq!(script_codes(&source), OK);
+    assert_eq!(type_of(&source, "Color.Red"), "Color");
+    assert_eq!(script_codes(&with_color("var c = Color.Purple")), ["E0010"]);
+    assert_eq!(script_codes(&with_color("var c = new Color()")), ["E0047"]);
+    assert_eq!(
+        script_codes(&with_color("Color.Red = Color.Blue")),
+        ["E0049"]
+    );
+    assert_eq!(
+        script_codes(&with_color("var n: Int = Color.Red")),
+        ["E0043"]
+    );
+    assert_eq!(
+        script_codes(&with_color("var w = Color.IsWarm()")),
+        ["E0048"]
+    );
+}
+
+#[test]
+fn an_enum_value_is_an_int_known_at_compile_time() {
+    assert_eq!(script_codes("enum Door { Open = 1, Closed = 2 }\n"), OK);
+    assert_eq!(script_codes("enum Door { Open = \"o\" }\n"), ["E0043"]);
+    assert_eq!(
+        script_codes("enum Door { Open = Int.Parse(\"1\").OrElse(1) }\n"),
+        ["E0033"]
+    );
+}
+
+#[test]
+fn a_switch_gives_the_type_of_its_arms() {
+    let source = with_color("var c = Color.Red\nvar name = c switch {\n  Color.Red => \"red\",\n  Color.Green => \"green\",\n  Color.Blue => \"blue\"\n}");
+    assert_eq!(script_codes(&source), OK);
+    assert_eq!(type_of(&source, "c switch {\n  Color.Red => \"red\",\n  Color.Green => \"green\",\n  Color.Blue => \"blue\"\n}"), "String");
+    let numbers = "var n = 2\nvar size = n switch { 1 => 1, 2 => 2.5, _ => 0 }\n";
+    assert_eq!(
+        type_of(numbers, "n switch { 1 => 1, 2 => 2.5, _ => 0 }"),
+        "Float"
+    );
+    assert_eq!(
+        script_codes("var n = 2\nvar s = n switch { 1 => \"one\", _ => 2 }\n"),
+        ["E0043"]
+    );
+    assert_eq!(
+        script_codes("var n = 2\nvar s: String? = n switch { 1 => \"one\", _ => null }\n"),
+        OK
+    );
+}
+
+#[test]
+fn a_pattern_is_a_constant_an_enum_value_or_a_discard_e0066() {
+    assert_eq!(
+        script_codes("const MAX = 9\nvar n = 2\nvar s = n switch { MAX => 1, -1 => 2, _ => 3 }\n"),
+        OK
+    );
+    assert_eq!(
+        script_codes("var n = 2\nvar m = 3\nvar s = n switch { m => 1, _ => 2 }\n"),
+        ["E0066"]
+    );
+    assert_eq!(
+        script_codes("var n = 2\nvar s = n switch { \"two\" => 1, _ => 2 }\n"),
+        ["E0043"]
+    );
+    assert_eq!(
+        rendered(&[("main.bazz", "var n = 2\nvar m = 3\nvar s = n switch { m => 1, _ => 2 }\n")]),
+        "\
+error[E0066]: `m` cannot be a pattern
+ --> main.bazz:3:20
+  |
+3 | var s = n switch { m => 1, _ => 2 }
+  |                    ^ this is computed while the program runs
+  |
+  = help: a pattern is a constant, an enum value such as `Color.Red`, or `_`; compare other values with `if`
+"
+    );
+}
+
+#[test]
+fn a_switch_over_an_enum_that_leaves_out_a_value_is_w0011() {
+    let partial =
+        with_color("var c = Color.Red\nvar n = c switch { Color.Red => 1, Color.Green => 2 }");
+    assert_eq!(script_codes(&partial), ["W0011"]);
+    assert_eq!(
+        script_codes(&with_color(
+            "var c = Color.Red\nvar n = c switch { Color.Red => 1, _ => 2 }"
+        )),
+        OK
+    );
+    assert_eq!(
+        rendered(&[("main.bazz", &partial)]),
+        "\
+warning[W0011]: this switch leaves out `Color.Blue`
+  --> main.bazz:10:9
+   |
+10 | var n = c switch { Color.Red => 1, Color.Green => 2 }
+   |         ^ a Color that no arm matches panics here
+   |
+   = help: add an arm for it, or `_ => ...` for every other value
+"
+    );
+}

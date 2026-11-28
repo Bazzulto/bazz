@@ -21,7 +21,7 @@
 //! |-------|--------|--------|------|
 //! | A | `collect`, `naming` | done | namespaces, top-level declarations, class members, the naming rule |
 //! | B | `imports`, `hierarchy`, `lookup`, `resolve` | done | every name to its symbol, bases, visibility |
-//! | C | `typecheck` | done | types: inference, mismatches, nullable values, members, class rules |
+//! | C | `typecheck` | done | types: inference, mismatches, nullable values, members, overloads, properties, enums, `switch`, class rules |
 //! | D | | planned | flow: read before assigned, missing return, `break` outside a loop |
 //!
 //! TODO(check): phase D. It walks the bodies again with the types of

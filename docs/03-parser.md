@@ -436,6 +436,32 @@ is still E0008. The special case accepts only the decimal spelling:
 A literal the lexer already reported as malformed, such as `0x`, is not
 reported again.
 
+## Members, enums and switch
+
+A class body is read member by member (`parser/members.rs`). The word
+after the modifiers says what comes: `function`, `new`, `const`, `this`
+for an indexer, or a name. A name starts a field or a property, and only
+what follows the type tells them apart: `{` or `=>` makes a property. One
+case needs a second look: in `Pair: (String, Int) => ("a", 1)` the `=>`
+belongs to the property, but `onDone: (Int) => Int` is a field of a
+function type. So a type in parentheses is read with function types first,
+and read again without them when what follows the `=>` is not a type; this
+is the same trick `starts_lambda` uses, with the same rewind.
+
+An enum lists its values, separated by commas, then its methods
+(`parser/enums.rs`). A struct is read by the same function as a class, with
+a flag.
+
+`switch` (`parser/switch.rs`) is not in the table of binary operators: it
+takes a block of arms, not one operand. `binary` checks for it right after
+each operand, so it binds looser than `-x` and tighter than `*`, as in C#.
+A pattern is read by hand, not as an expression, because `x => ...` would
+otherwise read as a lambda.
+
+Each declaration asks `take_doc` (`parser/docs.rs`) for the doc comment
+that ends on the line above it, and the comments no one takes become
+W0010 at the end of the file.
+
 ## The parser's error codes
 
 | Code | Meaning | Example |
@@ -445,6 +471,7 @@ reported again.
 | E0052 | the left side of an assignment is not a variable, a field, a list element or `_` | `F() = 1` |
 | E0053 | a modifier is repeated, or does not apply to the declaration | `readonly function F()` |
 | E0054 | a top-level import comes after a declaration or a statement | `var x = 1` then `import A` |
+| W0010 | a doc comment that documents nothing | `/// Note.` before a statement |
 | W0007 | modifiers in an order other than visibility, static, abstract, override, readonly | `static public x: Int` |
 | W0008 | `public` on an interface method, where it is already the default | `public function F()` in an interface |
 | W0009 | `internal` on a method of an internal interface | `internal function F()` in an interface with no modifier |

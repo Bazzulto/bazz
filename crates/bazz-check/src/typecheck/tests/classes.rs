@@ -59,23 +59,23 @@ error[E0057]: `Circle` does not implement `Shape.Area`
   = help: add the missing method to Circle, or make it `abstract class Circle`
 "
     );
-    let interface = "interface Describable {\n  function Describe() String\n}\n";
+    let interface = "interface IDescribable {\n  function Describe() String\n}\n";
     assert_eq!(
-        script_codes(&format!("{interface}class A : Describable {{ }}\n")),
+        script_codes(&format!("{interface}class A : IDescribable {{ }}\n")),
         ["E0057"]
     );
     assert_eq!(
         script_codes(&format!(
-            "{interface}abstract class A : Describable {{ }}\n"
+            "{interface}abstract class A : IDescribable {{ }}\n"
         )),
         OK
     );
-    assert_eq!(script_codes(&format!("{interface}class A : Describable {{\n  public function Describe() Int {{ return 1 }}\n}}\n")), ["E0057"]);
+    assert_eq!(script_codes(&format!("{interface}class A : IDescribable {{\n  public function Describe() Int {{ return 1 }}\n}}\n")), ["E0057"]);
 }
 
 #[test]
 fn an_interface_method_is_implemented_with_its_visibility_e0058() {
-    let source = "interface Describable {\n  function Describe() String\n}\nclass A : Describable {\n  function Describe() String { return \"a\" }\n}\n";
+    let source = "interface IDescribable {\n  function Describe() String\n}\nclass A : IDescribable {\n  function Describe() String { return \"a\" }\n}\n";
     assert_eq!(script_codes(source), ["E0058"]);
 }
 
@@ -111,7 +111,7 @@ fn a_static_field_must_be_readonly_e0039() {
 fn abstract_classes_and_interfaces_have_no_instances_e0047() {
     assert_eq!(with_shape("var s = new Shape()\n"), ["E0047"]);
     assert_eq!(
-        script_codes("interface I { }\nvar i = new I()\n"),
+        script_codes("interface IThing { }\nvar i = new IThing()\n"),
         ["E0047"]
     );
 }
@@ -150,4 +150,43 @@ fn a_constructor_follows_its_visibility() {
         ["E0021"]
     );
     assert_eq!(script_codes("class K { }\nvar k = new K()\n"), OK);
+}
+
+#[test]
+fn equals_and_hash_code_are_overridden_like_to_string() {
+    let ok = "class P {\n  public override function Equals(other: Object?) Bool { return true }\n  public override function HashCode() Int { return 1 }\n}\n";
+    assert_eq!(script_codes(ok), OK);
+    assert_eq!(
+        script_codes("class P {\n  public function HashCode() Int { return 1 }\n}\n"),
+        ["E0056"]
+    );
+    assert_eq!(
+        script_codes(
+            "class P {\n  public override function Equals(other: Object?) Int { return 1 }\n}\n"
+        ),
+        ["E0055"]
+    );
+    // Other parameters make another overload, not an override.
+    assert_eq!(
+        script_codes("class P {\n  public function Equals(other: P) Bool { return true }\n}\n"),
+        OK
+    );
+}
+
+#[test]
+fn base_calls_an_abstract_method_e0065() {
+    let source = format!("{SHAPE}class Circle : Shape {{\n  protected override function Area() Float {{ return base.Area() }}\n}}\n");
+    assert_eq!(script_codes(&source), ["E0065"]);
+    assert_eq!(
+        rendered(&[("main.bazz", &source)]),
+        "\
+error[E0065]: `base.Area` calls an abstract method
+ --> main.bazz:7:58
+  |
+7 |   protected override function Area() Float { return base.Area() }
+  |                                                          ^^^^ `Shape.Area` has no body to run
+  |
+  = help: call `Area()` without `base.`, or give `Shape.Area` a body
+"
+    );
 }

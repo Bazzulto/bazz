@@ -14,11 +14,11 @@ Go with the classes and expressiveness of C# and Kotlin.
 Classes, inheritance and interfaces:
 
 ```bazz
-interface Describable {
+interface IDescribable {
   function Describe() String
 }
 
-abstract class Shape : Describable {
+abstract class Shape : IDescribable {
   public readonly label: String
 
   protected new(label: String) {
@@ -69,9 +69,9 @@ ParsePort("443")                     // error E0012: the Error is discarded
 
 Nothing runs yet. The language is designed (read the [spec](spec/README.md)).
 This repo builds the real compiler step by step. Today it has the lexer,
-the parser, and the first half of the checker: names, namespaces, imports
-and visibility. `bazz check <program>` prints every mistake those stages
-find.
+the parser, and the checker up to types: names, namespaces, imports,
+visibility, inference, overloads and the class rules. `bazz check
+<program>` prints every mistake those stages find.
 
 The plan: lexer, parser, checker, a tree-walking interpreter, then bytecode
 and a virtual machine with a garbage collector, then native AArch64 code.

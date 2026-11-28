@@ -221,7 +221,7 @@ point at the one name nothing uses. Lookup step
 
 If two imports bring in two different symbols with the same name, the name
 is **ambiguous** (E0022), but only where you use it bare. A **qualified
-name** says which one: `Net.Stream`, `Bazzulto.Net.Stream`, or `Geo.Square`
+name** says which one: `Net.Stream`, `MyApp.Net.Stream`, or `Geo.Square`
 through an alias. A qualified name is resolved left to right: the first
 part must name a namespace through an import, and the next part is looked
 up in that namespace.
@@ -237,14 +237,14 @@ Each import is an edge in a graph: "namespace X imports namespace Y". A
 
 ```mermaid
 flowchart LR
-    shapes["Bazzulto.Shapes"] -->|import| geometry["Bazzulto.Geometry"]
+    shapes["Shapes"] -->|import| geometry["MyApp.Geometry"]
     geometry -->|import| shapes
 ```
 
 The checker finds cycles with a **depth-first search**: from each
 namespace, it follows imports as deep as they go, keeping the path walked
 so far. An import that leads back into that path closes a cycle, and the
-path is the message: `Bazzulto.Shapes -> Bazzulto.Geometry -> Bazzulto.Shapes`.
+path is the message: `Shapes -> MyApp.Geometry -> Shapes`.
 The same search, on bases instead of imports, finds a class that inherits
 from itself (E0041).
 
@@ -278,7 +278,7 @@ declarations of the other namespaces.
 
 When lookup finds a name that exists but is not visible, it says so,
 instead of saying the name does not exist: "`count` is internal to
-Bazzulto.Store" helps more than "`count` is not defined".
+MyApp.Store" helps more than "`count` is not defined".
 
 ## Types are data
 
@@ -433,10 +433,40 @@ to that one file.
 
 Two things there are worth noticing. `Object` is the root of every type:
 any value that is not null fits it (`relations.rs`), and every value has
-`ToString()`, which a class overrides like any base method. And a
-parameter marked `params`, such as the `args` of `String.Format`, takes
-the arguments left over: the call checks each one against the element
-type of the List.
+`ToString()`, `Equals(other)` and `HashCode()`, which a class overrides
+like any base method. And a parameter marked `params`, such as the `args`
+of `String.Format`, takes the arguments left over: the call checks each one
+against the element type of the List.
+
+Two library types are real interfaces, because your classes implement
+them: `IEnumerable<T>` and `IEnumerator<T>`, which `for` uses.
+`library_interfaces` declares them when the `Program` is made, with symbols
+and signatures, as if they were written in Bazz, so implementing them,
+fitting them and inferring with them work as for any interface. A List, a
+String and a Range are `IEnumerable` of their elements:
+`relations.rs` gives them that interface as a base.
+
+### Overloads
+
+Phase A cannot compare parameter types, which are only known after phase
+B, so it keeps every function or method of the same name, as overloads of
+the first one (`Program::overloads`); lookup finds the first, and a call
+expands it to all of them. Phase C then reports two overloads with the same
+parameter types (E0018), and `overloads.rs` picks the overload of each call
+the way C# does: the ones that take this many arguments, then those every
+argument fits, then the one that fits best, where an exact type beats a
+conversion. To compare the overloads it types the arguments once without
+reporting anything, since an argument such as `[]` has a type only once its
+parameter is known; the chosen overload then checks them again, the normal
+way.
+
+### Numbers, properties and the rest
+
+`numbers.rs` gives a number literal the sized type it is used as (`200` as
+a Byte), and keeps arithmetic between equal types. `properties.rs` checks
+the accessors of properties and indexers, and who may assign them.
+`switch.rs` checks the patterns of a `switch` and the enum values it leaves
+out, and `enums.rs` the values of each enum.
 
 Not implemented yet: naming a library type through its namespace, as in
 `Bazzulto.Console`; the implicit import makes the bare name work.
@@ -508,12 +538,20 @@ The tree stays exactly what the parser built.
 | E0057 | a class that leaves out a method it must implement | C |
 | E0058 | an interface method implemented with another visibility | C |
 | E0059 | a constructor that does not call `base(...)` | C |
+| E0060 | a namespace of your own inside `Bazzulto` | A |
+| E0061 | a call that two overloads fit equally well | C |
+| E0062 | a call that no overload fits | C |
+| E0063 | a number literal too large for its sized type | C |
+| E0065 | `base.M()` on an abstract method | C |
+| E0066 | a `switch` pattern that is not a constant, an enum value or `_` | C |
+| E0067 | an object initializer on a type that is not a struct | C |
 | W0001 | a file's namespace does not match its folder | A |
 | W0002 | an import is never used | B |
 | W0003 | `internal` on a top-level declaration | A |
 | W0004 | a file other than `main.bazz` has no `namespace` line | A |
 | W0005 | a name hides a variable of an outer scope | B |
 | W0006 | a name that does not follow the naming rule | A, B |
+| W0011 | a `switch` on an enum that leaves out a value | C |
 
 They are registered in [STYLE.md](../STYLE.md#the-code-registry).
 
@@ -542,7 +580,8 @@ The golden programs in [tests/golden/](../tests/golden/) are checked too.
 `bazz check` must print exactly the diagnostics of their `.err` files
 whose codes are implemented, so `01` to `07` check without a word, and a
 program whose mistakes are all found by the stages built so far (today,
-`09-type-checks` and `10-literal-errors`) must print exactly its `.err`.
+`09-type-checks`, `10-literal-errors` and `11-feature-checks`) must print
+exactly its `.err`.
 The tests of phase C are in `typecheck/tests/`, one file per topic.
 
 The rules the checker implements are in spec chapters

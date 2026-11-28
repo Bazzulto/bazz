@@ -47,8 +47,9 @@ Console.WriteLine(typeof(ana) == typeof(bob))  // true
 
 Listing the same field twice in one `new { ... }` is error E0018.
 
-Anonymous objects compare by value: `==` is true when every field is equal
-([chapter 3](03-types.md#equality)).
+Anonymous objects compare by value: their `Equals`, which `==` calls, is
+true when every field is equal, and their `HashCode` is built from their
+fields ([chapter 3](03-types.md#equality)).
 
 ## typeof
 

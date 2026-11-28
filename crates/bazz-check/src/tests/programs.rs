@@ -9,8 +9,8 @@ use super::*;
 const SHAPES: &[(&str, &str)] = &[
     (
         "main.bazz",
-        "import Bazzulto.Shapes
-import Bazzulto.Geometry as Geo
+        "import Workshop.Shapes
+import Workshop.Geometry as Geo
 
 var c = new Circle(1.5)
 Console.WriteLine(\"{c.Describe()} {Geo.Square(2.0)}\")
@@ -18,7 +18,7 @@ Console.WriteLine(\"{c.Describe()} {Geo.Square(2.0)}\")
     ),
     (
         "Shapes/Shape.bazz",
-        "namespace Bazzulto.Shapes
+        "namespace Workshop.Shapes
 
 public abstract class Shape {
   protected readonly label: String
@@ -37,9 +37,9 @@ public abstract class Shape {
     ),
     (
         "Shapes/Circle.bazz",
-        "namespace Bazzulto.Shapes
+        "namespace Workshop.Shapes
 
-import Bazzulto.Geometry.{PI, Square}
+import Workshop.Geometry.{PI, Square}
 
 public class Circle : Shape {
   readonly radius: Float
@@ -57,7 +57,7 @@ public class Circle : Shape {
     ),
     (
         "Geometry/Math.bazz",
-        "namespace Bazzulto.Geometry
+        "namespace Workshop.Geometry
 
 public const PI = 3.14159
 
@@ -101,7 +101,7 @@ fn the_store_example_checks_cleanly() {
     let files = [
         (
             "Store/Inventory.bazz",
-            "namespace Bazzulto.Store
+            "namespace Workshop.Store
 
 public class Inventory {
   items: List<String>
@@ -117,7 +117,7 @@ function Report(inv: Inventory) String {
         ),
         (
             "main.bazz",
-            "import Bazzulto.Store.Inventory\n\nfunction Owner(inv: Inventory) String { return inv.owner }\n",
+            "import Workshop.Store.Inventory\n\nfunction Owner(inv: Inventory) String { return inv.owner }\n",
         ),
     ];
     assert_eq!(rendered(&files), "");
@@ -130,9 +130,9 @@ fn a_broken_project_reports_every_module_mistake() {
     let files = [
         (
             "main.bazz",
-            "import Bazzulto.Net
-import Bazzulto.Files
-import Bazzulto.Unused
+            "import Workshop.Net
+import Workshop.Files
+import Workshop.Unused
 
 var s = new Stream()
 var t = Hidden()
@@ -140,17 +140,17 @@ var t = Hidden()
         ),
         (
             "Net/Stream.bazz",
-            "namespace Bazzulto.Net\n\nimport Bazzulto.Files\n\npublic class Stream { }\n\nfunction Hidden() { }\n",
+            "namespace Workshop.Net\n\nimport Workshop.Files\n\npublic class Stream { }\n\nfunction Hidden() { }\n",
         ),
         (
             "Files/Stream.bazz",
-            "namespace Bazzulto.Files\n\nimport Bazzulto.Net\n\npublic class Stream { }\n",
+            "namespace Workshop.Files\n\nimport Workshop.Net\n\npublic class Stream { }\n",
         ),
         (
             "Unused/Thing.bazz",
-            "namespace Bazzulto.Unused\n\npublic function Thing() { }\n",
+            "namespace Workshop.Unused\n\npublic function Thing() { }\n",
         ),
-        ("Misc/Tools.bazz", "namespace Bazzulto.Utils\n"),
+        ("Misc/Tools.bazz", "namespace Workshop.Utils\n"),
         ("Loose.bazz", "function Alone() { }\n"),
     ];
     assert_eq!(

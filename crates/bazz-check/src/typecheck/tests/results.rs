@@ -119,3 +119,13 @@ fn a_fallible_constructor_gives_a_result() {
     let dropped = format!("{file}class Logged : File {{\n  public new(path: String) Error {{\n    base(path)\n  }}\n}}\n");
     assert_eq!(script_codes(&dropped), ["E0012"]);
 }
+
+#[test]
+fn or_panic_works_on_a_bare_error_too() {
+    let source = "function Save() Error { return null }\nSave().OrPanic(\"cannot save\")\n";
+    assert_eq!(script_codes(source), Vec::<&str>::new());
+    assert_eq!(
+        type_of(source, "Save().OrPanic(\"cannot save\")"),
+        "nothing"
+    );
+}

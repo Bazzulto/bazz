@@ -137,6 +137,25 @@ impl<'a> Walker<'a> {
                     for method in &interface.methods {
                         walker.function(method);
                     }
+                    for property in &interface.properties {
+                        walker.lower(&property.ty);
+                    }
+                });
+            }
+            Item::Enum(declaration) => {
+                let symbol = self.symbol_at(declaration.name);
+                self.in_declaration(symbol, |walker| {
+                    walker.scopes.push(Scope::default());
+                    for value in declaration
+                        .values
+                        .iter()
+                        .filter_map(|value| value.value.as_ref())
+                    {
+                        walker.expression(value);
+                    }
+                    for method in &declaration.methods {
+                        walker.function(method);
+                    }
                 });
             }
             // Top-level imports were resolved with the headers.
@@ -188,7 +207,53 @@ impl<'a> Walker<'a> {
                     self.statements(&constructor.body);
                     self.scopes.pop();
                 }
+                ast::Member::Property(property) => {
+                    self.lower(&property.ty);
+                    self.property_body(&property.body);
+                }
+                ast::Member::Indexer(indexer) => {
+                    self.scopes.push(Scope::default());
+                    self.parameters(std::slice::from_ref(&indexer.parameter));
+                    self.lower(&indexer.ty);
+                    self.property_body(&indexer.body);
+                    self.scopes.pop();
+                }
             }
+        }
+        self.scopes.pop();
+    }
+
+    /// The accessors of a property or an indexer. Each body has a scope
+    /// of its own; a `set` also holds `value`, the value being assigned
+    /// (spec chapter 6, "Properties").
+    ///
+    /// `value` is not written anywhere as a declaration, so its symbol is
+    /// recorded at the word `set`: phase C finds it there to give it the
+    /// type of the property.
+    fn property_body(&mut self, body: &ast::PropertyBody) {
+        let (get, set) = match body {
+            ast::PropertyBody::Expression(value) => return self.expression(value),
+            ast::PropertyBody::Accessors { get, set } => (get, set),
+        };
+        if let Some(block) = get.as_ref().and_then(|get| get.body.as_ref()) {
+            self.block(block);
+        }
+        let Some(set) = set else {
+            return;
+        };
+        let mut scope = Scope::default();
+        let value = self.context.program.add(Symbol {
+            name: "value".to_string(),
+            kind: SymbolKind::Parameter,
+            visibility: Visibility::Public,
+            site: Some((self.file, set.keyword)),
+            parent: None,
+        });
+        self.record(set.keyword, value);
+        scope.names.insert("value".to_string(), value);
+        self.scopes.push(scope);
+        if let Some(block) = &set.body {
+            self.statements(block);
         }
         self.scopes.pop();
     }

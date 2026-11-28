@@ -6,7 +6,7 @@ use crate::tests::{codes, declared_on, messages, rendered, resolved, run};
 /// A namespace with one public and one internal function, for imports.
 const GEOMETRY: (&str, &str) = (
     "Geometry/Math.bazz",
-    "namespace Bazzulto.Geometry\n\npublic function Square(x: Float) Float { return x * x }\npublic const PI = 3.14\nfunction Helper() { }\n",
+    "namespace Workshop.Geometry\n\npublic function Square(x: Float) Float { return x * x }\npublic const PI = 3.14\nfunction Helper() { }\n",
 );
 
 fn with_geometry(main: &str) -> Vec<&'static str> {
@@ -18,31 +18,31 @@ fn with_geometry(main: &str) -> Vec<&'static str> {
 fn every_import_form_brings_in_what_the_spec_says() {
     let ok: [&str; 0] = [];
     assert_eq!(
-        with_geometry("import Bazzulto.Geometry\nConsole.WriteLine(Square(PI))\n"),
+        with_geometry("import Workshop.Geometry\nConsole.WriteLine(Square(PI))\n"),
         ok
     );
     assert_eq!(
-        with_geometry("import Bazzulto.Geometry\nConsole.WriteLine(Geometry.Square(1.0))\n"),
+        with_geometry("import Workshop.Geometry\nConsole.WriteLine(Geometry.Square(1.0))\n"),
         ok
     );
     assert_eq!(
-        with_geometry("import Bazzulto.Geometry\nConsole.WriteLine(Bazzulto.Geometry.PI)\n"),
+        with_geometry("import Workshop.Geometry\nConsole.WriteLine(Workshop.Geometry.PI)\n"),
         ok
     );
     assert_eq!(
-        with_geometry("import Bazzulto.Geometry as Geo\nConsole.WriteLine(Geo.Square(Geo.PI))\n"),
+        with_geometry("import Workshop.Geometry as Geo\nConsole.WriteLine(Geo.Square(Geo.PI))\n"),
         ok
     );
     assert_eq!(
-        with_geometry("import Bazzulto.Geometry.{PI, Square}\nConsole.WriteLine(Square(PI))\n"),
+        with_geometry("import Workshop.Geometry.{PI, Square}\nConsole.WriteLine(Square(PI))\n"),
         ok
     );
     assert_eq!(
-        with_geometry("import Bazzulto.Geometry.Square\nConsole.WriteLine(Square(1.0))\n"),
+        with_geometry("import Workshop.Geometry.Square\nConsole.WriteLine(Square(1.0))\n"),
         ok
     );
     assert_eq!(
-        with_geometry("import Bazzulto.Geometry.Square as Sq\nConsole.WriteLine(Sq(1.0))\n"),
+        with_geometry("import Workshop.Geometry.Square as Sq\nConsole.WriteLine(Sq(1.0))\n"),
         ok
     );
 }
@@ -51,16 +51,16 @@ fn every_import_form_brings_in_what_the_spec_says() {
 fn an_alias_or_a_selective_import_brings_in_nothing_else() {
     assert_eq!(
         with_geometry(
-            "import Bazzulto.Geometry as Geo\nConsole.WriteLine(\"{Square(1.0)} {Geo.PI}\")\n"
+            "import Workshop.Geometry as Geo\nConsole.WriteLine(\"{Square(1.0)} {Geo.PI}\")\n"
         ),
         ["E0010"]
     );
     assert_eq!(
-        with_geometry("import Bazzulto.Geometry.{PI}\nConsole.WriteLine(Square(PI))\n"),
+        with_geometry("import Workshop.Geometry.{PI}\nConsole.WriteLine(Square(PI))\n"),
         ["E0010"]
     );
     assert_eq!(
-        with_geometry("import Bazzulto.Geometry.Square as Sq\nConsole.WriteLine(\"{Square(1.0)} {Sq(1.0)}\")\n"),
+        with_geometry("import Workshop.Geometry.Square as Sq\nConsole.WriteLine(\"{Square(1.0)} {Sq(1.0)}\")\n"),
         ["E0010"]
     );
 }
@@ -68,15 +68,15 @@ fn an_alias_or_a_selective_import_brings_in_nothing_else() {
 #[test]
 fn an_import_of_a_namespace_that_does_not_exist_is_e0020() {
     assert_eq!(
-        rendered(&[("main.bazz", "import Bazzulto.Nope\n")]),
+        rendered(&[("main.bazz", "import Workshop.Nope\n")]),
         "\
-error[E0020]: the namespace `Bazzulto.Nope` does not exist
+error[E0020]: the namespace `Workshop.Nope` does not exist
  --> main.bazz:1:8
   |
-1 | import Bazzulto.Nope
+1 | import Workshop.Nope
   |        ^^^^^^^^^^^^^ no file of the program declares this namespace
   |
-  = help: check the spelling; a namespace exists once a file starts with `namespace Bazzulto.Nope`
+  = help: check the spelling; a namespace exists once a file starts with `namespace Workshop.Nope`
 "
     );
     assert_eq!(codes(&[("main.bazz", "import Nope.{A, B}\n")]), ["E0020"]);
@@ -86,31 +86,31 @@ error[E0020]: the namespace `Bazzulto.Nope` does not exist
 #[test]
 fn an_imported_name_must_exist_and_be_public() {
     assert_eq!(
-        with_geometry("import Bazzulto.Geometry.{PI, Cube}\nConsole.WriteLine(PI)\n"),
+        with_geometry("import Workshop.Geometry.{PI, Cube}\nConsole.WriteLine(PI)\n"),
         ["E0010"]
     );
     assert_eq!(
-        with_geometry("import Bazzulto.Geometry.Helper\n"),
+        with_geometry("import Workshop.Geometry.Helper\n"),
         ["E0021"]
     );
     assert_eq!(
-        messages(&[("main.bazz", "import Bazzulto.Geometry.Helper\n"), GEOMETRY]),
-        ["`Helper` is internal to Bazzulto.Geometry"]
+        messages(&[("main.bazz", "import Workshop.Geometry.Helper\n"), GEOMETRY]),
+        ["`Helper` is internal to Workshop.Geometry"]
     );
 }
 
 #[test]
 fn an_import_nothing_uses_is_w0002() {
     assert_eq!(
-        rendered(&[("main.bazz", "import Bazzulto.Geometry\n"), GEOMETRY]),
+        rendered(&[("main.bazz", "import Workshop.Geometry\n"), GEOMETRY]),
         "\
-warning[W0002]: the import of `Bazzulto.Geometry` is never used
+warning[W0002]: the import of `Workshop.Geometry` is never used
  --> main.bazz:1:1
   |
-1 | import Bazzulto.Geometry
+1 | import Workshop.Geometry
   | ^^^^^^^^^^^^^^^^^^^^^^^^ no name here comes from it
   |
-  = help: remove `import Bazzulto.Geometry`
+  = help: remove `import Workshop.Geometry`
 "
     );
     // A broken import was already reported, so it is not unused as well.
@@ -119,10 +119,10 @@ warning[W0002]: the import of `Bazzulto.Geometry` is never used
 
 #[test]
 fn a_scoped_import_is_visible_only_in_its_block_from_its_line_on() {
-    let source = "function Backup() {\n  import Bazzulto.Geometry\n  Console.WriteLine(Square(1.0))\n}\nConsole.WriteLine(Square(2.0))\n";
+    let source = "function Backup() {\n  import Workshop.Geometry\n  Console.WriteLine(Square(1.0))\n}\nConsole.WriteLine(Square(2.0))\n";
     assert_eq!(with_geometry(source), ["E0010"]);
     let too_early =
-        "function Backup() {\n  Console.WriteLine(Square(1.0))\n  import Bazzulto.Geometry\n  Console.WriteLine(PI)\n}\n";
+        "function Backup() {\n  Console.WriteLine(Square(1.0))\n  import Workshop.Geometry\n  Console.WriteLine(PI)\n}\n";
     assert_eq!(with_geometry(too_early), ["E0010"]);
     let result = run(&[("main.bazz", source), GEOMETRY]);
     let square = resolved(&result, 0, "Square", 0).expect("resolved in the block");
@@ -180,7 +180,7 @@ fn each_unused_name_of_a_list_is_its_own_w0002() {
         rendered(&[
             (
                 "main.bazz",
-                "import Bazzulto.Geometry.{PI, Square}\nConsole.WriteLine(PI)\n"
+                "import Workshop.Geometry.{PI, Square}\nConsole.WriteLine(PI)\n"
             ),
             GEOMETRY
         ]),
@@ -188,14 +188,14 @@ fn each_unused_name_of_a_list_is_its_own_w0002() {
 warning[W0002]: `Square` is imported but never used
  --> main.bazz:1:31
   |
-1 | import Bazzulto.Geometry.{PI, Square}
+1 | import Workshop.Geometry.{PI, Square}
   |                               ^^^^^^ nothing here uses it
   |
   = help: remove `Square` from the import
 "
     );
     assert_eq!(
-        with_geometry("import Bazzulto.Geometry.{PI, Square}\n"),
+        with_geometry("import Workshop.Geometry.{PI, Square}\n"),
         ["W0002", "W0002"]
     );
 }

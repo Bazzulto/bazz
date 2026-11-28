@@ -30,7 +30,7 @@ pub(crate) type ImportId = usize;
 pub(crate) struct Import {
     /// What W0002 underlines: the `import` line, or the one listed name.
     pub(crate) site: Site,
-    /// The path as written, such as `Bazzulto.Geometry`, or the listed
+    /// The path as written, such as `MyApp.Geometry`, or the listed
     /// name, for messages.
     pub(crate) path: String,
     /// True for one name of a `{X, Y}` list.

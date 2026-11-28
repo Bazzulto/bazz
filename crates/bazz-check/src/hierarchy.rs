@@ -82,6 +82,7 @@ impl Walker<'_> {
         let Some(owner) = self.symbol_at(header.name) else {
             return;
         };
+        let is_struct = self.context.program.is_struct(owner);
         self.push_type_parameters(Some(owner));
         let mut base = None;
         let mut interfaces = Vec::new();
@@ -90,6 +91,24 @@ impl Walker<'_> {
             let text = self.text(written.span);
             match self.context.program.types.get(ty).clone() {
                 Type::Interface { symbol, .. } => interfaces.push(symbol),
+                Type::Class { symbol, .. } if self.context.program.is_struct(symbol) => self.report(
+                    Diagnostic::error(
+                        "E0042",
+                        format!("`{text}` is a struct, and a struct cannot be a base"),
+                        written.span,
+                        "nothing derives from a struct",
+                    )
+                    .with_help(format!("make `{text}` a class to derive from it, or name an interface here")),
+                ),
+                Type::Class { .. } if is_struct => self.report(
+                    Diagnostic::error(
+                        "E0042",
+                        format!("`{text}` is a class, but a struct implements only interfaces"),
+                        written.span,
+                        "a struct has no base class",
+                    )
+                    .with_help("name interfaces here, or make this type a class"),
+                ),
                 Type::Class { symbol, .. } if is_class && position == 0 => base = Some(symbol),
                 Type::Class { .. } if is_class => self.report(
                     Diagnostic::error(
@@ -133,7 +152,7 @@ impl Walker<'_> {
         self.scopes.pop();
     }
 
-    /// `where T : HasArea`: `T` must be a type parameter of this very
+    /// `where T : IHasArea`: `T` must be a type parameter of this very
     /// declaration (`own`), and what comes after `:` must be interfaces.
     /// Anything else there, a class or a type such as `Int`, is E0038
     /// (spec chapter 7). A method's `where` constrains only its own type

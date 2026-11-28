@@ -31,11 +31,13 @@ use super::relations::Bindings;
 use super::report::a;
 use super::Checker;
 
-/// What a member gives: a value (a field, a property, a constant), or a
-/// method to call.
+/// What a member gives: a value (a field, a property, a constant), a
+/// method to call, or several methods of one name, which a call chooses
+/// between (`overloads.rs`).
 pub(crate) enum Member {
     Value(TypeId),
     Method(Callee),
+    Overloads(Vec<Callee>),
 }
 
 impl Checker<'_> {
@@ -52,8 +54,9 @@ impl Checker<'_> {
                 Some(symbol) => self.declaration(symbol, name),
                 None => unknown,
             },
-            // `Shape.Largest`: a static member, through the class.
-            Some(SymbolKind::Class(_) | SymbolKind::Interface(_)) => {
+            // `Shape.Largest`, `Color.Red`: a static member, through the
+            // class or the enum.
+            Some(SymbolKind::Class(_) | SymbolKind::Interface(_) | SymbolKind::Enum(_)) => {
                 self.static_member(qualifier.expect("a class"), name)
             }
             // `Console.WriteLine`, `Int.Parse`: a static function of the
@@ -87,7 +90,7 @@ impl Checker<'_> {
 
     /// The symbol a name, or a dotted name, stands for, when phase B
     /// resolved it: `Shape` in `Shape.Largest`, `Geo` in `Geo.Square`.
-    fn final_symbol(&self, expression: &Expression) -> Option<SymbolId> {
+    pub(crate) fn final_symbol(&self, expression: &Expression) -> Option<SymbolId> {
         match &expression.kind {
             ExpressionKind::Name => self.symbol_at(expression.span),
             ExpressionKind::Member { object, name } => {
@@ -114,9 +117,15 @@ impl Checker<'_> {
         let text = self.text(name);
         match self.get(receiver) {
             Type::Unknown => return Member::Value(receiver),
-            Type::Class { symbol, .. } | Type::Interface { symbol, .. } => {
+            Type::Class { symbol, .. } | Type::Interface { symbol, .. } | Type::Enum(symbol) => {
                 return match self.context.program.find_member(symbol, text) {
                     Some(member) => self.instance_member(receiver, member, name),
+                    None if matches!(self.get(receiver), Type::Enum(_)) => {
+                        match self.library_member(receiver, text, arguments) {
+                            Some(LibraryMember::Method(callee)) => Member::Method(callee),
+                            _ => self.not_a_member(receiver, name),
+                        }
+                    }
                     None => self.inherited_from_object(receiver, name),
                 };
             }
@@ -148,8 +157,7 @@ impl Checker<'_> {
     /// (`ToString`), or E0010.
     fn inherited_from_object(&mut self, receiver: TypeId, name: Span) -> Member {
         match self.object_member(self.text(name)) {
-            Some(LibraryMember::Method(callee)) => Member::Method(callee),
-            Some(LibraryMember::Property(ty)) => Member::Value(ty),
+            Some(callee) => Member::Method(callee),
             None => self.not_a_member(receiver, name),
         }
     }
@@ -172,7 +180,7 @@ impl Checker<'_> {
 
     /// Records `member` for the name at `span` and checks that this code
     /// may see it (E0021).
-    fn visible_member(&mut self, member: SymbolId, span: Span) {
+    pub(crate) fn visible_member(&mut self, member: SymbolId, span: Span) {
         let program = &self.context.program;
         let target = program.symbol(member);
         let visible =
@@ -200,7 +208,12 @@ impl Checker<'_> {
                 .functions
                 .get(&member)
                 .is_some_and(|(_, function)| function.is_static),
-            SymbolKind::Const => true,
+            SymbolKind::Property => self
+                .tables
+                .properties
+                .get(&member)
+                .is_some_and(|property| property.is_static),
+            SymbolKind::Const | SymbolKind::EnumValue => true,
             _ => false,
         }
     }
@@ -241,13 +254,11 @@ impl Checker<'_> {
         self.declared_member(member, &map)
     }
 
-    /// The type of a declared field or method, with `map` filled in.
+    /// The type of a declared field, property or method, with `map`
+    /// filled in.
     pub(crate) fn declared_member(&mut self, member: SymbolId, map: &Bindings) -> Member {
         match self.context.program.symbol(member).kind {
-            SymbolKind::Method | SymbolKind::Function => {
-                let callee = self.callee_of(member);
-                Member::Method(callee.substitute(self, map))
-            }
+            SymbolKind::Method | SymbolKind::Function => self.callable(member, map),
             _ => {
                 let ty = self.symbol_type(member);
                 Member::Value(self.substitute(ty, map))
@@ -309,12 +320,35 @@ impl Checker<'_> {
     }
 
     /// `base.Describe()`: a member of the base class, from an instance
-    /// method of the derived class.
+    /// method of the derived class. An abstract method has no code to run,
+    /// so calling it through `base` is E0065.
     fn base_member(&mut self, object: &Expression, name: Span) -> Member {
         let Some(base) = self.base_type(object.span) else {
             return Member::Value(self.common.unknown);
         };
-        self.member_of(base, object, name, 0)
+        let member = self.member_of(base, object, name, 0);
+        let is_abstract = self.symbol_at(name).is_some_and(|symbol| {
+            self.tables
+                .functions
+                .get(&symbol)
+                .is_some_and(|(_, function)| function.is_abstract)
+        });
+        if is_abstract {
+            let text = self.text(name);
+            let owner = self.owner_name(self.symbol_at(name).expect("found"));
+            self.report(
+                Diagnostic::error(
+                    "E0065",
+                    format!("`base.{text}` calls an abstract method"),
+                    name,
+                    format!("`{owner}.{text}` has no body to run"),
+                )
+                .with_help(format!(
+                    "call `{text}()` without `base.`, or give `{owner}.{text}` a body"
+                )),
+            );
+        }
+        member
     }
 
     /// The base class of the class being checked, as seen from `base`, or
@@ -359,7 +393,7 @@ impl Checker<'_> {
                 return self.instance_member(receiver, member, name);
             }
         }
-        if let Some(LibraryMember::Method(callee)) = self.object_member(text) {
+        if let Some(callee) = self.object_member(text) {
             return Member::Method(callee);
         }
         let parameter_name = self.name_of(parameter).to_string();

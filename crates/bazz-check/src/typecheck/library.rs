@@ -13,22 +13,137 @@
 //! the surface in one table means changing the library is a change here,
 //! not a hunt through the checker.
 //!
-//! Some methods come in two forms, such as `Count()` and `Count(f)`. Bazz
-//! has no overloading for your own code, but the library is fixed, so the
-//! number of arguments picks the form.
+//! Some methods come in two forms, such as `Count()` and `Count(f)`. The
+//! library is fixed, so here the number of arguments picks the form; your
+//! own overloads go through `overloads.rs`.
+//!
+//! Two library types are real interfaces, because your classes implement
+//! them: `IEnumerable<T>` and `IEnumerator<T>`, which `for` uses (spec
+//! chapter 5, "Iteration"). `library_interfaces` declares them as if they
+//! were written in Bazz, so everything that works for your interfaces works
+//! for them.
 
 use bazz_syntax::ast::{Expression, ExpressionKind};
 
-use crate::types::{Type, TypeId};
+use crate::symbols::{builtin, ClassInfo, Program, SymbolId, SymbolKind};
+use crate::types::{Number, Signature, Type, TypeId};
 
 use super::calls::Callee;
 use super::Checker;
 
 /// The types the namespace `Bazzulto` declares. `Object` is the root of
-/// every type; `Console` and `Runtime` hold only static functions.
-pub(crate) const LIBRARY_TYPES: [&str; 10] = [
-    "Object", "Int", "Float", "Bool", "String", "Error", "List", "Type", "Console", "Runtime",
+/// every type; `Console`, `Runtime` and `Debug` hold only static functions.
+/// `Int64`, `UInt8` and `Float64` are other names of `Int`, `Byte` and
+/// `Float`.
+pub(crate) const LIBRARY_TYPES: [&str; 24] = [
+    "Object", "Int", "Int64", "Float", "Float64", "Byte", "UInt8", "Int8", "Int16", "Int32",
+    "UInt16", "UInt32", "UInt64", "Float32", "Bool", "Char", "String", "Error", "List", "Range",
+    "Type", "Console", "Runtime", "Debug",
 ];
+
+/// The type a library type name stands for, apart from `List<T>`, which
+/// needs its argument, and the classes of static functions.
+pub(crate) fn library_type(name: &str) -> Option<Type> {
+    Some(match name {
+        "Object" => Type::Object,
+        "Int" | "Int64" => Type::Int,
+        "Float" | "Float64" => Type::Float,
+        "UInt8" => Type::Sized(Number::Byte),
+        "Bool" => Type::Bool,
+        "Char" => Type::Char,
+        "String" => Type::String,
+        "Error" => Type::Error,
+        "Range" => Type::Range,
+        "Type" => Type::Type,
+        _ => {
+            let (number, _) = Number::ALL.iter().find(|(_, spelled)| *spelled == name)?;
+            Type::Sized(*number)
+        }
+    })
+}
+
+/// Declares `IEnumerable<T>` and `IEnumerator<T>` in the library, with
+/// their members, as if they were written in Bazz:
+///
+/// ```bazz
+/// public interface IEnumerable<T> {
+///   function GetEnumerator() IEnumerator<T>
+/// }
+/// public interface IEnumerator<T> {
+///   function MoveNext() Bool
+///   Current: T { get; }
+/// }
+/// ```
+pub(crate) fn library_interfaces(program: &mut Program) {
+    let (enumerator, item) = library_interface(program, "IEnumerator");
+    let item = program.types.intern(Type::Parameter(item));
+    let bool = program.types.intern(Type::Bool);
+    library_method(program, enumerator, "MoveNext", bool);
+    let current = library_member(program, enumerator, "Current", SymbolKind::Property);
+    program.symbol_types.insert(current, item);
+
+    let (enumerable, element) = library_interface(program, "IEnumerable");
+    let element = program.types.intern(Type::Parameter(element));
+    let result = program.types.intern(Type::Interface {
+        symbol: enumerator,
+        arguments: vec![element],
+    });
+    library_method(program, enumerable, "GetEnumerator", result);
+}
+
+/// A generic interface of the library with one type parameter, `T`.
+fn library_interface(program: &mut Program, name: &'static str) -> (SymbolId, SymbolId) {
+    let interface = program.add(builtin(name, SymbolKind::Interface(ClassInfo::default())));
+    let parameter = program.add(builtin("T", SymbolKind::TypeParameter));
+    program.symbol_mut(parameter).parent = Some(interface);
+    let info = program.class_info_mut(interface).expect("an interface");
+    info.type_parameters = vec![parameter];
+    program.library.insert(name, interface);
+    (interface, parameter)
+}
+
+fn library_member(
+    program: &mut Program,
+    owner: SymbolId,
+    name: &str,
+    kind: SymbolKind,
+) -> SymbolId {
+    let member = program.add(builtin(name, kind));
+    program.symbol_mut(member).parent = Some(owner);
+    let info = program.class_info_mut(owner).expect("an interface");
+    info.members.insert(name.to_string(), member);
+    member
+}
+
+/// A method with no parameters.
+fn library_method(program: &mut Program, owner: SymbolId, name: &str, result: TypeId) {
+    let method = library_member(program, owner, name, SymbolKind::Method);
+    let signature = Signature {
+        type_parameters: Vec::new(),
+        parameters: Vec::new(),
+        result,
+        params: false,
+    };
+    program.signatures.insert(method, signature);
+}
+
+/// The interface `IEnumerable<T>` of the library.
+pub(crate) fn enumerable(program: &Program) -> SymbolId {
+    program.library["IEnumerable"]
+}
+
+/// The conversions every number has, one per type, named after the type
+/// it gives: `x.ToInt32()`, `b.ToFloat()` (spec chapter 3, "Converting
+/// between numbers").
+fn conversion(name: &str) -> Option<Type> {
+    let target = name.strip_prefix("To")?;
+    match target {
+        "Int" | "Float" => None,
+        _ => {
+            library_type(target).filter(|ty| matches!(ty, Type::Int | Type::Float | Type::Sized(_)))
+        }
+    }
+}
 
 /// A member of a built-in type: a property such as `Length`, or a method.
 pub(crate) enum LibraryMember {
@@ -85,6 +200,13 @@ impl Checker<'_> {
                 let objects = self.objects();
                 Callee::with_params(name, vec![string, objects], error)
             }
+            ("Char", "FromCode") => {
+                let char = self.intern(Type::Char);
+                let pair = self.intern(Type::Tuple(vec![char, error]));
+                let result = self.context.program.types.result(pair);
+                Callee::new(name, vec![self.common.int], result)
+            }
+            ("Debug", "Assert") => Callee::new(name, vec![self.common.bool, string], nothing),
             _ => return None,
         })
     }
@@ -102,10 +224,17 @@ impl Checker<'_> {
     }
 
     /// The members every type has, because every type derives from
-    /// `Object`: `ToString()`, which a class may override.
-    pub(crate) fn object_member(&mut self, name: &str) -> Option<LibraryMember> {
-        (name == "ToString")
-            .then(|| LibraryMember::Method(Callee::new(name, Vec::new(), self.common.string)))
+    /// `Object` (spec chapter 3): `ToString()`, `Equals(other)` and
+    /// `HashCode()`, which a class may override.
+    pub(crate) fn object_member(&mut self, name: &str) -> Option<Callee> {
+        let object = self.intern(Type::Object);
+        let anything = self.context.program.types.nullable(object);
+        Some(match name {
+            "ToString" => Callee::new(name, Vec::new(), self.common.string),
+            "Equals" => Callee::new(name, vec![anything], self.common.bool),
+            "HashCode" => Callee::new(name, Vec::new(), self.common.int),
+            _ => return None,
+        })
     }
 
     /// The member `name` of a value of the built-in type `receiver`, used
@@ -134,9 +263,13 @@ impl Checker<'_> {
             }
         }
         if !matches!(self.get(receiver), Type::Nullable(_)) {
-            if let Some(member) = self.object_member(name) {
-                return Some(member);
+            if let Some(callee) = self.object_member(name) {
+                return Some(LibraryMember::Method(callee));
             }
+        }
+        let char = self.intern(Type::Char);
+        if let (true, Some(target)) = (is_number(&self.get(receiver)), conversion(name)) {
+            return Some(method(vec![], self.intern(target)));
         }
         Some(match (self.get(receiver), name) {
             (Type::String, "Length") => property(int),
@@ -152,6 +285,14 @@ impl Checker<'_> {
             (Type::String, "Contains") => method(vec![string], bool),
             (Type::Float, "Round") => method(vec![int], float),
             (Type::Float, "ToInt") => method(vec![], int),
+            (Type::Enum(_), "ToInt") => method(vec![], int),
+            (Type::Char, "Code") => property(int),
+            (Type::Char, "IsDigit" | "IsLetter" | "IsWhiteSpace" | "IsUpper" | "IsLower") => {
+                method(vec![], bool)
+            }
+            (Type::Char, "ToUpper" | "ToLower") => method(vec![], char),
+            (Type::Range, "Start" | "End" | "Count") => property(int),
+            (Type::Range, "Contains") => method(vec![int], bool),
             (Type::Error, "Message") => property(string),
             (Type::Type, "Name") => property(string),
             (Type::Type, "Fields") => property(self.intern(Type::List(string))),
@@ -258,6 +399,8 @@ impl Checker<'_> {
             ("Try", _) => method(vec![], value),
             ("OrElse", true) => method(vec![value], value),
             ("OrPanic", true) => method(vec![string], value),
+            // A bare `Error?` has no value, so `OrPanic` gives nothing.
+            ("OrPanic", false) => method(vec![string], self.common.nothing),
             ("MapError", true) => {
                 let error = self.common.error;
                 let map = self.intern(Type::Function {
@@ -269,4 +412,9 @@ impl Checker<'_> {
             _ => None,
         }
     }
+}
+
+/// Is this one of the numeric types: `Int`, `Float` or a sized number?
+pub(crate) fn is_number(ty: &Type) -> bool {
+    matches!(ty, Type::Int | Type::Float | Type::Sized(_))
 }

@@ -1,10 +1,10 @@
 // Classes, single inheritance, abstract + override,
 // interfaces, readonly fields and static functions.
-interface Describable {
+interface IDescribable {
   function Describe() String
 }
 
-abstract class Shape : Describable {
+abstract class Shape : IDescribable {
   public readonly label: String
 
   protected new(label: String) {

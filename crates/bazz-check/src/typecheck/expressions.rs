@@ -3,8 +3,10 @@
 //!
 //! Entry point: `Checker::expression`, which takes an optional expected
 //! type, returns the type, and writes it to `Program::expression_types`.
-//! Calls are in `calls.rs`, members in `members.rs`, and lists, anonymous
-//! objects and lambdas in `inference.rs`.
+//! Calls are in `calls.rs`, members in `members.rs`, lists, anonymous
+//! objects and lambdas in `inference.rs`, number literals and arithmetic
+//! in `numbers.rs`, `switch` in `switch.rs`, and indexers in
+//! `properties.rs`.
 //!
 //! The expected type is a hint, not a rule: `expression` uses it where a
 //! value has nothing else to go on (`[]`, `null`, the parameters of a
@@ -16,8 +18,9 @@ use bazz_syntax::diagnostic::Diagnostic;
 use bazz_syntax::span::Span;
 
 use crate::symbols::{SymbolId, SymbolKind};
-use crate::types::{Type, TypeId};
+use crate::types::{Number, Type, TypeId};
 
+use super::library::is_number;
 use super::members::Member;
 use super::report::{a, Place};
 use super::Checker;
@@ -38,9 +41,19 @@ impl Checker<'_> {
 
     fn compute(&mut self, expression: &Expression, expected: Option<TypeId>) -> TypeId {
         let span = expression.span;
+        if let Some(ty) = self.number_literal(expression, expected) {
+            if let ExpressionKind::Unary { operand, .. } = &expression.kind {
+                self.context
+                    .program
+                    .expression_types
+                    .insert((self.file, operand.span), ty);
+            }
+            return ty;
+        }
         match &expression.kind {
             ExpressionKind::Integer(_) => self.common.int,
             ExpressionKind::Float(_) => self.common.float,
+            ExpressionKind::Char(_) => self.intern(Type::Char),
             ExpressionKind::Bool(_) => self.common.bool,
             ExpressionKind::Null => self.common.null,
             ExpressionKind::String(parts) => {
@@ -55,10 +68,10 @@ impl Checker<'_> {
                 self.common.string
             }
             ExpressionKind::Name => match self.symbol_at(span) {
-                Some(symbol) => match self.declaration(symbol, span) {
-                    Member::Value(ty) => ty,
-                    Member::Method(callee) => self.function_value(callee, span),
-                },
+                Some(symbol) => {
+                    let member = self.declaration(symbol, span);
+                    self.member_value(member, span)
+                }
                 None => self.common.unknown,
             },
             ExpressionKind::This => self.this(span),
@@ -83,10 +96,10 @@ impl Checker<'_> {
                 type_arguments,
                 arguments,
             } => self.call(expression, callee, type_arguments, arguments),
-            ExpressionKind::Member { object, name } => match self.member(object, *name, 0) {
-                Member::Value(ty) => ty,
-                Member::Method(callee) => self.function_value(callee, *name),
-            },
+            ExpressionKind::Member { object, name } => {
+                let member = self.member(object, *name, 0);
+                self.member_value(member, *name)
+            }
             ExpressionKind::Index { object, index } => self.index(object, index),
             ExpressionKind::Lambda {
                 parameters,
@@ -114,6 +127,8 @@ impl Checker<'_> {
                 self.intern(Type::Tuple(elements))
             }
             ExpressionKind::New { ty, arguments } => self.new_object(ty, arguments, span),
+            ExpressionKind::Initializer { ty, fields } => self.initializer(ty, fields),
+            ExpressionKind::Switch { subject, arms } => self.switch(subject, arms, expected),
             ExpressionKind::AnonymousObject(fields) => self.anonymous(fields),
             ExpressionKind::DynamicObject(fields) => {
                 self.anonymous(fields);
@@ -141,11 +156,19 @@ impl Checker<'_> {
             SymbolKind::Variable | SymbolKind::Parameter | SymbolKind::Const => {
                 Member::Value(self.read_variable(symbol, span))
             }
-            SymbolKind::Field | SymbolKind::Method if self.class.is_some() => {
+            SymbolKind::Field
+            | SymbolKind::Method
+            | SymbolKind::Property
+            | SymbolKind::EnumValue
+                if self.class.is_some() =>
+            {
                 self.this_member(symbol, span)
             }
-            SymbolKind::Function => Member::Method(self.callee_of(symbol)),
-            SymbolKind::Class(_) | SymbolKind::Interface(_) | SymbolKind::BuiltinType => {
+            SymbolKind::Function => self.callable(symbol, &Default::default()),
+            SymbolKind::Class(_)
+            | SymbolKind::Interface(_)
+            | SymbolKind::Enum(_)
+            | SymbolKind::BuiltinType => {
                 let text = self.text(span);
                 let (what, help) = (
                     "a type",
@@ -163,6 +186,29 @@ impl Checker<'_> {
                 unknown
             }
             _ => unknown,
+        }
+    }
+
+    /// What a member is worth as a value, when it is not called: a field's
+    /// type, or a method's function type. A name with overloads says no
+    /// one type (E0046).
+    fn member_value(&mut self, member: Member, span: Span) -> TypeId {
+        match member {
+            Member::Value(ty) => ty,
+            Member::Method(callee) => self.function_value(callee, span),
+            Member::Overloads(overloads) => {
+                let name = overloads[0].name.clone();
+                self.report(
+                    Diagnostic::error(
+                        "E0046",
+                        format!("the type of `{name}` as a value cannot be inferred"),
+                        span,
+                        format!("`{name}` has {} overloads, so it has no one type", overloads.len()),
+                    )
+                    .with_help(format!("call it, or wrap the one you mean in a lambda with typed parameters: `(x: Int) => {name}(x)`")),
+                );
+                self.common.unknown
+            }
         }
     }
 
@@ -223,11 +269,21 @@ impl Checker<'_> {
                 self.common.type_
             }
             UnaryOperator::Not => {
-                self.operand(ty, operand, "!", &[Type::Bool]);
+                self.operand(ty, operand, "!", |ty| *ty == Type::Bool);
                 self.common.bool
             }
+            // An unsigned number has no negative values to give.
             UnaryOperator::Negate => {
-                match self.operand(ty, operand, "-", &[Type::Int, Type::Float]) {
+                let signed = |ty: &Type| {
+                    is_number(ty)
+                        && !matches!(
+                            ty,
+                            Type::Sized(
+                                Number::Byte | Number::UInt16 | Number::UInt32 | Number::UInt64
+                            )
+                        )
+                };
+                match self.operand(ty, operand, "-", signed) {
                     Some(ty) => ty,
                     None => self.common.unknown,
                 }
@@ -243,14 +299,14 @@ impl Checker<'_> {
         ty: TypeId,
         operand: &Expression,
         operator: &str,
-        allowed: &[Type],
+        allowed: impl Fn(&Type) -> bool,
     ) -> Option<TypeId> {
         let plain = self.context.program.types.non_null(ty);
         let shape = self.get(plain);
         if shape == Type::Unknown {
             return None;
         }
-        if !allowed.contains(&shape) {
+        if !allowed(&shape) {
             self.no_operator(operator, ty, operand.span);
             return None;
         }
@@ -266,8 +322,9 @@ impl Checker<'_> {
         let help = match operator {
             "+" => "`+` adds two numbers or joins two Strings; put other values in a String with `\"{...}\"`",
             "!" | "&&" | "||" => "these work on Bools: compare the value first, such as `count > 0`",
-            "[ ]" => "only a List or a String can be indexed",
-            _ => "arithmetic and comparisons work on Int and Float",
+            "[ ]" => "only a List, a String or an object whose class declares an indexer can be indexed",
+            "-" => "a minus works on Int, Float and the signed sized numbers",
+            _ => "arithmetic and comparisons work on numbers",
         };
         self.report(
             Diagnostic::error(
@@ -289,23 +346,16 @@ impl Checker<'_> {
         right: &Expression,
         span: Span,
     ) -> TypeId {
-        let left_type = self.expression(left, None);
-        let right_type = self.expression(right, None);
         let symbol = operator.as_str();
         if operator == BinaryOperator::Range {
-            self.operand(left_type, left, symbol, &[Type::Int]);
-            self.operand(right_type, right, symbol, &[Type::Int]);
-            self.report(
-                Diagnostic::error(
-                    "E0045",
-                    "a range is used outside a `for`",
-                    span,
-                    "`a..b` counts the rounds of a `for` loop",
-                )
-                .with_help("use it in a loop: `for i in 0..n { ... }`"),
-            );
-            return self.common.unknown;
+            let int = self.common.int;
+            for bound in [left, right] {
+                let ty = self.expression(bound, Some(int));
+                self.expect(ty, int, bound, Place::Element);
+            }
+            return self.intern(Type::Range);
         }
+        let (left_type, right_type) = self.operands(left, right);
         let strings = operator == BinaryOperator::Add
             && self.get(left_type) == Type::String
             && self.get(right_type) == Type::String;
@@ -321,16 +371,24 @@ impl Checker<'_> {
         );
         let types = &self.context.program.types;
         let (left_plain, right_plain) = (types.non_null(left_type), types.non_null(right_type));
-        let is_number = |ty: Type| matches!(ty, Type::Int | Type::Float | Type::Unknown);
-        let (left_shape, right_shape) = (self.get(left_plain), self.get(right_plain));
-        if !is_number(left_shape.clone()) || !is_number(right_shape.clone()) {
+        let numbers = self.number_or_unknown(left_plain) && self.number_or_unknown(right_plain);
+        let mixed = match numbers {
+            true => self.arithmetic(left_plain, right_plain),
+            false => None,
+        };
+        let Some(result) = mixed else {
             if self.no_value(left_type, left) || self.no_value(right_type, right) {
                 return self.common.unknown;
             }
             let (left_shown, right_shown) = (self.show(left_type), self.show(right_type));
-            let help = match operator {
-                BinaryOperator::Add => "`+` adds two numbers or joins two Strings; to put a value in a String, write `\"{x}\"`",
-                _ => "arithmetic and comparisons work on Int and Float",
+            let help = match (operator, numbers) {
+                (_, true) => format!(
+                    "both sides need the same type: convert one, such as `{}.{}()`",
+                    self.short(left.span).unwrap_or("x"),
+                    conversion_to(&self.get(right_plain))
+                ),
+                (BinaryOperator::Add, _) => "`+` adds two numbers or joins two Strings; to put a value in a String, write `\"{x}\"`".to_string(),
+                _ => "arithmetic and comparisons work on numbers".to_string(),
             };
             self.report(
                 Diagnostic::error(
@@ -346,7 +404,7 @@ impl Checker<'_> {
                 .with_help(help),
             );
             return self.common.unknown;
-        }
+        };
         for (ty, plain, operand) in [
             (left_type, left_plain, left),
             (right_type, right_plain, right),
@@ -355,17 +413,15 @@ impl Checker<'_> {
                 self.may_be_null(operand, ty);
             }
         }
-        let unknown = Type::Unknown;
-        match (left_shape, right_shape) {
-            _ if comparison => self.common.bool,
-            (Type::Int, Type::Int) => self.common.int,
-            (left, right) if left == unknown || right == unknown => self.common.unknown,
-            _ => self.common.float,
+        match comparison {
+            true => self.common.bool,
+            false => result,
         }
     }
 
-    /// `xs[i]` reads an element of a list, and `name[i]` a one-character
-    /// String (spec chapter 5).
+    /// `xs[i]` reads an element of a list, `name[i]` a Char of a String,
+    /// and `c[i]` whatever the indexer of `c`'s class gives (spec chapters
+    /// 5 and 6).
     fn index(&mut self, object: &Expression, index: &Expression) -> TypeId {
         let object_type = self.expression(object, None);
         self.index_of(object_type, object, index)
@@ -378,22 +434,49 @@ impl Checker<'_> {
         object: &Expression,
         index: &Expression,
     ) -> TypeId {
-        let index_type = self.expression(index, Some(self.common.int));
-        let int = self.common.int;
-        self.expect(index_type, int, index, Place::Element);
         let plain = self.context.program.types.non_null(object_type);
         let element = match self.get(plain) {
             Type::List(element) => element,
-            Type::String => self.common.string,
-            Type::Unknown => return plain,
+            Type::String => self.intern(Type::Char),
+            Type::Class { symbol, .. } => match self.context.program.find_member(symbol, "this") {
+                Some(indexer) => {
+                    if plain != object_type {
+                        self.may_be_null(object, object_type);
+                    }
+                    return self.indexer(plain, indexer, index);
+                }
+                None => {
+                    self.expression(index, None);
+                    self.no_operator("[ ]", object_type, object.span);
+                    return self.common.unknown;
+                }
+            },
+            Type::Unknown => {
+                self.expression(index, None);
+                return plain;
+            }
             _ => {
+                self.expression(index, None);
                 self.no_operator("[ ]", object_type, object.span);
                 return self.common.unknown;
             }
         };
+        let index_type = self.expression(index, Some(self.common.int));
+        let int = self.common.int;
+        self.expect(index_type, int, index, Place::Element);
         if plain != object_type {
             self.may_be_null(object, object_type);
         }
         element
+    }
+}
+
+/// The conversion that gives `ty`: `ToInt32` for an Int32, `ToInt64` for
+/// an Int, for the help lines that suggest one.
+pub(crate) fn conversion_to(ty: &Type) -> String {
+    match ty {
+        Type::Float => "ToFloat64".to_string(),
+        Type::Sized(number) => format!("To{}", number.name()),
+        _ => "ToInt64".to_string(),
     }
 }

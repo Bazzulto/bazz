@@ -30,7 +30,7 @@ use crate::span::Span;
 /// One `.bazz` file.
 #[derive(Clone, Debug, PartialEq)]
 pub struct File {
-    /// `namespace Bazzulto.Shapes`. `main.bazz` usually has none.
+    /// `namespace MyApp.Shapes`. `main.bazz` usually has none.
     pub namespace: Option<Path>,
     /// Declarations, imports and statements, in source order. The order
     /// matters in `main.bazz`, whose statements run from top to bottom.
@@ -47,12 +47,41 @@ pub struct File {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Item {
     Function(Function),
+    /// A class, or a struct (`Class::is_struct`).
     Class(Class),
     Interface(Interface),
+    Enum(Enum),
     Statement(Statement),
 }
 
-/// A dotted name: `Bazzulto.Shapes`, `Net.Stream`, or just `Circle`.
+/// The documentation of a declaration, from the `///` lines right before
+/// it (spec chapter 2, "Doc comments"), cut into its sections.
+///
+/// The text stays Markdown, as written: `bazz doc` will render it. Only
+/// the sections are read here, because they say which parameter a line is
+/// about, and that is a question of structure, not of formatting.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Doc {
+    /// The paragraphs before the first section.
+    pub summary: String,
+    /// `- Parameter name: text`, one per parameter, in order.
+    pub parameters: Vec<DocParameter>,
+    /// `- Returns: text`.
+    pub returns: Option<String>,
+    /// The paragraph after `Remarks:`.
+    pub remarks: Option<String>,
+    /// The paragraph after `Example:`, usually a code block.
+    pub example: Option<String>,
+    pub span: Span,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct DocParameter {
+    pub name: String,
+    pub text: String,
+}
+
+/// A dotted name: `MyApp.Shapes`, `Net.Stream`, or just `Circle`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Path {
     /// One span per name between the dots.
@@ -85,6 +114,7 @@ pub enum VisibilityKind {
 /// and an interface method do not (`body` is `None`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Function {
+    pub doc: Option<Doc>,
     pub visibility: Option<Visibility>,
     pub is_static: bool,
     pub is_abstract: bool,
@@ -97,7 +127,7 @@ pub struct Function {
     /// for one value, and a `TypeKind::Tuple` for several, as in
     /// `(Int, Error)`. Several results are a tuple type (spec chapter 9).
     pub result: Option<Type>,
-    /// `where T : Comparable<T>`, one entry per `where`.
+    /// `where T : IComparable<T>`, one entry per `where`.
     pub constraints: Vec<Constraint>,
     pub body: Option<Block>,
     pub span: Span,
@@ -118,7 +148,7 @@ pub struct Parameter {
     pub span: Span,
 }
 
-/// `where T : HasArea, Describable`: the interfaces one type parameter must
+/// `where T : IHasArea, IDescribable`: the interfaces one type parameter must
 /// implement.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Constraint {
@@ -127,17 +157,23 @@ pub struct Constraint {
     pub span: Span,
 }
 
+/// A class, or a struct: both are written the same way, with the same
+/// members. What a struct may not do (inherit, be inherited, be abstract)
+/// is checked by the checker (spec chapter 6, "Structs").
 #[derive(Clone, Debug, PartialEq)]
 pub struct Class {
+    pub doc: Option<Doc>,
     pub visibility: Option<Visibility>,
     pub is_abstract: bool,
+    /// `struct Point { ... }`: a value type.
+    pub is_struct: bool,
     pub name: Span,
     pub type_parameters: Vec<Span>,
     /// Everything after the `:`. The parser cannot tell the base class from
     /// an interface (both are names), so it keeps them in order; the checker
     /// knows that only the first one may be a class.
     pub bases: Vec<Type>,
-    /// `where T : Comparable<T>`, one entry per `where`, as on a function.
+    /// `where T : IComparable<T>`, one entry per `where`, as on a function.
     pub constraints: Vec<Constraint>,
     pub members: Vec<Member>,
     pub span: Span,
@@ -149,11 +185,14 @@ pub enum Member {
     Method(Function),
     Constructor(Constructor),
     Const(Const),
+    Property(Property),
+    Indexer(Indexer),
 }
 
 /// `public static readonly DEFAULT_PATH: String = Home() + "/.config"`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Field {
+    pub doc: Option<Doc>,
     pub visibility: Option<Visibility>,
     pub is_static: bool,
     pub is_readonly: bool,
@@ -166,6 +205,7 @@ pub struct Field {
 /// `new(path: String) Error { ... }`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Constructor {
+    pub doc: Option<Doc>,
     pub visibility: Option<Visibility>,
     pub parameters: Vec<Parameter>,
     /// `Some` for a constructor that can fail. The spec allows only `Error`
@@ -176,18 +216,92 @@ pub struct Constructor {
     pub span: Span,
 }
 
+/// `public Area: Float { get { return w * h } }`: a member read like a
+/// field, computed by code (spec chapter 6, "Properties").
+#[derive(Clone, Debug, PartialEq)]
+pub struct Property {
+    pub doc: Option<Doc>,
+    pub visibility: Option<Visibility>,
+    pub is_static: bool,
+    pub name: Span,
+    pub ty: Type,
+    pub body: PropertyBody,
+    pub span: Span,
+}
+
+/// `public this[index: Int]: T { get { ... } set { ... } }`: what `c[i]`
+/// means on an object of the class (spec chapter 6, "Indexers").
+#[derive(Clone, Debug, PartialEq)]
+pub struct Indexer {
+    pub doc: Option<Doc>,
+    pub visibility: Option<Visibility>,
+    /// The word `this`, which stands where a name would.
+    pub keyword: Span,
+    pub parameter: Parameter,
+    pub ty: Type,
+    pub body: PropertyBody,
+    pub span: Span,
+}
+
+/// What computes a property or an indexer.
+#[derive(Clone, Debug, PartialEq)]
+pub enum PropertyBody {
+    /// `{ get; private set; }` or `{ get { ... } set { ... } }`. Each one
+    /// is `None` when it is not written.
+    Accessors {
+        get: Option<Accessor>,
+        set: Option<Accessor>,
+    },
+    /// `=> items.Count`: a getter written as one expression.
+    Expression(Expression),
+}
+
+/// `get`, `private set`, or `set { ... }`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Accessor {
+    pub visibility: Option<Visibility>,
+    /// The word `get` or `set`.
+    pub keyword: Span,
+    /// `None` for an auto accessor, `get;`: the compiler stores the value.
+    pub body: Option<Block>,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Interface {
+    pub doc: Option<Doc>,
     pub visibility: Option<Visibility>,
     pub name: Span,
     pub type_parameters: Vec<Span>,
-    /// The interfaces this one extends: `interface Shape : Describable`.
+    /// The interfaces this one extends: `interface Shape : IDescribable`.
     pub bases: Vec<Type>,
-    /// `where T : Comparable<T>`, one entry per `where`, as on a class.
+    /// `where T : IComparable<T>`, one entry per `where`, as on a class.
     pub constraints: Vec<Constraint>,
     /// Signatures only: every `body` is `None`. A method without a
     /// visibility is public (spec chapter 6).
     pub methods: Vec<Function>,
+    /// `Current: T { get; }`: properties, with auto accessors only.
+    pub properties: Vec<Property>,
+    pub span: Span,
+}
+
+/// `enum Color { Red, Green, Blue }`, with methods after the values (spec
+/// chapter 6, "Enums").
+#[derive(Clone, Debug, PartialEq)]
+pub struct Enum {
+    pub doc: Option<Doc>,
+    pub visibility: Option<Visibility>,
+    pub name: Span,
+    pub values: Vec<EnumValue>,
+    pub methods: Vec<Function>,
+    pub span: Span,
+}
+
+/// `Red`, or `Open = 1` with an explicit Int value.
+#[derive(Clone, Debug, PartialEq)]
+pub struct EnumValue {
+    pub doc: Option<Doc>,
+    pub name: Span,
+    pub value: Option<Expression>,
     pub span: Span,
 }
 
@@ -195,6 +309,7 @@ pub struct Interface {
 /// or in a block.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Const {
+    pub doc: Option<Doc>,
     /// Only a top-level or class constant can have one.
     pub visibility: Option<Visibility>,
     pub name: Span,
@@ -204,7 +319,7 @@ pub struct Const {
     pub span: Span,
 }
 
-/// `import Bazzulto.Shapes`, with its three forms in `kind`.
+/// `import MyApp.Shapes`, with its three forms in `kind`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Import {
     pub path: Path,
@@ -313,6 +428,8 @@ pub enum ExpressionKind {
     /// too large for an Int is reported (E0008) and stored as 0.
     Integer(i64),
     Float(f64),
+    /// `'a'`, with its escape decoded.
+    Char(char),
     Bool(bool),
     Null,
     /// `"Hello {name}!"`: text and interpolations, in order.
@@ -364,6 +481,11 @@ pub enum ExpressionKind {
         ty: Type,
         arguments: Vec<Expression>,
     },
+    /// `new Point { x = 1, y = 2 }`: an object initializer.
+    Initializer {
+        ty: Type,
+        fields: Vec<ObjectField>,
+    },
     /// `new { name = "Ana", age = 30 }`
     AnonymousObject(Vec<ObjectField>),
     /// `new dynamic { ... }`. Parsed so the checker can report E0017: it is
@@ -371,6 +493,11 @@ pub enum ExpressionKind {
     DynamicObject(Vec<ObjectField>),
     /// `(a + b)`. Kept so a diagnostic can underline the parentheses too.
     Parenthesized(Box<Expression>),
+    /// `color switch { Color.Red => "r", _ => "?" }`.
+    Switch {
+        subject: Box<Expression>,
+        arms: Vec<SwitchArm>,
+    },
     /// Stands in for an expression that could not be parsed. The parser has
     /// already reported why, so later stages skip it silently.
     Error,
@@ -388,6 +515,25 @@ pub enum StringPart {
 pub enum LambdaBody {
     Expression(Box<Expression>),
     Block(Block),
+}
+
+/// `Color.Red => "red"`: one arm of a `switch` expression.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SwitchArm {
+    pub pattern: Pattern,
+    pub value: Expression,
+    pub span: Span,
+}
+
+/// What an arm of a `switch` matches (spec chapter 5, "switch").
+#[derive(Clone, Debug, PartialEq)]
+pub enum Pattern {
+    /// `_`: anything.
+    Discard(Span),
+    /// A constant or an enum value: `3`, `"yes"`, `MAX`, `Color.Red`. The
+    /// parser reads only names, dots and literals here; whether the value
+    /// is a constant is the checker's question.
+    Value(Expression),
 }
 
 /// `name = "Ana"` inside `new { ... }`.
@@ -461,7 +607,7 @@ pub struct Type {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum TypeKind {
-    /// `Int`, `Bazzulto.Shapes.Circle`, `List<Int>`, `Comparable<T>`.
+    /// `Int`, `MyApp.Shapes.Circle`, `List<Int>`, `IComparable<T>`.
     /// `List` is not special to the parser: it is a name with an argument.
     Named { path: Path, arguments: Vec<Type> },
     /// `String?`

@@ -7,8 +7,8 @@ use crate::tests::{codes, rendered, script_codes};
 fn a_file_in_a_matching_folder_gets_no_warning() {
     let fits = [
         ("Shapes/Circle.bazz", "namespace Shapes\n"),
-        ("Shapes/Square.bazz", "namespace Bazzulto.Shapes\n"),
-        ("Net/Tcp/Socket.bazz", "namespace Bazzulto.Net.Tcp\n"),
+        ("Shapes/Square.bazz", "namespace Workshop.Shapes\n"),
+        ("Net/Tcp/Socket.bazz", "namespace Workshop.Net.Tcp\n"),
         ("Root.bazz", "namespace Anything.At.All\n"),
     ];
     for file in fits {
@@ -18,20 +18,20 @@ fn a_file_in_a_matching_folder_gets_no_warning() {
 
 #[test]
 fn a_namespace_that_does_not_match_its_folder_is_w0001() {
-    let files = [("Misc/Tools.bazz", "namespace Bazzulto.Utils\n")];
+    let files = [("Misc/Tools.bazz", "namespace Workshop.Utils\n")];
     assert_eq!(
         rendered(&files),
         "\
-warning[W0001]: namespace Bazzulto.Utils does not match the folder `Misc/`
+warning[W0001]: namespace Workshop.Utils does not match the folder `Misc/`
  --> Misc/Tools.bazz:1:1
   |
-1 | namespace Bazzulto.Utils
+1 | namespace Workshop.Utils
   | ^^^^^^^^^^^^^^^^^^^^^^^^ this file is in the folder `Misc/`
   |
   = help: move the file to `Utils/`, or change the namespace to end in `Misc`
 "
     );
-    let nested = [("Net/Tcp/Socket.bazz", "namespace Bazzulto.Net.Udp\n")];
+    let nested = [("Net/Tcp/Socket.bazz", "namespace Workshop.Net.Udp\n")];
     assert!(rendered(&nested).contains("move the file to `Net/Udp/`"));
 }
 
@@ -75,7 +75,7 @@ fn top_level_visibility_follows_chapter_11() {
     assert_eq!(library("private const MAX = 3\n"), ["E0053"]);
     // The script takes no modifier at all.
     assert_eq!(script_codes("public function F() { }\n"), ["E0053"]);
-    assert_eq!(script_codes("protected interface I { }\n"), ["E0024"]);
+    assert_eq!(script_codes("protected interface IThing { }\n"), ["E0024"]);
 }
 
 #[test]
@@ -146,20 +146,24 @@ fn members_and_type_parameters_are_declared_once() {
     );
     assert_eq!(script_codes("class Pair<T, T> { }\n"), ["E0018"]);
     assert_eq!(
-        script_codes("interface Shape {\n  function Area() Float\n  function Area() Int\n}\n"),
+        script_codes("interface IShape {\n  function Area() Float\n  function Area() Int\n}\n"),
         ["E0018"]
     );
-    let two_constructors = "class Point {\n  new() { }\n  new(x: Int) { }\n}\n";
+    // Constructors and methods may be overloaded, but not with the same
+    // parameter types (phase C).
+    let overloads = "class Point {\n  new() { }\n  new(x: Int) { }\n  function F() { }\n  function F(x: Int) { }\n}\n";
+    assert_eq!(script_codes(overloads), Vec::<&str>::new());
+    let two_constructors = "class Point {\n  new(x: Int) { }\n  new(y: Int) { }\n}\n";
     assert_eq!(
         rendered(&[("main.bazz", two_constructors)]),
         "\
-error[E0018]: `Point` has two constructors
+error[E0018]: `Point` has two constructors with the same parameters
  --> main.bazz:3:3
   |
-3 |   new(x: Int) { }
-  |   ^^^^^^^^^^^^^^^ the first one is on line 2
+3 |   new(y: Int) { }
+  |   ^^^ the first one is on line 2
   |
-  = help: a class has one constructor at most; merge the two into one
+  = help: give one of them other parameter types, or merge the two into one
 "
     );
 }
@@ -169,16 +173,37 @@ fn a_namespace_line_in_main_is_e0026() {
     assert_eq!(
         rendered(&[(
             "main.bazz",
-            "namespace Bazzulto.App\n\nConsole.WriteLine(1)\n"
+            "namespace Workshop.App\n\nConsole.WriteLine(1)\n"
         )]),
         "\
 error[E0026]: main.bazz cannot have a `namespace` line
  --> main.bazz:1:1
   |
-1 | namespace Bazzulto.App
+1 | namespace Workshop.App
   | ^^^^^^^^^^^^^^^^^^^^^^ main.bazz is in the global namespace
   |
   = help: remove this line, and move what belongs to a namespace into a file of its own
 "
     );
+}
+
+#[test]
+fn a_namespace_of_your_own_cannot_be_inside_bazzulto_e0060() {
+    assert_eq!(
+        codes(&[("Shapes/Circle.bazz", "namespace Shapes\n")]),
+        Vec::<&str>::new()
+    );
+    assert_eq!(
+        rendered(&[("Shapes/Circle.bazz", "namespace Bazzulto.Shapes\n")]),
+        "\
+error[E0060]: the namespace `Bazzulto.Shapes` belongs to the library
+ --> Shapes/Circle.bazz:1:1
+  |
+1 | namespace Bazzulto.Shapes
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^ `Bazzulto` and the namespaces inside it are the standard library
+  |
+  = help: name it after your program instead, such as `namespace Shapes`
+"
+    );
+    assert_eq!(codes(&[("Lib.bazz", "namespace Bazzulto\n")]), ["E0060"]);
 }

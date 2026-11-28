@@ -1,8 +1,8 @@
-//! Literals: numbers and strings, turned from text into values.
+//! Literals: numbers, characters and strings, turned from text into values.
 //!
 //! Entry points: `integer_value` (with E0008 for an Int that is too large),
-//! `smallest_int` (the one case where a `-` changes what fits) and `string`
-//! (text and interpolations). The lexer already cut and checked the text
+//! `smallest_int` (the one case where a `-` changes what fits),
+//! `character_value` (`'a'`) and `string` (text and interpolations). The lexer already cut and checked the text
 //! (spec chapter 2); here it gets its value.
 
 use super::Parser;
@@ -80,6 +80,18 @@ impl<'source> Parser<'source> {
         0
     }
 
+    /// The character of a `'a'` literal, its escape decoded. A literal that
+    /// does not hold exactly one character was reported by the lexer
+    /// (E0064); its first character stands in, so the tree stays whole.
+    pub(super) fn character_value(&self, token: Token) -> char {
+        let text = token.span.text(self.source);
+        let inside = text
+            .strip_prefix('\'')
+            .map(|rest| rest.strip_suffix('\'').unwrap_or(rest))
+            .unwrap_or(text);
+        decode_escapes(inside).chars().next().unwrap_or('\0')
+    }
+
     /// string = StringStart { StringText | InterpolationStart expression
     ///          InterpolationEnd } StringEnd
     ///
@@ -144,7 +156,8 @@ impl<'source> Parser<'source> {
 
 /// Turns the escapes of a piece of string text into the characters they
 /// stand for: `\n` becomes a newline, `\{` a brace. An unknown escape was
-/// reported by the lexer (E0003) and is kept as written.
+/// reported by the lexer (E0003) and is kept as written. `\'` only gets
+/// here from a character literal: in a string the lexer refuses it.
 fn decode_escapes(text: &str) -> String {
     let mut decoded = String::with_capacity(text.len());
     let mut characters = text.chars();
@@ -156,7 +169,7 @@ fn decode_escapes(text: &str) -> String {
         match characters.next() {
             Some('n') => decoded.push('\n'),
             Some('t') => decoded.push('\t'),
-            Some(other @ ('"' | '\\' | '{' | '}')) => decoded.push(other),
+            Some(other @ ('"' | '\'' | '\\' | '{' | '}')) => decoded.push(other),
             Some(other) => {
                 decoded.push('\\');
                 decoded.push(other);

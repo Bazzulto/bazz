@@ -42,6 +42,12 @@ impl Checker<'_> {
                         self.readonly(symbol, target, true);
                         Some(ty)
                     }
+                    SymbolKind::Property => {
+                        let Member::Value(ty) = self.this_member(symbol, target.span) else {
+                            return None;
+                        };
+                        self.settable(symbol, target.span, true).then_some(ty)
+                    }
                     _ => self.cannot_assign(symbol, target.span),
                 }
             }
@@ -62,7 +68,14 @@ impl Checker<'_> {
                     return None;
                 }
                 // `index` checks the object again; its type is already known.
-                Some(self.index_of(object_type, object, index))
+                let ty = self.index_of(object_type, object, index);
+                let plain = self.context.program.types.non_null(object_type);
+                if let Type::Class { symbol, .. } = self.get(plain) {
+                    if let Some(indexer) = self.context.program.find_member(symbol, "this") {
+                        return self.settable(indexer, target.span, false).then_some(ty);
+                    }
+                }
+                Some(ty)
             }
             _ => None,
         }
@@ -71,10 +84,18 @@ impl Checker<'_> {
     /// `object.name = ...`.
     fn assignable_member(&mut self, object: &Expression, name: Span) -> Option<TypeId> {
         let is_this = matches!(object.kind, ExpressionKind::This);
-        let qualified = matches!(
-            object.kind,
-            ExpressionKind::Name | ExpressionKind::Member { .. }
-        ) && self.symbol_at(name).is_some();
+        // `Geo.PI`, `Shape.LIMIT`, `Color.Red`: a member reached through a
+        // namespace, a class or an enum, not through a value.
+        let qualified = self.final_symbol(object).is_some_and(|symbol| {
+            matches!(
+                self.context.program.symbol(symbol).kind,
+                SymbolKind::Namespace(_)
+                    | SymbolKind::Class(_)
+                    | SymbolKind::Interface(_)
+                    | SymbolKind::Enum(_)
+                    | SymbolKind::BuiltinType
+            )
+        });
         let member = if qualified || matches!(object.kind, ExpressionKind::Base) {
             self.member(object, name, 0)
         } else {
@@ -90,12 +111,20 @@ impl Checker<'_> {
         };
         let ty = match member {
             Member::Value(ty) => ty,
-            Member::Method(_) => {
+            Member::Method(_) | Member::Overloads(_) => {
                 let symbol = self.symbol_at(name)?;
                 return self.cannot_assign(symbol, name);
             }
         };
         match self.symbol_at(name) {
+            Some(symbol)
+                if matches!(
+                    self.context.program.symbol(symbol).kind,
+                    SymbolKind::Property
+                ) =>
+            {
+                self.settable(symbol, name, is_this).then_some(ty)
+            }
             Some(symbol)
                 if matches!(self.context.program.symbol(symbol).kind, SymbolKind::Field) =>
             {
@@ -139,7 +168,9 @@ impl Checker<'_> {
             .map(|&ty| self.get(self.context.program.types.non_null(ty)));
         matches!(
             ty,
-            Some(Type::String | Type::List(_) | Type::Error | Type::Type)
+            Some(
+                Type::String | Type::List(_) | Type::Error | Type::Type | Type::Char | Type::Range
+            )
         )
     }
 
@@ -170,7 +201,7 @@ impl Checker<'_> {
 
     /// E0014: a readonly field may be set only by the constructor of its
     /// class, on the object being built (`this.x` or a bare `x`).
-    fn readonly(&mut self, field: SymbolId, target: &Expression, on_this: bool) {
+    pub(crate) fn readonly(&mut self, field: SymbolId, target: &Expression, on_this: bool) {
         let Some(declaration) = self.tables.fields.get(&field) else {
             return;
         };
@@ -203,12 +234,16 @@ impl Checker<'_> {
 
     /// E0049: a constant, a method, a function or a class on the left of
     /// `=`.
-    fn cannot_assign(&mut self, symbol: SymbolId, span: Span) -> Option<TypeId> {
+    pub(crate) fn cannot_assign(&mut self, symbol: SymbolId, span: Span) -> Option<TypeId> {
         let name = self.name_of(symbol).to_string();
         let (what, help) = match self.context.program.symbol(symbol).kind {
             SymbolKind::Const => (
                 "a constant, which never changes",
                 format!("declare `{name}` with `var` if it has to change"),
+            ),
+            SymbolKind::EnumValue => (
+                "an enum value, which never changes",
+                "assign to a variable that holds it instead".to_string(),
             ),
             SymbolKind::Method => ("a method", "assign to a variable or a field".to_string()),
             SymbolKind::Function => ("a function", "assign to a variable or a field".to_string()),

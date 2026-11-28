@@ -6,14 +6,14 @@ use crate::tests::{codes, rendered, script_codes};
 #[test]
 fn a_class_has_one_base_class_first_and_interfaces_after_it() {
     let declarations =
-        "interface Named { }\ninterface Sized { }\nclass Base { }\nclass Other { }\n";
+        "interface INamed { }\ninterface ISized { }\nclass Base { }\nclass Other { }\n";
     let ok: [&str; 0] = [];
     let check = |line: &str| script_codes(&format!("{declarations}{line}\n"));
-    assert_eq!(check("class A : Base, Named, Sized { }"), ok);
-    assert_eq!(check("class A : Named, Sized { }"), ok);
-    assert_eq!(check("interface I : Named, Sized { }"), ok);
+    assert_eq!(check("class A : Base, INamed, ISized { }"), ok);
+    assert_eq!(check("class A : INamed, ISized { }"), ok);
+    assert_eq!(check("interface IThing : INamed, ISized { }"), ok);
     assert_eq!(check("class A : Base, Other { }"), ["E0042"]);
-    assert_eq!(check("interface I : Named, Base { }"), ["E0042"]);
+    assert_eq!(check("interface IThing : INamed, Base { }"), ["E0042"]);
     assert_eq!(check("class A : Int { }"), ["E0042"]);
     assert_eq!(check("class A : Missing { }"), ["E0010"]);
 }
@@ -53,7 +53,7 @@ error[E0041]: `A` inherits from itself: A -> B -> A
     );
     assert_eq!(script_codes("class A : A { }\n"), ["E0041"]);
     assert_eq!(
-        script_codes("interface I : J { }\ninterface J : K { }\ninterface K : I { }\n"),
+        script_codes("interface IA : IB { }\ninterface IB : IC { }\ninterface IC : IA { }\n"),
         ["E0041"]
     );
 }
@@ -75,23 +75,26 @@ fn bases_resolve_across_files_and_namespaces() {
 
 #[test]
 fn a_constraint_names_an_interface_of_an_own_type_parameter() {
-    let declarations = "interface HasArea { }\nclass Shape { }\n";
+    let declarations = "interface IHasArea { }\nclass Shape { }\n";
     let check = |line: &str| script_codes(&format!("{declarations}{line}\n"));
     assert_eq!(
-        check("function F<T>(a: T) where T : HasArea { }"),
+        check("function F<T>(a: T) where T : IHasArea { }"),
         [] as [&str; 0]
     );
-    assert_eq!(check("class Box<T> where T : HasArea { }"), [] as [&str; 0]);
+    assert_eq!(
+        check("class Box<T> where T : IHasArea { }"),
+        [] as [&str; 0]
+    );
     assert_eq!(check("function F<T>(a: T) where T : Shape { }"), ["E0038"]);
     assert_eq!(check("function F<T>(a: T) where T : Int { }"), ["E0038"]);
     assert_eq!(check("function F<T, U>(a: T) where T : U { }"), ["E0038"]);
     // A method's `where` names only the method's own type parameters.
     assert_eq!(
-        check("class Box<T> {\n  function F<U>() where T : HasArea { }\n}"),
+        check("class Box<T> {\n  function F<U>() where T : IHasArea { }\n}"),
         ["E0010"]
     );
     assert_eq!(
-        check("function F<T>(a: T) where U : HasArea { }"),
+        check("function F<T>(a: T) where U : IHasArea { }"),
         ["E0010"]
     );
     assert_eq!(check("class Box<T> where T : Missing { }"), ["E0010"]);

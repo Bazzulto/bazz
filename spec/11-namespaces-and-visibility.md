@@ -2,16 +2,16 @@
 
 ```text
 main.bazz
-Shapes/Shape.bazz      namespace Bazzulto.Shapes
-Shapes/Circle.bazz     namespace Bazzulto.Shapes
-Geometry/Math.bazz     namespace Bazzulto.Geometry
+Shapes/Shape.bazz      namespace Shapes
+Shapes/Circle.bazz     namespace Shapes
+Geometry/Math.bazz     namespace MyApp.Geometry
 ```
 
 ```bazz
 // Shapes/Circle.bazz
-namespace Bazzulto.Shapes
+namespace Shapes
 
-import Bazzulto.Geometry.{PI, Square}
+import MyApp.Geometry.{PI, Square}
 
 public class Circle : Shape {         // Shape is in Shape.bazz: same namespace
   readonly radius: Float
@@ -29,7 +29,7 @@ public class Circle : Shape {         // Shape is in Shape.bazz: same namespace
 
 ```bazz
 // main.bazz
-import Bazzulto.Shapes
+import Shapes
 
 var c = new Circle(1.5)
 Console.WriteLine(c.Describe())
@@ -54,8 +54,8 @@ anywhere else, including a second one, is error E0051:
 error[E0051]: the `namespace` line must come before any other code
  --> Shapes/Circle.bazz:2:1
   |
-2 | namespace Bazzulto.Shapes
-  | ^^^^^^^^^^^^^^^^^^^^^^^^^ this comes after other code
+2 | namespace Shapes
+  | ^^^^^^^^^^^^^^^^ this comes after other code
   |
   = help: a file has one `namespace` line, at the top; move it there or remove it
 ```
@@ -73,24 +73,46 @@ and to import when it names its namespace.
 ### The folder rule
 
 The folder of a file, read as dotted segments, should be the end of its
-namespace. `Shapes/Circle.bazz` fits `Shapes` or `Bazzulto.Shapes`;
-`Net/Tcp/Socket.bazz` fits `Bazzulto.Net.Tcp`. A file at the root of the
+namespace. `Shapes/Circle.bazz` fits `Shapes` or `MyApp.Shapes`;
+`Net/Tcp/Socket.bazz` fits `MyApp.Net.Tcp`. A file at the root of the
 project fits any namespace.
 
 A mismatch is warning W0001, not an error:
 
 ```text
-warning[W0001]: namespace Bazzulto.Utils does not match the folder `Misc/`
+warning[W0001]: namespace MyApp.Utils does not match the folder `Misc/`
  --> Misc/Tools.bazz:1:1
   |
-1 | namespace Bazzulto.Utils
-  | ^^^^^^^^^^^^^^^^^^^^^^^^ this file is in the folder `Misc/`
+1 | namespace MyApp.Utils
+  | ^^^^^^^^^^^^^^^^^^^^^ this file is in the folder `Misc/`
   |
   = help: move the file to `Utils/`, or change the namespace to end in `Misc`
 ```
 
 Why a warning? The rule helps people find a file from its namespace, but it
 is a convention for readers, not something the compiler needs.
+
+### Bazzulto is the library's
+
+`Bazzulto`, and every namespace whose name starts with `Bazzulto.`, belong
+to the standard library ([chapter 13](13-the-bazzulto-namespace.md)). A
+namespace of your own cannot be one of them, so `namespace Bazzulto` and
+`namespace Bazzulto.Shapes` are error E0060:
+
+```text
+error[E0060]: the namespace `Bazzulto.Shapes` belongs to the library
+ --> Shapes/Circle.bazz:1:1
+  |
+1 | namespace Bazzulto.Shapes
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^ `Bazzulto` and the namespaces inside it are the standard library
+  |
+  = help: name it after your program instead, such as `namespace Shapes`
+```
+
+Why? If your code could add names to `Bazzulto.IO`, an import of the
+library would bring in your names too, and a name of the library could mean
+something else in each program. Name your namespaces after your program
+instead: `Shapes`, `MyApp.Geometry`.
 
 ### main.bazz
 
@@ -103,8 +125,8 @@ sit in a namespace:
 error[E0026]: main.bazz cannot have a `namespace` line
  --> main.bazz:1:1
   |
-1 | namespace Bazzulto.App
-  | ^^^^^^^^^^^^^^^^^^^^^^ main.bazz is in the global namespace
+1 | namespace MyApp
+  | ^^^^^^^^^^^^^^^ main.bazz is in the global namespace
   |
   = help: remove this line, and move what belongs to a namespace into a file of its own
 ```
@@ -136,10 +158,10 @@ flow, not of names.
 There are three forms, plus a shortcut for one name:
 
 ```bazz
-import Bazzulto.Shapes                 // whole: every public name of the namespace
-import Bazzulto.Geometry as Geo        // alias: Geo.Square, Geo.PI
-import Bazzulto.Geometry.{PI, Square}  // selective: only these names
-import Bazzulto.Net.Stream as NetStream  // one name, renamed
+import Shapes                          // whole: every public name of the namespace
+import MyApp.Geometry as Geo           // alias: Geo.Square, Geo.PI
+import MyApp.Geometry.{PI, Square}     // selective: only these names
+import MyApp.Net.Stream as NetStream   // one name, renamed
 ```
 
 - **Whole**: `import A.B` brings in every public name of `A.B`, so you can
@@ -193,7 +215,7 @@ that block, from that line on:
 
 ```bazz
 function Backup(path: String) String {
-  import Bazzulto.Files                 // only inside Backup
+  import MyApp.Files                 // only inside Backup
   var f = Open(path)
   return f.Read()
 }
@@ -210,8 +232,8 @@ If two imports bring in the same name and you use it bare, the compiler
 cannot know which one you mean. That is error E0022:
 
 ```bazz
-import Bazzulto.Net
-import Bazzulto.Files
+import MyApp.Net
+import MyApp.Files
 
 var s = new Stream("x")   // error E0022: Net and Files both have Stream
 ```
@@ -222,15 +244,15 @@ that block.
 
 It is an error only where the ambiguous name is used. Fix it by qualifying
 the name (`new Net.Stream("x")`) or by importing one of them under another
-name (`import Bazzulto.Files.Stream as FileStream`).
+name (`import MyApp.Files.Stream as FileStream`).
 
 ### No import cycles
 
 Two namespaces that import each other, directly or through others, form a
 cycle. That is error E0023, and the message shows the whole path:
-`Bazzulto.Shapes -> Bazzulto.Geometry -> Bazzulto.Shapes`. A file that
-imports its own namespace is the shortest cycle: `Bazzulto.Shapes ->
-Bazzulto.Shapes`.
+`Shapes -> MyApp.Geometry -> Shapes`. A file that
+imports its own namespace is the shortest cycle: `Shapes ->
+Shapes`.
 
 Why? Without cycles, namespaces have a clear order: each one can be
 understood, checked and initialized after the ones it imports. Usually the
@@ -284,20 +306,20 @@ What you get without a modifier depends on where the declaration is:
 
 | Where | No modifier | `internal` | `public` |
 |-------|-------------|------------|----------|
-| Top level: class, interface, function, const | the whole namespace | the same as no modifier (warning W0003: redundant) | importers too |
-| Class member: field, method, constructor, const | private: this class only | the whole namespace | importers too |
+| Top level: class, struct, interface, enum, function, const | the whole namespace | the same as no modifier (warning W0003: redundant) | importers too |
+| Class member: field, property, indexer, method, constructor, const | private: this class only | the whole namespace | importers too |
 
 On a class member, `protected` opens it to the class and its derived
 classes. It does not exist at the top level.
 
 ```bazz
-namespace Bazzulto.Store
+namespace MyApp.Store
 
 public class Inventory {
   items: List<String>             // private to Inventory
   protected label: String         // Inventory and classes derived from it
-  internal count: Int             // the whole Bazzulto.Store namespace
-  public readonly owner: String   // everyone who imports Bazzulto.Store
+  internal count: Int             // the whole MyApp.Store namespace
+  public readonly owner: String   // everyone who imports MyApp.Store
 }
 
 function Report(inv: Inventory) String {   // the whole namespace, not importers
@@ -313,6 +335,8 @@ open things on purpose, never by accident.
 The rules that follow from this:
 
 - `private` on a class member means the same as no modifier.
+- The values of an enum are public, like the enum: an enum exists to name
+  them. Its methods follow the rule of class members.
 - `private` at the top level is error E0053: top-level declarations
   always belong to their namespace.
 - `protected` at the top level is error E0024: there is no class to derive
@@ -331,5 +355,5 @@ The rules that follow from this:
   members of other namespaces.
 
 Using a name that exists but is not visible here is error E0021. The
-message says why: "`count` is internal to Bazzulto.Store", "`items` is
+message says why: "`count` is internal to MyApp.Store", "`items` is
 private to Inventory", "`label` is protected in Inventory".

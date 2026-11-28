@@ -14,7 +14,9 @@
 //!   conversion;
 //! - `null` fits a `T?`, and so does a `T`;
 //! - an object fits its base classes and the interfaces it implements;
-//! - a tuple fits a tuple whose elements it fits one by one.
+//! - a tuple fits a tuple whose elements it fits one by one;
+//! - a `List<T>` fits `IEnumerable<T>`, and so do a String (of Chars) and
+//!   a Range (of Ints): the library implements it for them.
 //!
 //! Generic types fit only when their arguments are the same: a
 //! `List<Circle>` is not a `List<Shape>`. If it were, code holding it as a
@@ -61,7 +63,12 @@ impl Checker<'_> {
                     .all(|(&value, &expected)| self.fits_with(value, expected, false))
             }
             (
-                Type::Class { .. } | Type::Interface { .. } | Type::Parameter(_),
+                Type::Class { .. }
+                | Type::Interface { .. }
+                | Type::Parameter(_)
+                | Type::List(_)
+                | Type::String
+                | Type::Range,
                 Type::Class { symbol, .. } | Type::Interface { symbol, .. },
             ) => self
                 .instance_of(value, symbol)
@@ -189,9 +196,23 @@ impl Checker<'_> {
     }
 
     /// The bases of a type, with its arguments filled in: for
-    /// `Version`, `Comparable<Version>`. A type parameter's bases are its
-    /// constraints.
+    /// `Version`, `IComparable<Version>`. A type parameter's bases are its
+    /// constraints. A List, a String and a Range are `IEnumerable` of their
+    /// elements.
     fn direct_supertypes(&mut self, ty: TypeId) -> Vec<TypeId> {
+        let element = match self.get(ty) {
+            Type::List(element) => Some(element),
+            Type::String => Some(self.intern(Type::Char)),
+            Type::Range => Some(self.common.int),
+            _ => None,
+        };
+        if let Some(element) = element {
+            let enumerable = super::library::enumerable(&self.context.program);
+            return vec![self.intern(Type::Interface {
+                symbol: enumerable,
+                arguments: vec![element],
+            })];
+        }
         match self.get(ty) {
             Type::Class { symbol, .. } | Type::Interface { symbol, .. } => {
                 let map = self.arguments_of(ty);
@@ -217,7 +238,7 @@ impl Checker<'_> {
     }
 
     /// The class or interface `target` as `ty` sees it, with arguments:
-    /// for `Version` and `Comparable`, `Comparable<Version>`. `None` when
+    /// for `Version` and `IComparable`, `IComparable<Version>`. `None` when
     /// `ty` does not derive from `target` or implement it.
     ///
     /// It never loops: phase B broke every inheritance cycle (E0041).

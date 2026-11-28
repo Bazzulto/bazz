@@ -5,7 +5,14 @@
 //! seen from the declarations alone: a name declared twice (E0018), a
 //! statement outside `main.bazz` (E0025), a visibility that does not fit
 //! the top level (E0024, E0053, W0003), and the namespace line rules
-//! (W0001, W0004). The rules come from spec chapter 11.
+//! (W0001, W0004, E0060). The rules come from spec chapter 11. The members
+//! of classes, structs, interfaces and enums are in `collect/members.rs`.
+//!
+//! Functions and methods may share a name, with other parameters (spec
+//! chapter 4, "Overloading"). Their parameter types are not known yet in
+//! this phase, so every function of the same name is kept, as an overload
+//! of the first one (`Program::overloads`); phase C compares their
+//! parameters.
 //!
 //! Why a phase of its own? A file may use a class declared further down,
 //! or in a file the checker has not opened yet. If names were looked up
@@ -14,16 +21,16 @@
 //! in a table that is already complete. A compiler that reads a program
 //! more than once like this is called a *multi-pass* compiler.
 
-use std::collections::HashMap;
-
-use bazz_syntax::ast::{self, Item, Member, StatementKind, VisibilityKind};
+use bazz_syntax::ast::{self, Item, StatementKind, VisibilityKind};
 use bazz_syntax::diagnostic::Diagnostic;
 use bazz_syntax::span::Span;
 
 use crate::symbols::{
     ClassInfo, FileId, NamespaceId, Site, Symbol, SymbolId, SymbolKind, Visibility,
 };
-use crate::{duplicate, from_keyword, naming, place, Context, ParsedFile, MAIN};
+use crate::{duplicate, from_keyword, naming, Context, ParsedFile, MAIN};
+
+mod members;
 
 pub(crate) fn collect(files: &[ParsedFile], context: &mut Context) {
     for file in 0..files.len() {
@@ -95,8 +102,36 @@ impl<'a> Collector<'a> {
             self.naming(segment, &naming::NAMESPACE);
         }
         let segments: Vec<&str> = path.segments.iter().map(|&s| self.text(s)).collect();
+        if segments[0] == "Bazzulto" {
+            self.reserved_namespace(&segments, path.span);
+        }
         self.check_folder(&segments, path.span);
         self.context.namespace_named(&segments.join("."))
+    }
+
+    /// E0060: `Bazzulto` and every namespace inside it belong to the
+    /// library (spec chapter 11), so a namespace of your own cannot be one
+    /// of them: a name of yours could then change what a library name
+    /// means.
+    fn reserved_namespace(&mut self, segments: &[&str], span: Span) {
+        let written = segments.join(".");
+        let suggestion = match segments {
+            [_] => "MyApp".to_string(),
+            [_, rest @ ..] => rest.join("."),
+            [] => unreachable!("a path has a name"),
+        };
+        let span = from_keyword(self.source(), span, "namespace");
+        self.report(
+            Diagnostic::error(
+                "E0060",
+                format!("the namespace `{written}` belongs to the library"),
+                span,
+                "`Bazzulto` and the namespaces inside it are the standard library",
+            )
+            .with_help(format!(
+                "name it after your program instead, such as `namespace {suggestion}`"
+            )),
+        );
     }
 
     /// W0004: a file other than `main.bazz` with no `namespace` line.
@@ -160,9 +195,12 @@ impl<'a> Collector<'a> {
                 self.declare(function.name, SymbolKind::Function, visibility, false);
             }
             Item::Class(class) => {
-                let visibility =
-                    self.top_visibility(class.visibility, "a top-level class", class.name);
-                self.naming(class.name, &naming::CLASS);
+                let (what, rule) = match class.is_struct {
+                    true => ("a top-level struct", &naming::STRUCT),
+                    false => ("a top-level class", &naming::CLASS),
+                };
+                let visibility = self.top_visibility(class.visibility, what, class.name);
+                self.naming(class.name, rule);
                 let id = self.declare(
                     class.name,
                     SymbolKind::Class(ClassInfo::default()),
@@ -187,6 +225,22 @@ impl<'a> Collector<'a> {
                 );
                 let info = self.interface_body(id, interface);
                 self.context.program.symbol_mut(id).kind = SymbolKind::Interface(info);
+            }
+            Item::Enum(declaration) => {
+                let visibility = self.top_visibility(
+                    declaration.visibility,
+                    "a top-level enum",
+                    declaration.name,
+                );
+                self.naming(declaration.name, &naming::ENUM);
+                let id = self.declare(
+                    declaration.name,
+                    SymbolKind::Enum(ClassInfo::default()),
+                    visibility,
+                    false,
+                );
+                let info = self.enum_body(id, declaration);
+                self.context.program.symbol_mut(id).kind = SymbolKind::Enum(info);
             }
             Item::Statement(statement) => self.top_statement(statement),
         }
@@ -307,6 +361,15 @@ impl<'a> Collector<'a> {
                 .then(|| self.context.script_variables.get(&text).copied())
                 .flatten()
         });
+        if let Some(first) = first.filter(|&first| self.overloads(first, id)) {
+            self.context
+                .program
+                .overloads
+                .entry(first)
+                .or_insert_with(|| vec![first])
+                .push(id);
+            return id;
+        }
         match first.and_then(|first| self.context.program.symbol(first).site) {
             Some(site) => self.duplicate(name, &text, site),
             None if script_variable => {
@@ -349,129 +412,6 @@ impl<'a> Collector<'a> {
     fn duplicate(&mut self, name: Span, text: &str, first: Site) {
         let diagnostic = duplicate(self.files, (self.file, name), text, first);
         self.report(diagnostic);
-    }
-
-    /// The type parameters of a class or an interface, each a symbol.
-    fn type_parameters(&mut self, owner: SymbolId, spans: &[Span]) -> Vec<SymbolId> {
-        let mut seen = HashMap::new();
-        let mut parameters = Vec::new();
-        for &span in spans {
-            self.naming(span, &naming::TYPE_PARAMETER);
-            let id = self.symbol(
-                span,
-                SymbolKind::TypeParameter,
-                Visibility::Public,
-                Some(owner),
-            );
-            self.add_unique(&mut seen, span, id);
-            parameters.push(id);
-        }
-        parameters
-    }
-
-    /// Adds `id` to `names`, unless the name is already there (E0018).
-    fn add_unique(&mut self, names: &mut HashMap<String, SymbolId>, span: Span, id: SymbolId) {
-        let text = self.text(span).to_string();
-        match names.get(&text) {
-            Some(&first) => {
-                let site = self
-                    .context
-                    .program
-                    .symbol(first)
-                    .site
-                    .expect("declared here");
-                self.duplicate(span, &text, site);
-            }
-            None => {
-                names.insert(text, id);
-            }
-        }
-    }
-
-    /// The members of a class. Each starts private unless it says
-    /// otherwise (spec chapter 6); a class has one constructor at most.
-    fn class_body(&mut self, class: SymbolId, node: &ast::Class) -> ClassInfo {
-        let mut info = ClassInfo {
-            type_parameters: self.type_parameters(class, &node.type_parameters),
-            ..ClassInfo::default()
-        };
-        let mut constructor: Option<Span> = None;
-        for member in &node.members {
-            let (name, kind, written, rule) = match member {
-                Member::Field(field) => {
-                    let rule = match field.is_static && field.is_readonly {
-                        true => &naming::STATIC_READONLY_FIELD,
-                        false => &naming::FIELD,
-                    };
-                    (field.name, SymbolKind::Field, field.visibility, rule)
-                }
-                Member::Method(method) => (
-                    method.name,
-                    SymbolKind::Method,
-                    method.visibility,
-                    &naming::METHOD,
-                ),
-                Member::Const(constant) => (
-                    constant.name,
-                    SymbolKind::Const,
-                    constant.visibility,
-                    &naming::CONSTANT,
-                ),
-                Member::Constructor(found) => {
-                    match constructor {
-                        Some(first) => self.second_constructor(node, found.span, first),
-                        None => constructor = Some(found.span),
-                    }
-                    continue;
-                }
-            };
-            let visibility = match written.map(|written| written.kind) {
-                None | Some(VisibilityKind::Private) => Visibility::Private,
-                Some(VisibilityKind::Protected) => Visibility::Protected,
-                Some(VisibilityKind::Internal) => Visibility::Internal,
-                Some(VisibilityKind::Public) => Visibility::Public,
-            };
-            self.naming(name, rule);
-            let id = self.symbol(name, kind, visibility, Some(class));
-            self.add_unique(&mut info.members, name, id);
-        }
-        info
-    }
-
-    /// E0018 for a second constructor: there is no name to point at, so
-    /// the message names the class instead.
-    fn second_constructor(&mut self, class: &ast::Class, at: Span, first: Span) {
-        let name = self.text(class.name);
-        let first = place(self.files, self.file, (self.file, first));
-        self.report(
-            Diagnostic::error(
-                "E0018",
-                format!("`{name}` has two constructors"),
-                at,
-                format!("the first one is {first}"),
-            )
-            .with_help("a class has one constructor at most; merge the two into one"),
-        );
-    }
-
-    /// The methods of an interface. Each is public unless it is marked
-    /// `internal` (spec chapter 6); the parser already reported any other
-    /// modifier.
-    fn interface_body(&mut self, interface: SymbolId, node: &ast::Interface) -> ClassInfo {
-        let mut info = ClassInfo {
-            type_parameters: self.type_parameters(interface, &node.type_parameters),
-            ..ClassInfo::default()
-        };
-        for method in &node.methods {
-            self.naming(method.name, &naming::METHOD);
-            let visibility = match method.visibility.map(|written| written.kind) {
-                Some(VisibilityKind::Internal) => Visibility::Internal,
-                _ => Visibility::Public,
-            };
-            let id = self.symbol(method.name, SymbolKind::Method, visibility, Some(interface));
-            self.add_unique(&mut info.members, method.name, id);
-        }
-        info
     }
 }
 

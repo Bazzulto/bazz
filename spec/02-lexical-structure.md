@@ -25,6 +25,66 @@ There are two kinds of comment:
 Block comments do not nest. A `/*` without its `*/` is error E0004. A block
 comment that contains a newline counts as a newline for automatic semicolons.
 
+### Doc comments
+
+```bazz
+/// Divides one number by another.
+///
+/// - Parameter a: the number to divide
+/// - Parameter b: what to divide it by; never zero
+/// - Returns: the quotient, rounded toward zero
+///
+/// Remarks: use `DivideFloat` to keep the fraction.
+///
+/// Example:
+/// ```bazz
+/// var q = Divide(7, 2)   // 3
+/// ```
+function Divide(a: Int, b: Int) Int {
+  return a / b
+}
+```
+
+A line comment with exactly three slashes, `///`, is a **doc comment**: the
+documentation of the declaration right below it. Why in the code, and not
+in a separate file? Because then the explanation changes with the code, in
+the same edit, and a tool can show it wherever the declaration is used.
+`bazz doc`, which will turn doc comments into pages, comes later; the
+compiler already reads them and keeps them with their declarations.
+
+The text is Markdown. A few lines start sections:
+
+| Line | Section |
+|------|---------|
+| `- Parameter name: text` | what one parameter means |
+| `- Returns: text` | what the result means |
+| `Remarks: text` | a paragraph of details |
+| `Example: text` | a paragraph with an example, usually a code block |
+
+Everything before the first section is the summary. A line that starts no
+section continues the one above it, so a long parameter description can
+go on over several lines.
+
+The lines of a doc comment follow each other, and the last one sits on the
+line right before the declaration, or before its modifiers. A doc comment
+documents a class, a struct, an interface, an enum, a value of an enum, a
+function, a method, a field, a property, an indexer, a constructor or a
+constant. Anywhere else (before a statement, at the end of a file, or with
+a blank line between it and the declaration) it documents nothing, and
+that is warning W0010:
+
+```text
+warning[W0010]: this doc comment documents nothing
+ --> main.bazz:1:1
+  |
+1 | /// Adds two numbers.
+  | ^^^^^^^^^^^^^^^^^^^^^ no declaration follows it
+  |
+  = help: put it right before a declaration, or write `//` for an ordinary comment
+```
+
+Four slashes or more, `////`, make an ordinary comment, as in C#.
+
 ## Names
 
 A name (an identifier) starts with a letter or `_`, followed by letters,
@@ -62,12 +122,20 @@ the library read as one.
 
 **PascalCase**, every word capitalized (`Circle`, `ParsePort`), for:
 
-- classes and interfaces: `Shape`, `Describable`;
+- classes, structs and enums: `Shape`, `Point`, `Color`;
+- the values of an enum: `Color.Red`;
 - functions and methods: `Divide`, `Area`, `Describe`;
-- properties of library types: `.Length`, `.Message`, `typeof(x).Name`;
+- properties, yours and the library's: `Name`, `.Length`, `.Message`,
+  `typeof(x).Name`;
 - the types and functions of the library: `Console.WriteLine`,
   `Int.Parse`, `Runtime.Panic`, `Error`;
-- every segment of a namespace: `Bazzulto.Shapes`.
+- every segment of a namespace: `MyApp.Shapes`.
+
+**I and PascalCase** for interfaces, as in C#: an `I`, then a PascalCase
+name: `IDescribable`, `IComparable<T>`, `IEnumerable<T>`. Why the extra
+letter? A type name alone then tells you whether it is a promise
+(`IShape`) or a class you can create (`Shape`), and a class and the
+interface it implements can share a word without sharing a name.
 
 **camelCase**, the first word lowercase (`radius`, `oddSquares`), for:
 
@@ -117,23 +185,38 @@ warning[W0006]: the function `parse_port` does not follow the naming rule
   = help: rename it to `ParsePort`
 ```
 
+An interface without its `I` gets the same warning:
+
+```text
+warning[W0006]: the interface `IDescribable` does not follow the naming rule
+ --> main.bazz:1:11
+  |
+1 | interface IDescribable {
+  |           ^^^^^^^^^^^ interfaces are `I` followed by a PascalCase name
+  |
+  = help: rename it to `IDescribable`
+```
+
 ## Keywords
 
 These words are reserved. You cannot use them as names:
 
 ```text
 abstract  base      break     class     const     continue  defer
-else      false     for       function  if        import    in
-interface internal  namespace new       null      override  private
-protected public    readonly  return    static    this      true
-typeof    var       while
+else      enum      false     for       function  if        import
+in        interface internal  namespace new       null      override
+private   protected public    readonly  return    static    struct
+switch    this      true      typeof    var       while
 ```
 
-Three more words are **contextual keywords**: `as` (in `import A.B as C`),
-`where` (in a generic constraint, `where T : Comparable<T>`, see
-[chapter 7](07-generics.md)) and `dynamic` (in `new dynamic {}`). They only
-mean something in that one place, so you can still use them as names
-elsewhere.
+Six more words are **contextual keywords**: `as` (in `import A.B as C`),
+`where` (in a generic constraint, `where T : IComparable<T>`, see
+[chapter 7](07-generics.md)), `dynamic` (in `new dynamic {}`), `params`
+(before the last parameter, [chapter 4](04-declarations.md)), and `get`
+and `set` (the accessors of a property, [chapter 6](06-classes.md)). They
+only mean something in that one place, so you can still use them as names
+elsewhere. Inside a `set`, `value` is the value being assigned: it is a
+parameter the compiler declares for you, not a keyword.
 
 ## Numbers
 
@@ -177,6 +260,10 @@ error[E0008]: `9223372036854775808` is too large for an Int
   = help: use a smaller number; an Int is 64-bit and signed
 ```
 
+This holds for every integer literal, even one used as a `UInt64`, whose
+largest value is above it: a literal is read as an Int first
+([chapter 3](03-types.md#sized-numbers)).
+
 There is one special case. The smallest Int, `-9223372036854775808`, is one
 further from zero than the largest, so `9223372036854775808` on its own does
 not fit. Written right after a unary minus, as `-9223372036854775808`, it is
@@ -202,6 +289,35 @@ integer and `..` is the range operator.
 A float is always written in base 10. A minus sign is not part of the
 number: `-1` is the operator `-` applied to `1`.
 
+## Characters
+
+```bazz
+var initial = 'A'
+var newline = '\n'
+var quote = '\''
+```
+
+A **character literal** is one character between single quotes. Its type
+is `Char` ([chapter 3](03-types.md#char)). It takes the escape sequences
+of a string, plus `\'` for a single quote, which would otherwise end it.
+There is no interpolation in a character: `'{'` is just a brace.
+
+A character literal holds exactly one character, so `''` and `'Ana'` are
+error E0064, and so is a `'` with no closing one on its line:
+
+```text
+error[E0064]: `'Ana'` holds 3 characters, but a Char holds one
+ --> main.bazz:1:15
+  |
+1 | var initial = 'Ana'
+  |               ^^^^^ single quotes make one Char
+  |
+  = help: for text, use double quotes: "Ana"
+```
+
+"One character" is one Unicode scalar value: `'ñ'` and `'λ'` are one
+character each, and so is `'\n'`.
+
 ## Strings
 
 ```bazz
@@ -225,7 +341,8 @@ line is error E0002. Use `\n` for a line break inside a string.
 | `\{`  | a literal `{` |
 | `\}`  | a literal `}` |
 
-Any other backslash sequence is error E0003.
+Any other backslash sequence is error E0003. `\'` belongs to
+[characters](#characters): a string needs no escape for a single quote.
 
 ### String interpolation
 
@@ -249,7 +366,7 @@ Both are error E0005. To write a literal brace, escape it: `"\{"`.
 == != < <= > >=        comparison
 && || !                logic
 =  += -= *= /=         assignment
-=>                     lambda arrow
+=>                     lambda arrow, switch arm, expression body
 ..                     half-open range
 .  ,  :  ;             member access, separator, type annotation, statement end
 ( ) [ ] { }            brackets
@@ -273,7 +390,7 @@ parser only ever sees semicolons.
 **The rule.** At a newline, the lexer inserts `;` if the last token on the
 line can end a statement. These tokens can:
 
-- a name, a number or a string;
+- a name, a number, a character or a string;
 - the keywords `return`, `break`, `continue`, `true`, `false`, `null`, `this`;
 - a closing `)`, `]` or `}`;
 - `>` or `?`, because a type can end a line: `var xs: List<Int>`,

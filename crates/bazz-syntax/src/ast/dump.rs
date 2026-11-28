@@ -22,6 +22,7 @@ pub fn file(file: &File, source: &str) -> String {
             Item::Function(function) => self::function(function, source),
             Item::Class(class) => self::class(class, source),
             Item::Interface(interface) => self::interface(interface, source),
+            Item::Enum(declaration) => self::enumeration(declaration, source),
             Item::Statement(statement) => self::statement(statement, source),
         });
     }
@@ -117,7 +118,7 @@ fn function(function: &Function, source: &str) -> String {
     list("function", parts)
 }
 
-/// `(where T Comparable<T>)`, one per `where`.
+/// `(where T IComparable<T>)`, one per `where`.
 fn constraints(constraints: &[Constraint], source: &str) -> Vec<String> {
     constraints
         .iter()
@@ -134,7 +135,7 @@ fn constraints(constraints: &[Constraint], source: &str) -> Vec<String> {
         .collect()
 }
 
-/// `(: Base Describable)`, or nothing when there are no bases.
+/// `(: Base IDescribable)`, or nothing when there are no bases.
 fn bases(bases: &[Type], source: &str) -> String {
     if bases.is_empty() {
         return String::new();
@@ -179,9 +180,86 @@ fn class(class: &Class, source: &str) -> String {
                 ],
             ),
             Member::Const(constant) => self::constant(constant, source),
+            Member::Property(property) => self::property(property, source),
+            Member::Indexer(indexer) => list(
+                "this",
+                vec![
+                    visibility(&indexer.visibility),
+                    parameters(std::slice::from_ref(&indexer.parameter), source),
+                    ty(&indexer.ty, source),
+                    property_body(&indexer.body, source),
+                ],
+            ),
         });
     }
-    list("class", parts)
+    list(if class.is_struct { "struct" } else { "class" }, parts)
+}
+
+/// `(property public static Name:String (get) (private set))`.
+fn property(property: &Property, source: &str) -> String {
+    list(
+        "property",
+        vec![
+            visibility(&property.visibility),
+            flag(property.is_static, "static"),
+            format!(
+                "{}:{}",
+                property.name.text(source),
+                ty(&property.ty, source)
+            ),
+            property_body(&property.body, source),
+        ],
+    )
+}
+
+/// `(get) (private set (block ...))`, or `(=> expression)`.
+fn property_body(body: &PropertyBody, source: &str) -> String {
+    match body {
+        PropertyBody::Expression(value) => list("=>", vec![expression(value, source)]),
+        PropertyBody::Accessors { get, set } => {
+            let accessors: Vec<String> = get
+                .iter()
+                .chain(set)
+                .map(|accessor| {
+                    list(
+                        accessor.keyword.text(source),
+                        vec![
+                            visibility(&accessor.visibility),
+                            accessor
+                                .body
+                                .as_ref()
+                                .map_or(String::new(), |body| block(body, source)),
+                        ],
+                    )
+                })
+                .collect();
+            accessors.join(" ")
+        }
+    }
+}
+
+/// `(enum Color (Red) (Open 1) (function ...))`.
+fn enumeration(declaration: &Enum, source: &str) -> String {
+    let mut parts = vec![
+        visibility(&declaration.visibility),
+        declaration.name.text(source).to_string(),
+    ];
+    for value in &declaration.values {
+        parts.push(list(
+            value.name.text(source),
+            vec![value
+                .value
+                .as_ref()
+                .map_or(String::new(), |value| expression(value, source))],
+        ));
+    }
+    parts.extend(
+        declaration
+            .methods
+            .iter()
+            .map(|method| function(method, source)),
+    );
+    list("enum", parts)
 }
 
 fn interface(interface: &Interface, source: &str) -> String {
@@ -196,6 +274,12 @@ fn interface(interface: &Interface, source: &str) -> String {
             .methods
             .iter()
             .map(|method| function(method, source)),
+    );
+    parts.extend(
+        interface
+            .properties
+            .iter()
+            .map(|property| self::property(property, source)),
     );
     list("interface", parts)
 }
@@ -330,6 +414,7 @@ pub fn expression(value: &Expression, source: &str) -> String {
     match &value.kind {
         ExpressionKind::Integer(number) => number.to_string(),
         ExpressionKind::Float(number) => format!("{number:?}"),
+        ExpressionKind::Char(character) => format!("{character:?}"),
         ExpressionKind::Bool(truth) => truth.to_string(),
         ExpressionKind::Null => "null".to_string(),
         ExpressionKind::String(parts) => list(
@@ -406,6 +491,22 @@ pub fn expression(value: &Expression, source: &str) -> String {
             let mut parts = vec![self::ty(ty, source)];
             parts.extend(expressions(arguments, source));
             list("new", parts)
+        }
+        ExpressionKind::Initializer { ty, fields } => {
+            let mut parts = vec![self::ty(ty, source)];
+            parts.extend(object_fields(fields, source));
+            list("init", parts)
+        }
+        ExpressionKind::Switch { subject, arms } => {
+            let mut parts = vec![expression(subject, source)];
+            parts.extend(arms.iter().map(|arm| {
+                let pattern = match &arm.pattern {
+                    Pattern::Discard(_) => "_".to_string(),
+                    Pattern::Value(value) => expression(value, source),
+                };
+                list("=>", vec![pattern, expression(&arm.value, source)])
+            }));
+            list("switch", parts)
         }
         ExpressionKind::AnonymousObject(fields) => list("object", object_fields(fields, source)),
         ExpressionKind::DynamicObject(fields) => list("dynamic", object_fields(fields, source)),

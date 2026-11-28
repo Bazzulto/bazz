@@ -20,7 +20,11 @@ error[E0030]: `null` cannot be stored in a `String`
   = help: if it may be empty, declare it nullable: `var name: String? = null`
 "
     );
-    assert_eq!(script_codes("var n = 1\nvar b = n == null\n"), ["E0030"]);
+    // A value that is never null is simply never equal to `null`.
+    assert_eq!(
+        script_codes("var n = 1\nvar b = n == null\n"),
+        Vec::<&str>::new()
+    );
 }
 
 #[test]
@@ -94,4 +98,15 @@ fn a_check_says_nothing_inside_a_lambda_or_for_a_field() {
     assert_eq!(script_codes(field), ["E0031"]);
     let changed_by_lambda = "function F(s: String?) Int {\n  var clear = () => { s = null }\n  if s != null { return s.Length }\n  return 0\n}\n";
     assert_eq!(script_codes(changed_by_lambda), ["E0031"]);
+}
+
+#[test]
+fn inside_a_lambda_only_its_own_variables_narrow() {
+    let outer = "var nick: String? = null\nvar f = () => {\n  if nick != null {\n    Console.WriteLine(nick.Length)\n  }\n}\n";
+    assert_eq!(script_codes(outer), ["E0031"]);
+    let copied = "var nick: String? = null\nvar f = () => {\n  var local = nick\n  if local != null {\n    Console.WriteLine(local.Length)\n  }\n}\n";
+    assert_eq!(script_codes(copied), Vec::<&str>::new());
+    let parameter =
+        "var f = (s: String?) => {\n  if s != null {\n    Console.WriteLine(s.Length)\n  }\n}\n";
+    assert_eq!(script_codes(parameter), Vec::<&str>::new());
 }

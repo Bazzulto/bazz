@@ -8,7 +8,7 @@
 //! what a check for `null` tells holds from that check on (`narrowing.rs`).
 
 use bazz_syntax::ast::{
-    AssignOperator, BinaryOperator, Block, Expression, ExpressionKind, Statement, StatementKind,
+    AssignOperator, Block, Expression, ExpressionKind, Statement, StatementKind,
 };
 use bazz_syntax::diagnostic::Diagnostic;
 use bazz_syntax::span::Span;
@@ -282,74 +282,78 @@ impl Checker<'_> {
         };
     }
 
-    /// The variables of `for x in xs` and `for i, x in xs`.
+    /// The variables of `for x in xs` and `for i, x in xs` (spec chapter 5,
+    /// "Iteration"). `for` goes over any `IEnumerable<T>`: a List, a
+    /// String (its Chars), a Range (its Ints) or a class that implements
+    /// it. With two names, a List gives the position and the element; any
+    /// other `IEnumerable` must give pairs, `(A, B)`, which the two names
+    /// take apart, as a Dictionary does.
     fn for_variables(&mut self, index: Option<Span>, variable: Span, iterable: &Expression) {
-        let mut inner = iterable;
-        while let ExpressionKind::Parenthesized(nested) = &inner.kind {
-            inner = nested;
-        }
-        let int = self.common.int;
-        if let ExpressionKind::Binary {
-            operator: BinaryOperator::Range,
-            left,
-            right,
-        } = &inner.kind
-        {
-            for bound in [left, right] {
-                let ty = self.expression(bound, Some(int));
-                self.expect(ty, int, bound, Place::Element);
-            }
-            self.context
-                .program
-                .expression_types
-                .insert((self.file, inner.span), int);
-            if let Some(index) = index {
-                let range = self.text(inner.span);
-                self.report(
-                    Diagnostic::error(
-                        "E0043",
-                        format!("`for i, x` needs a List, and `{range}` is a range"),
-                        index,
-                        "a range has no positions apart from its own numbers",
-                    )
-                    .with_help(format!("write `for {} in {range}`", self.text(variable))),
-                );
-                self.set_symbol_type(index, int);
-            }
-            self.set_symbol_type(variable, int);
-            return;
-        }
         let ty = self.expression(iterable, None);
         let plain = self.context.program.types.non_null(ty);
-        let element = match self.get(plain) {
-            Type::List(element) => {
-                if plain != ty {
-                    self.may_be_null(iterable, ty);
-                }
-                element
+        if self.get(plain) == Type::Unknown {
+            for name in index.iter().chain([&variable]) {
+                self.set_symbol_type(*name, plain);
             }
-            Type::Unknown => plain,
-            _ => {
-                let shown = self.show(ty);
-                self.report(
-                    Diagnostic::error(
-                        "E0043",
-                        format!(
-                            "`for` goes over a List or a range, and this is {}",
-                            a(&shown)
-                        ),
-                        iterable.span,
-                        format!("this is {}", a(&shown)),
-                    )
-                    .with_help("loop over a List, or count with a range: `for i in 0..n`"),
-                );
-                self.common.unknown
-            }
-        };
-        if let Some(index) = index {
-            self.set_symbol_type(index, int);
+            return;
         }
-        self.set_symbol_type(variable, element);
+        if plain != ty {
+            self.may_be_null(iterable, ty);
+        }
+        let enumerable = super::library::enumerable(&self.context.program);
+        let element = self
+            .instance_of(plain, enumerable)
+            .and_then(|instance| self.arguments_of(instance).into_values().next());
+        let Some(element) = element else {
+            let shown = self.show(ty);
+            self.report(
+                Diagnostic::error(
+                    "E0043",
+                    format!(
+                        "`for` goes over an IEnumerable, such as a List or a range, and this is {}",
+                        a(&shown)
+                    ),
+                    iterable.span,
+                    format!("this is {}", a(&shown)),
+                )
+                .with_help("loop over a List, count with a range (`for i in 0..n`), or implement IEnumerable<T> in the class"),
+            );
+            for name in index.iter().chain([&variable]) {
+                self.set_symbol_type(*name, self.common.unknown);
+            }
+            return;
+        };
+        let Some(index) = index else {
+            self.set_symbol_type(variable, element);
+            return;
+        };
+        let pair = match (self.get(plain), self.get(element)) {
+            (Type::List(_), _) => Some((self.common.int, element)),
+            (_, Type::Tuple(parts)) if parts.len() == 2 => Some((parts[0], parts[1])),
+            _ => None,
+        };
+        let (first, second) = pair.unwrap_or_else(|| {
+            let text = self.short(iterable.span).unwrap_or("this");
+            let shown = self.show(element);
+            let names = (self.text(index), self.text(variable));
+            self.report(
+                Diagnostic::error(
+                    "E0043",
+                    format!(
+                        "`for {}, {}` needs a List or pairs, and `{text}` gives {}",
+                        names.0,
+                        names.1,
+                        plural_of(&shown)
+                    ),
+                    index,
+                    format!("each value is {}, not a pair", a(&shown)),
+                )
+                .with_help(format!("write `for {} in {text}`", names.1)),
+            );
+            (self.common.unknown, element)
+        });
+        self.set_symbol_type(index, first);
+        self.set_symbol_type(variable, second);
     }
 
     /// `return`, `return x` or `return a, b`, against what the function
@@ -465,7 +469,7 @@ impl Checker<'_> {
                     self.read_variable(symbol, target.span);
                 }
             }
-            let ty = self.expression(value, None);
+            let ty = self.expression(value, Some(target_type));
             let joins = operator == AssignOperator::Add
                 && self.get(target_type) == Type::String
                 && self.get(ty) == Type::String;
@@ -478,9 +482,22 @@ impl Checker<'_> {
                 };
                 let types = &self.context.program.types;
                 let (left, right) = (types.non_null(target_type), types.non_null(ty));
-                let number = |shape: Type| matches!(shape, Type::Int | Type::Float | Type::Unknown);
-                if !number(self.get(left)) || !number(self.get(right)) {
-                    if !self.no_value(ty, value) {
+                let numbers = self.number_or_unknown(left) && self.number_or_unknown(right);
+                let result = match numbers {
+                    true => self.arithmetic(left, right),
+                    false => None,
+                };
+                match result {
+                    Some(result) => {
+                        if left != target_type {
+                            self.may_be_null(target, target_type);
+                        }
+                        if right != ty {
+                            self.may_be_null(value, ty);
+                        }
+                        self.expect(result, target_type, value, place);
+                    }
+                    None if !self.no_value(ty, value) => {
                         let (left, right) = (self.show(target_type), self.show(ty));
                         self.report(
                             Diagnostic::error(
@@ -489,24 +506,24 @@ impl Checker<'_> {
                                 Span::new(target.span.start, value.span.end),
                                 format!("{} {symbol} {}", a(&left), a(&right)),
                             )
-                            .with_help("`+=` adds numbers or joins Strings; the others work on Int and Float"),
+                            .with_help("`+=` adds numbers of the same type or joins Strings; the others work on numbers of the same type"),
                         );
                     }
-                } else {
-                    if left != target_type {
-                        self.may_be_null(target, target_type);
-                    }
-                    if right != ty {
-                        self.may_be_null(value, ty);
-                    }
-                    let result = match (self.get(left), self.get(right)) {
-                        (Type::Int, Type::Int) => left,
-                        _ => self.common.float,
-                    };
-                    self.expect(result, target_type, value, place);
+                    None => {}
                 }
             }
         }
         self.assigned(target, self.common.unknown);
+    }
+}
+
+/// "Ints", "Strings", "values of type (Int, Error)": the plural of a type
+/// for a message.
+fn plural_of(shown: &str) -> String {
+    match shown.chars().next() {
+        Some(first) if first.is_ascii_alphabetic() && !shown.contains(['<', ' ']) => {
+            format!("{shown}s")
+        }
+        _ => format!("values of type {shown}"),
     }
 }

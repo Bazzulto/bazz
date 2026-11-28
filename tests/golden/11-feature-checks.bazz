@@ -1,0 +1,42 @@
+// Broken on purpose: characters, sized numbers, overloads, enums,
+// switch, structs and doc comments. Bazz rejects this before it runs.
+/// Documents nothing: a blank line follows.
+
+function Show(x: Int) String { return "int" }
+function Show(x: Float) String { return "float" }
+
+function Twice(x: Int) Int { return x * 2 }
+function Twice(y: Int) Int { return y + y }       // same parameters
+
+function Pick(a: Int, b: Float) { }
+function Pick(a: Float, b: Int) { }
+
+Show(true)                         // no overload takes a Bool
+Pick(1, 2)                         // two overloads fit equally well
+
+var level: Int8 = 200              // too large for an Int8
+var letter = 'ab'                  // two characters
+
+enum Color { Red, Green, Blue }
+
+var c = Color.Red
+var name = c switch {              // Blue is missing
+  Color.Red => "red",
+  Color.Green => "green"
+}
+var limit = 3
+var size = 2 switch { limit => "small", _ => "big" }   // not a constant
+
+abstract class Shape {
+  public abstract function Area() Float
+}
+
+class Square : Shape {
+  public override function Area() Float { return base.Area() }   // abstract
+}
+
+class Box {
+  public size: Int = 0
+}
+
+var box = new Box { size = 2 }     // a class, not a struct

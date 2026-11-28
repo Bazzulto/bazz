@@ -120,6 +120,7 @@ impl Walker<'_> {
                 kind,
                 SymbolKind::Class(_)
                     | SymbolKind::Interface(_)
+                    | SymbolKind::Enum(_)
                     | SymbolKind::TypeParameter
                     | SymbolKind::BuiltinType
             ),
@@ -194,7 +195,7 @@ impl Walker<'_> {
     }
 
     /// A name after a namespace: `Geo.Square`, `Net.Stream`, or
-    /// `Bazzulto.Net.Stream`. A namespace can be named by an alias (`Geo`),
+    /// `MyApp.Net.Stream`. A namespace can be named by an alias (`Geo`),
     /// by the last part of a whole import (`Net`), or in full.
     ///
     /// Returns `None` when no import names a namespace at the start of
@@ -227,8 +228,8 @@ impl Walker<'_> {
                 }
             }
         }
-        // The longest qualifier wins: `Bazzulto.Net.Stream` is the `Stream`
-        // of `Bazzulto.Net` even if a namespace is also called `Bazzulto`.
+        // The longest qualifier wins: `MyApp.Net.Stream` is the `Stream`
+        // of `MyApp.Net` even if a namespace is also called `MyApp`.
         let length = matches.iter().map(|&(length, _, _)| length).max()?;
         let best: Vec<_> = matches
             .into_iter()
@@ -475,17 +476,13 @@ impl Walker<'_> {
         match (&target.kind, target.name.as_str()) {
             (SymbolKind::Class(_), _) => Type::Class { symbol, arguments },
             (SymbolKind::Interface(_), _) => Type::Interface { symbol, arguments },
+            (SymbolKind::Enum(_), _) => Type::Enum(symbol),
             (SymbolKind::TypeParameter, _) => Type::Parameter(symbol),
-            (SymbolKind::BuiltinType, "Int") => Type::Int,
-            (SymbolKind::BuiltinType, "Float") => Type::Float,
-            (SymbolKind::BuiltinType, "Bool") => Type::Bool,
-            (SymbolKind::BuiltinType, "String") => Type::String,
-            (SymbolKind::BuiltinType, "Error") => Type::Error,
-            (SymbolKind::BuiltinType, "Type") => Type::Type,
-            (SymbolKind::BuiltinType, "Object") => Type::Object,
             (SymbolKind::BuiltinType, "List") => Type::List(arguments[0]),
-            // `Console` and `Runtime` hold only static members.
-            (SymbolKind::BuiltinType, _) => Type::Class { symbol, arguments },
+            // `Console`, `Runtime` and `Debug` hold only static members.
+            (SymbolKind::BuiltinType, name) => {
+                crate::typecheck::library_type(name).unwrap_or(Type::Class { symbol, arguments })
+            }
             _ => Type::Unknown,
         }
     }

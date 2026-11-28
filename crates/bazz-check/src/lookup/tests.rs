@@ -101,11 +101,11 @@ fn a_type_position_only_sees_types() {
 const NET_AND_FILES: [(&str, &str); 2] = [
     (
         "Net/Stream.bazz",
-        "namespace Bazzulto.Net\n\npublic class Stream { }\n",
+        "namespace Workshop.Net\n\npublic class Stream { }\n",
     ),
     (
         "Files/Stream.bazz",
-        "namespace Bazzulto.Files\n\npublic class Stream { }\n",
+        "namespace Workshop.Files\n\npublic class Stream { }\n",
     ),
 ];
 
@@ -115,7 +115,7 @@ fn with_streams(main: &'static str) -> Vec<&'static str> {
 
 #[test]
 fn a_name_two_imports_bring_in_is_e0022_only_where_it_is_used() {
-    let main = "import Bazzulto.Net\nimport Bazzulto.Files\n\nvar s = new Stream()\n";
+    let main = "import Workshop.Net\nimport Workshop.Files\n\nvar s = new Stream()\n";
     assert_eq!(
         rendered(&[("main.bazz", main), NET_AND_FILES[0], NET_AND_FILES[1]]),
         "\
@@ -123,23 +123,23 @@ error[E0022]: `Stream` is ambiguous
  --> main.bazz:4:13
   |
 4 | var s = new Stream()
-  |             ^^^^^^ Bazzulto.Files and Bazzulto.Net both have `Stream`
+  |             ^^^^^^ Workshop.Files and Workshop.Net both have `Stream`
   |
-  = help: qualify it, such as `Files.Stream`, or import one under another name: `import Bazzulto.Net.Stream as NetStream`
+  = help: qualify it, such as `Files.Stream`, or import one under another name: `import Workshop.Net.Stream as NetStream`
 "
     );
-    assert_eq!(with_streams("import Bazzulto.Net\nimport Bazzulto.Files\n\nvar s = new Net.Stream()\nvar f = new Files.Stream()\n"), [] as [&str; 0]);
+    assert_eq!(with_streams("import Workshop.Net\nimport Workshop.Files\n\nvar s = new Net.Stream()\nvar f = new Files.Stream()\n"), [] as [&str; 0]);
     assert_eq!(
-        with_streams("import Bazzulto.Net\nimport Bazzulto.Files.Stream as FileStream\n\nvar s = new Stream()\nvar f = new FileStream()\n"),
+        with_streams("import Workshop.Net\nimport Workshop.Files.Stream as FileStream\n\nvar s = new Stream()\nvar f = new FileStream()\n"),
         [] as [&str; 0]
     );
 }
 
 #[test]
 fn a_scoped_import_collides_with_a_file_import_only_inside_its_block() {
-    let main = "import Bazzulto.Net\n\nvar s = new Stream()\nfunction Copy() {\n  import Bazzulto.Files\n  var f = new Stream()\n}\n";
+    let main = "import Workshop.Net\n\nvar s = new Stream()\nfunction Copy() {\n  import Workshop.Files\n  var f = new Stream()\n}\n";
     assert_eq!(with_streams(main), ["E0022"]);
-    let apart = "var s = 1\nfunction A() {\n  import Bazzulto.Net\n  var a = new Stream()\n}\nfunction B() {\n  import Bazzulto.Files\n  var b = new Stream()\n}\n";
+    let apart = "var s = 1\nfunction A() {\n  import Workshop.Net\n  var a = new Stream()\n}\nfunction B() {\n  import Workshop.Files\n  var b = new Stream()\n}\n";
     assert_eq!(with_streams(apart), [] as [&str; 0]);
 }
 
@@ -221,8 +221,8 @@ fn main_sees_only_public_declarations_of_a_namespace() {
 #[test]
 fn an_abstract_class_calls_the_methods_its_interfaces_declare() {
     let files = [
-        ("Api/Store.bazz", "namespace Api\n\npublic interface Store {\n  function Get() Int\n  internal function Compact()\n}\n"),
-        ("Impl/Cache.bazz", "namespace Impl\n\nimport Api\n\npublic abstract class Cache : Store {\n  function Both() { Get()\n Compact() }\n}\n"),
+        ("Api/Store.bazz", "namespace Api\n\npublic interface IStore {\n  function Get() Int\n  internal function Compact()\n}\n"),
+        ("Impl/Cache.bazz", "namespace Impl\n\nimport Api\n\npublic abstract class Cache : IStore {\n  function Both() { Get()\n Compact() }\n}\n"),
     ];
     assert_eq!(messages(&files), ["`Compact` is internal to Api"]);
 }

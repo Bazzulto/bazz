@@ -30,6 +30,7 @@
 //! | 4    | `lexer` semis   | done   | automatic semicolons |
 //! | 5    | `ast`           | done   | the syntax tree types, and `ast::dump` |
 //! | 6    | `parser`        | done   | declarations, statements, expressions |
+//! | 7    | `lexer`, `parser` | done | characters, doc comments, structs, enums, properties, indexers, `switch` |
 //!
 //! "AST" means abstract syntax tree: the program as nested data
 //! (a `Function` holds a list of `Statement`s, and so on), without the

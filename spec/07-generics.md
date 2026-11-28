@@ -110,9 +110,10 @@ every possible `T`. You can store a `T`, pass it on, return it, and compare
 two of them with `==` and `!=`. You cannot call a method on it, because not
 every type has that method. Doing so is error E0035.
 
-`==` on a `T` uses the equality of the actual type
-([chapter 3](03-types.md#equality)): by value for numbers, Strings,
-anonymous objects and tuples, by identity for class instances. So
+`==` on a `T` calls the `Equals` of the actual type
+([chapter 3](03-types.md#equality)): by value for numbers, Chars, Strings,
+structs, anonymous objects and tuples, by identity for class instances
+that do not override `Equals`. So
 `Contains(list, x)` written once with `==` does the right thing for every
 `T`.
 
@@ -123,29 +124,29 @@ E0038. An interface says exactly which methods
 `T` must have, and nothing about how it is built, so any class can meet it.
 
 ```bazz
-interface HasArea {
+interface IHasArea {
   function Area() Float
 }
 
-function Larger<T>(a: T, b: T) T where T : HasArea {
+function Larger<T>(a: T, b: T) T where T : IHasArea {
   if a.Area() >= b.Area() {
     return a
   }
   return b
 }
 
-// Circle is declared as `class Circle : Shape, HasArea`.
+// Circle is declared as `class Circle : Shape, IHasArea`.
 var big = Larger(new Circle(1.0), new Circle(2.0))   // big is a Circle
 ```
 
-Because of `where T : HasArea`, every `T` has `Area()`, so `a.Area()` is
+Because of `where T : IHasArea`, every `T` has `Area()`, so `a.Area()` is
 allowed. And because `Larger` is generic, the result is a `Circle`, not just
-a `HasArea`: you keep the exact type you passed in.
+a `IHasArea`: you keep the exact type you passed in.
 
 A type argument that does not implement the interface is error E0034:
 
 ```bazz
-Larger("a", "b")      // error E0034: String does not implement HasArea
+Larger("a", "b")      // error E0034: String does not implement IHasArea
 ```
 
 A `where` constrains the type parameters of its own declaration only. A
@@ -157,11 +158,11 @@ Several constraints on one type parameter are separated by commas. Each type
 parameter gets its own `where`:
 
 ```bazz
-function Show<T>(item: T) String where T : HasArea, Describable {
+function Show<T>(item: T) String where T : IHasArea, IDescribable {
   return "{item.Describe()}: {item.Area()}"
 }
 
-function Pick<TKey, TValue>(key: TKey, value: TValue) String where TKey : Describable where TValue : HasArea {
+function Pick<TKey, TValue>(key: TKey, value: TValue) String where TKey : IDescribable where TValue : IHasArea {
   return "{key.Describe()} = {value.Area()}"
 }
 ```
@@ -178,7 +179,7 @@ A generic class takes `where` too, after its name, its type parameters and
 its bases, before the `{`:
 
 ```bazz
-class SortedList<T> where T : Comparable<T> {
+class SortedList<T> where T : IComparable<T> {
   items: List<T>
 
   public new() {
@@ -202,15 +203,15 @@ Every method of the class can then use what the constraint promises, here
 `CompareTo`. With the `Version` class [below](#generic-interfaces),
 `new SortedList<Version>()` is a list that keeps its versions in order. The constraint is checked where a type argument is given:
 `new SortedList<Shape>()` is error E0034 when `Shape` does not implement
-`Comparable<Shape>`.
+`IComparable<Shape>`.
 
 A class with a base names it first: `class Index<TKey> : Base where TKey :
-Comparable<TKey> { ... }`. As for functions, the header stays on one line.
+IComparable<TKey> { ... }`. As for functions, the header stays on one line.
 
 A generic interface takes `where` the same way, after its bases:
 
 ```bazz
-interface Sorted<T> : Describable where T : Comparable<T> {
+interface ISorted<T> : IDescribable where T : IComparable<T> {
   function First() T
 }
 ```
@@ -221,18 +222,18 @@ An interface can have type parameters too. The classic one compares a value
 with another of the same type:
 
 ```bazz
-interface Comparable<T> {
+interface IComparable<T> {
   function CompareTo(other: T) Int   // < 0, 0 or > 0
 }
 
-function Max<T>(a: T, b: T) T where T : Comparable<T> {
+function Max<T>(a: T, b: T) T where T : IComparable<T> {
   if a.CompareTo(b) >= 0 {
     return a
   }
   return b
 }
 
-class Version : Comparable<Version> {
+class Version : IComparable<Version> {
   major: Int
 
   public new(major: Int) {
@@ -247,9 +248,9 @@ class Version : Comparable<Version> {
 var newest = Max(new Version(2), new Version(3))   // a Version
 ```
 
-`where T : Comparable<T>` reads "T can be compared with another T". A class
+`where T : IComparable<T>` reads "T can be compared with another T". A class
 implements a generic interface by naming it with its type argument:
-`class Version : Comparable<Version>`.
+`class Version : IComparable<Version>`.
 
 ## Type parameters and null
 

@@ -1,5 +1,5 @@
 //! Names inside expressions: bare names, dotted names such as
-//! `Geo.Square` or `Bazzulto.Shapes.Circle`, lambdas and anonymous objects.
+//! `Geo.Square` or `MyApp.Shapes.Circle`, lambdas and anonymous objects.
 //!
 //! Entry point: `Walker::expression`, called for every expression of a
 //! statement, a field value or a constant.
@@ -15,7 +15,7 @@
 
 use std::collections::HashMap;
 
-use bazz_syntax::ast::{Expression, ExpressionKind, LambdaBody, ObjectField, StringPart};
+use bazz_syntax::ast::{Expression, ExpressionKind, LambdaBody, ObjectField, Pattern, StringPart};
 use bazz_syntax::span::Span;
 
 use super::{Scope, Walker};
@@ -27,6 +27,7 @@ impl Walker<'_> {
         match &expression.kind {
             ExpressionKind::Integer(_)
             | ExpressionKind::Float(_)
+            | ExpressionKind::Char(_)
             | ExpressionKind::Bool(_)
             | ExpressionKind::Null
             | ExpressionKind::This
@@ -88,6 +89,22 @@ impl Walker<'_> {
                 self.object_fields(fields)
             }
             ExpressionKind::Parenthesized(inner) => self.expression(inner),
+            // The field names belong to the type, which phase C knows.
+            ExpressionKind::Initializer { ty, fields } => {
+                self.lower(ty);
+                for field in fields {
+                    self.expression(&field.value);
+                }
+            }
+            ExpressionKind::Switch { subject, arms } => {
+                self.expression(subject);
+                for arm in arms {
+                    if let Pattern::Value(pattern) = &arm.pattern {
+                        self.expression(pattern);
+                    }
+                    self.expression(&arm.value);
+                }
+            }
         }
     }
 

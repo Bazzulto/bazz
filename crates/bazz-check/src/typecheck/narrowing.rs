@@ -26,7 +26,10 @@
 //! Only local variables and parameters narrow. A field could be changed by
 //! any method the code calls, and a variable assigned inside a lambda could
 //! change whenever the lambda runs; those are *unstable*, and a check says
-//! nothing lasting about them.
+//! nothing lasting about them. Inside a lambda, only its own parameters and
+//! variables narrow: the lambda may run later, when a variable from
+//! outside has changed. This is Kotlin's rule; the fix is to copy the
+//! value to a local first.
 
 use std::collections::HashMap;
 
@@ -108,15 +111,15 @@ impl Checker<'_> {
     }
 
     /// `a == b` and `a != b`. The two sides must be comparable: one fits
-    /// the other. Comparing with `null` needs a nullable value (E0030).
+    /// the other. Any value may be compared with `null`: one that is not
+    /// nullable is simply never equal to it (spec chapter 3).
     fn compare(
         &mut self,
         operator: BinaryOperator,
         left: &Expression,
         right: &Expression,
     ) -> (Facts, Facts) {
-        let left_type = self.expression(left, None);
-        let right_type = self.expression(right, None);
+        let (left_type, right_type) = self.operands(left, right);
         if self.no_value(left_type, left) || self.no_value(right_type, right) {
             return (Vec::new(), Vec::new());
         }
@@ -126,15 +129,10 @@ impl Checker<'_> {
             (_, Type::Null) => Some((left, left_type)),
             _ => None,
         };
-        if let Some((other, ty)) = null_side {
-            let shape = self.get(ty);
-            if !matches!(
-                shape,
-                Type::Nullable(_) | Type::Null | Type::Unknown | Type::Parameter(_)
-            ) {
-                self.never_null(other, ty);
-            }
-        } else if !self.fits(left_type, right_type) && !self.fits(right_type, left_type) {
+        if null_side.is_none()
+            && !self.fits(left_type, right_type)
+            && !self.fits(right_type, left_type)
+        {
             let (left_shown, right_shown) = (self.show(left_type), self.show(right_type));
             let symbol = operator.as_str();
             self.report(
@@ -165,28 +163,6 @@ impl Checker<'_> {
         }
     }
 
-    /// E0030 for `x == null` when `x` can never be null.
-    fn never_null(&mut self, value: &Expression, ty: crate::types::TypeId) {
-        let shown = self.show(ty);
-        let it = self
-            .short(value.span)
-            .map_or("this".to_string(), |text| format!("`{text}`"));
-        self.report(
-            Diagnostic::error(
-                "E0030",
-                format!(
-                    "{it} is compared with `null`, but {} is never null",
-                    a(&shown)
-                ),
-                value.span,
-                format!("{it} is {}", a(&shown)),
-            )
-            .with_help(format!(
-                "remove the check, or make the type nullable: `{shown}?`"
-            )),
-        );
-    }
-
     /// The variable a check for null can narrow: a local variable or a
     /// parameter, written as a bare name, that nothing changes behind the
     /// checker's back.
@@ -195,9 +171,14 @@ impl Checker<'_> {
             return None;
         };
         let symbol = self.symbol_at(expression.span)?;
-        let kind = &self.context.program.symbol(symbol).kind;
-        let local = matches!(kind, SymbolKind::Variable | SymbolKind::Parameter);
-        (local && !self.tables.unstable.contains(&symbol)).then_some(symbol)
+        let target = self.context.program.symbol(symbol);
+        let local = matches!(target.kind, SymbolKind::Variable | SymbolKind::Parameter);
+        let in_this_lambda = self.lambdas.last().is_none_or(|lambda| {
+            target.site.is_some_and(|(file, span)| {
+                file == self.file && lambda.start <= span.start && span.end <= lambda.end
+            })
+        });
+        (local && in_this_lambda && !self.tables.unstable.contains(&symbol)).then_some(symbol)
     }
 
     pub(crate) fn apply(&mut self, facts: &Facts) {

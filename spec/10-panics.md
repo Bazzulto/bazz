@@ -28,10 +28,16 @@ These cause a panic:
 - calling `Runtime.Panic(message)`;
 - `.OrPanic(message)` on a result that holds an Error;
 - an Int overflow: a result that does not fit in 64 bits
-  ([chapter 3](03-types.md#int));
+  ([chapter 3](03-types.md#int)), and the same for every
+  [sized number](03-types.md#sized-numbers): a result outside its range;
+- a conversion between numbers, such as `ToInt()`, `ToByte()` or `ToInt32()`, of a
+  value that does not fit the target, or of a NaN;
+- `Debug.Assert(condition, message)` with a false condition, in a debug
+  build ([chapter 13](13-the-bazzulto-namespace.md#debug));
+- a [`switch`](05-statements-and-expressions.md#switch) where no arm
+  matches the value;
 - an integer division by zero, with `/` or `%` (a Float division by zero
   gives infinity or NaN instead);
-- `ToInt()` on a Float that is NaN or outside the Int range;
 - a list index outside the list;
 - `First()` on an empty list, or with no element that matches
   (`FirstOrNull()` returns `null` instead).

@@ -24,13 +24,12 @@ are three outcomes:
 
 - **v1**: in the first version.
 - **later**: wanted, but it needs something that does not exist yet, such as
-  threads, networking, enums or properties.
+  threads or networking.
 - **not applicable**: a .NET concept Bazz does not have (attributes,
   exceptions, AppDomains, the full reflection API, unsafe memory).
 
-Interfaces have no `I` prefix (`Comparable<T>`, not `IComparable<T>`),
-following the examples already in the spec. This is listed as a question
-below.
+Interfaces take the C# `I` prefix (`IComparable<T>`), as the spec decides
+(chapter 2, "Naming").
 
 ## Bazzulto (implicitly imported)
 
@@ -40,7 +39,7 @@ The compiler knows these types: literals and operators produce them.
 
 | Bazz | .NET | v1 | How | Notes |
 |---|---|---|---|---|
-| `Object` | `Object` | v1 | Bazz | Root of every type. `ToString()`. Equality and hashing are a question below. |
+| `Object` | `Object` | v1 | Bazz | Root of every type. `ToString()`, `Equals(other)`, `HashCode()`; `==` calls `Equals`. |
 | `Bool` | `Boolean` | v1 | native | |
 | `Byte` | `Byte` | v1 | native | 8-bit unsigned. Same type as `UInt8`. |
 | `Int8`, `Int16`, `Int32` | `SByte`, `Int16`, `Int32` | v1 | native | |
@@ -48,7 +47,9 @@ The compiler knows these types: literals and operators produce them.
 | `UInt8`, `UInt16`, `UInt32`, `UInt64` | same | v1 | native | |
 | `Float32` | `Single` | v1 | native | |
 | `Float64` / `Float` | `Double` | v1 | native | `Float` is the everyday name. |
-| `String` | `String` | v1 | native | UTF-8, immutable. `s[i]` is a one-character String. |
+| `Char` | `Char` | v1 | native | One Unicode scalar value. `'a'`. |
+| `String` | `String` | v1 | native | UTF-8, immutable. `s[i]` is a Char. |
+| `Range` | `Range` | v1 | native | `a..b`: `Start`, `End`, `Count`, `Contains`; an `IEnumerable<Int>`. |
 | `List<T>` | `List<T>` | v1 | Bazz over native storage | Has its own literal `[1, 2, 3]`. |
 | `Error` | `Exception` (roughly) | v1 | Bazz | `new Error(message)`, `Error.Format`, `.Message`. |
 | `Type` | `Type` | v1 | native | The light reflection of `typeof`: `Name`, `Fields`, `Base`. |
@@ -62,6 +63,7 @@ The compiler knows these types: literals and operators produce them.
 |---|---|---|---|---|
 | `Console` | `Console` | v1 | native | `Write`, `WriteLine`, `ReadLine`, `Error.WriteLine` (stderr) |
 | `Runtime` | (none) | v1 | native | `Runtime.Panic(message)` |
+| `Debug` | `Debug` | v1 | native | `Debug.Assert(condition, message)`, active in debug builds only |
 | `Math` | `Math` | v1 | Bazz, plus a few native | `Abs`, `Min`, `Max`, `Clamp`, `Pow`, `Sqrt`, `Floor`, `Ceiling`, `Round`, `Sign`, `PI`, `E` |
 | `Random` | `Random` | v1 | Bazz (seeded natively) | `Next()`, `Next(max)`, `Next(min, max)`, `NextFloat()` |
 | `Environment` | `Environment` | v1 | native | `Args`, `GetVariable(name)`, `SetVariable`, `CurrentDirectory`, `Exit(code)`, `NewLine`, `MachineName` |
@@ -74,7 +76,6 @@ The compiler knows these types: literals and operators produce them.
 | `Uri` | `Uri` | later | Bazz | Comes with networking. |
 | `Lazy<T>` | `Lazy<T>` | later | Bazz | |
 | `GC` | `GC` | later | native | |
-| `Range` | `Range` | question | | Today `0..10` builds a `List<Int>`. See the questions. |
 | `Exception` and its subclasses | | not applicable | | Bazz uses `Error` values and panics. |
 | `Attribute` and its subclasses | | not applicable | | Bazz has no attributes. |
 | `AppDomain`, `MarshalByRefObject`, `Span<T>`, `Memory<T>`, `IntPtr` | | not applicable | | |
@@ -83,28 +84,28 @@ The compiler knows these types: literals and operators produce them.
 
 | Bazz | .NET | v1 | Notes |
 |---|---|---|---|
-| `Comparable<T>` | `IComparable<T>` | v1 | `CompareTo(other) Int`. Used by sorting and `SortedDictionary`. |
-| `Equatable<T>` | `IEquatable<T>` | v1 | `Equals(other) Bool`. See the equality question. |
-| `Hashable` | (`Object.GetHashCode`) | question | Needed for `Dictionary` and `HashSet` keys. |
-| `Iterable<T>` | `IEnumerable<T>` | v1 | Name and members are a question. Used by `for x in`. |
-| `Iterator<T>` | `IEnumerator<T>` | v1 | Name and members are a question. |
-| `Formattable` | `IFormattable` | later | Format specifiers such as `{0:N2}`. |
-| `Parsable<T>` | `IParsable<T>` | later | Needs static members in interfaces. |
-| `Disposable` | `IDisposable` | later | `defer` covers most uses today. |
+| `IComparable<T>` | `IComparable<T>` | v1 | `CompareTo(other) Int`. Used by sorting and `SortedDictionary`. |
+| `IEquatable<T>` | `IEquatable<T>` | v1 | `Equals(other: T) Bool`, a typed overload next to `Object.Equals`. |
+| (`Object.HashCode`) | (`Object.GetHashCode`) | v1 | Every value has `HashCode()`, so `Dictionary` and `HashSet` keys need no interface. |
+| `IEnumerable<T>` | `IEnumerable<T>` | v1 | `GetEnumerator()`. Used by `for x in`. In the checker today. |
+| `IEnumerator<T>` | `IEnumerator<T>` | v1 | `MoveNext() Bool`, `Current T`. In the checker today. |
+| `IFormattable` | `IFormattable` | later | Format specifiers such as `{0:N2}`. |
+| `IParsable<T>` | `IParsable<T>` | later | Needs static members in interfaces. |
+| `IDisposable` | `IDisposable` | later | `defer` covers most uses today. |
 | The numeric operator interfaces (`IAdditionOperators` and the rest) | | not applicable | Bazz has no operator overloading. |
 
 ## Bazzulto.Collections
 
 | Bazz | .NET | v1 | How | Notes |
 |---|---|---|---|---|
-| `Dictionary<K, V>` | `Dictionary<K, V>` | v1 | Bazz | `d[k]`, `Add`, `Remove`, `ContainsKey`, `TryGet` returning `V?`, `Keys`, `Values`, `Count` |
+| `Dictionary<K, V>` | `Dictionary<K, V>` | v1 | Bazz | `d[k]` (an indexer), `Add`, `Remove`, `ContainsKey`, `TryGet` returning `V?`, `Keys`, `Values`, `Count`. An `IEnumerable<(K, V)>`, so `for key, value in d` works. |
 | `HashSet<T>` | `HashSet<T>` | v1 | Bazz | `Add`, `Remove`, `Contains`, `Count`, union and intersection |
 | `Queue<T>` | `Queue<T>` | v1 | Bazz | `Enqueue`, `Dequeue`, `Peek`, `Count` |
 | `Stack<T>` | `Stack<T>` | v1 | Bazz | `Push`, `Pop`, `Peek`, `Count` |
 | `LinkedList<T>` | `LinkedList<T>` | v1 | Bazz | Plus `LinkedListNode<T>`. |
-| `SortedDictionary<K, V>` | `SortedDictionary<K, V>` | v1 | Bazz | A balanced tree; `K : Comparable<K>`. |
-| `KeyValuePair<K, V>` | `KeyValuePair<K, V>` | v1 | Bazz | What iterating a dictionary yields. A tuple `(K, V)` could replace it; see the questions. |
-| `Collection<T>` | `ICollection<T>` | v1 | interface | `Count`, `Add`, `Remove`, `Contains` |
+| `SortedDictionary<K, V>` | `SortedDictionary<K, V>` | v1 | Bazz | A balanced tree; `K : IComparable<K>`. |
+| `KeyValuePair<K, V>` | `KeyValuePair<K, V>` | not applicable | | Iterating a dictionary yields `(K, V)` tuples. |
+| `ICollection<T>` | `ICollection<T>` | v1 | interface | `Count`, `Add`, `Remove`, `Contains` |
 | `SortedSet<T>`, `PriorityQueue<T, P>`, `SortedList<K, V>` | same | later | Bazz | |
 | `Comparer<T>`, `EqualityComparer<T>` | same | later | Bazz | |
 | Concurrent collections | `System.Collections.Concurrent` | later | | Need threads. |
@@ -125,7 +126,7 @@ All native or thin Bazz over native, because they talk to the file system.
 | `MemoryStream` | `MemoryStream` | v1 (Bazz) | |
 | `StreamReader`, `StreamWriter` | same | v1 (Bazz) | `ReadLine`, `ReadToEnd`, `Write`, `WriteLine` |
 | `BinaryReader`, `BinaryWriter` | same | later | |
-| `FileMode`, `FileAccess` | enums | later | Need enums. v1 uses separate methods (`File.Open`, `File.Create`, `File.Append`). |
+| `FileMode`, `FileAccess` | enums | later | Enums are in the language now; until these are designed, v1 uses separate methods (`File.Open`, `File.Create`, `File.Append`). |
 | `FileSystemWatcher` | same | later | Needs kernel support. |
 
 ## Bazzulto.Text
@@ -142,7 +143,6 @@ All native or thin Bazz over native, because they talk to the file system.
 |---|---|---|---|
 | `Stopwatch` | `Stopwatch` | v1 (native clock) | `StartNew`, `Stop`, `Elapsed` |
 | `Process` | `Process` | later | Starting and waiting for programs. Bazzulto supports it; it needs an API design. |
-| `Debug` | `Debug` | question | `Debug.Assert(condition, message)` could panic in debug builds. |
 
 ## Not in v1 at all
 
@@ -157,30 +157,11 @@ All native or thin Bazz over native, because they talk to the file system.
 
 ## Questions for the owner
 
-These must be decided before the library is written. Several are language
-decisions, not just library ones.
+Decided since the first draft, and now in the spec: interface names (the
+`I` prefix), iteration (`IEnumerable<T>` and `IEnumerator<T>`), indexers,
+properties, equality and hashing (`Object.Equals`, `Object.HashCode`),
+enums, structs, `Char`, `Range`, dictionary iteration (`(K, V)` tuples) and
+`Debug.Assert`. Still open:
 
-1. **Interface names**: no prefix (`Comparable<T>`, as the spec examples
-   use), or the C# `I` prefix (`IComparable<T>`)?
-2. **Iteration**: the names and members of the interfaces `for x in` uses.
-   For example `Iterable<T>` with `GetIterator() Iterator<T>`, and
-   `Iterator<T>` with `MoveNext() Bool` and `Current T`, as C# does.
-3. **Indexers**: how a class declares `c[i]`. C# writes `this[int i] { get; set; }`.
-4. **Properties**: `.Length`, `.Count` and `.Message` read like fields but
-   are computed. Can user classes declare properties with `get` and `set`
-   (as C# does), or only methods and fields?
-5. **Equality and hashing**: does `Object` have `Equals` and `HashCode`
-   (as C# does), or do keys of `Dictionary` and `HashSet` need an interface
-   such as `Hashable`? And how does `==` relate to `Equals`?
-6. **Enums**: does v1 have `enum` (needed for `FileMode`, days of the week,
-   options), or does the library avoid them?
-7. **Value types (`struct`)**: does Bazz have user-defined value types, as
-   C# does, or are all classes reference types and only the numeric
-   types, `Bool`, tuples and anonymous objects values?
-8. **Characters**: a `Char` type, or always one-character Strings?
-9. **Ranges**: is `0..10` a `Range` value that `for` walks lazily, or a
-   `List<Int>` as today?
-10. **Dictionary iteration**: does it yield `KeyValuePair<K, V>` or a tuple
-    `(K, V)` that can be destructured (`for k, v in d`)?
-11. **Static members in interfaces**, needed for `Parsable<T>`: in v1 or later?
-12. **`Debug.Assert`**: in v1? Does it panic always, or only in debug builds?
+1. **Static members in interfaces**, needed for `IParsable<T>`: in v1 or
+   later?

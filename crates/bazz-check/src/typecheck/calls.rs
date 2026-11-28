@@ -3,7 +3,7 @@
 //!
 //! Entry points: `Checker::call`, `Checker::check_arguments` and `Callee`,
 //! the signature of whatever is called. `new` and `base(...)` are in
-//! `constructors.rs`.
+//! `constructors.rs`; which overload a call means is in `overloads.rs`.
 //!
 //! Every call is checked the same way, whatever is called: the number of
 //! arguments (E0044), then each argument against its parameter. A generic
@@ -25,9 +25,10 @@ use bazz_syntax::diagnostic::Diagnostic;
 use bazz_syntax::span::Span;
 
 use crate::lookup::plural;
-use crate::symbols::{SymbolId, SymbolKind};
+use crate::symbols::SymbolId;
 use crate::types::{Type, TypeId};
 
+use super::library::is_number;
 use super::members::Member;
 use super::relations::Bindings;
 use super::report::{a, Place};
@@ -40,6 +41,9 @@ use super::Checker;
 pub(crate) struct Callee {
     /// How messages name it: `Divide`, `Map`.
     pub(crate) name: String,
+    /// The function or method declared in the program, when it is one;
+    /// `None` for the library, a function value or a constructor.
+    pub(crate) symbol: Option<SymbolId>,
     /// The type parameters each call fills in.
     pub(crate) type_parameters: Vec<SymbolId>,
     pub(crate) parameters: Vec<TypeId>,
@@ -53,6 +57,7 @@ impl Callee {
     pub(crate) fn new(name: &str, parameters: Vec<TypeId>, result: TypeId) -> Callee {
         Callee {
             name: name.to_string(),
+            symbol: None,
             type_parameters: Vec::new(),
             parameters,
             result,
@@ -88,13 +93,17 @@ impl Checker<'_> {
     /// The callee of a declared function or method, from its signature.
     pub(crate) fn callee_of(&mut self, symbol: SymbolId) -> Callee {
         let name = self.name_of(symbol).to_string();
-        match self.context.program.signatures.get(&symbol) {
+        let callee = match self.context.program.signatures.get(&symbol) {
             Some(signature) => Callee {
                 type_parameters: signature.type_parameters.clone(),
                 params: signature.params,
                 ..Callee::new(&name, signature.parameters.clone(), signature.result)
             },
             None => Callee::new(&name, Vec::new(), self.common.unknown),
+        };
+        Callee {
+            symbol: Some(symbol),
+            ..callee
         }
     }
 
@@ -139,24 +148,20 @@ impl Checker<'_> {
         let explicit: Vec<TypeId> = type_arguments.iter().map(|ty| self.written(ty)).collect();
         let found = match &callee.kind {
             ExpressionKind::Name => self.symbol_at(callee.span).and_then(|symbol| {
-                match self.context.program.symbol(symbol).kind {
-                    SymbolKind::Function => Some(self.callee_of(symbol)),
-                    _ => match self.declaration(symbol, callee.span) {
-                        Member::Method(found) => Some(found),
-                        Member::Value(ty) => self.callee_of_value(ty, callee),
-                    },
-                }
+                let member = self.declaration(symbol, callee.span);
+                self.callee_of_member(member, callee, callee.span, arguments, call.span)
             }),
             ExpressionKind::Member { object, name } => {
-                match self.member(object, *name, arguments.len()) {
-                    Member::Method(found) => {
-                        self.library_rules(&found, object, *name, call.span);
-                        Some(found)
-                    }
-                    Member::Value(ty) => self.callee_of_value(ty, callee),
+                let member = self.member(object, *name, arguments.len());
+                let found = self.callee_of_member(member, callee, *name, arguments, call.span);
+                if let Some(found) = &found {
+                    self.library_rules(found, object, *name, call.span);
                 }
+                found
             }
-            ExpressionKind::Base => self.base_constructor(callee.span),
+            ExpressionKind::Base => self
+                .base_constructor(callee.span)
+                .and_then(|overloads| self.choose(overloads, arguments, call.span)),
             _ => {
                 let ty = self.expression(callee, None);
                 self.callee_of_value(ty, callee)
@@ -179,6 +184,31 @@ impl Checker<'_> {
         self.check_arguments(&found, &explicit, arguments, call.span)
     }
 
+    /// What a member called with `arguments` calls: the method, the one
+    /// overload that fits best, or a function value. The overload chosen is
+    /// recorded as what the name at `name` means.
+    fn callee_of_member(
+        &mut self,
+        member: Member,
+        callee: &Expression,
+        name: Span,
+        arguments: &[Expression],
+        call: Span,
+    ) -> Option<Callee> {
+        let found = match member {
+            Member::Method(found) => Some(found),
+            Member::Overloads(overloads) => self.choose(overloads, arguments, call),
+            Member::Value(ty) => return self.callee_of_value(ty, callee),
+        };
+        if let Some(symbol) = found.as_ref().and_then(|found| found.symbol) {
+            self.context
+                .program
+                .resolutions
+                .insert((self.file, name), symbol);
+        }
+        found
+    }
+
     /// The rules of a few library methods that a signature cannot say:
     /// `.Try()` needs a function that returns an Error (E0015), and `Sum`
     /// needs a list of numbers.
@@ -195,12 +225,8 @@ impl Checker<'_> {
         if callee.name == "Try" && self.context.program.types.is_result(receiver) {
             self.try_allowed(Span::new(name.start, call.end));
         }
-        if callee.name == "Sum"
-            && !matches!(
-                self.get(callee.result),
-                Type::Int | Type::Float | Type::Unknown
-            )
-        {
+        let result = self.get(callee.result);
+        if callee.name == "Sum" && !is_number(&result) && result != Type::Unknown {
             if let Type::List(_) = self.get(receiver) {
                 let shown = self.show(receiver);
                 self.report(
@@ -335,7 +361,7 @@ impl Checker<'_> {
     /// themselves, or, with `params`, the fixed ones and then the element
     /// type of the `params` List once for each argument left over. `None`
     /// when `count` cannot match.
-    fn parameters_for(&self, callee: &Callee, count: usize) -> Option<Vec<TypeId>> {
+    pub(crate) fn parameters_for(&self, callee: &Callee, count: usize) -> Option<Vec<TypeId>> {
         if !callee.params {
             return (count == callee.parameters.len()).then(|| callee.parameters.clone());
         }
@@ -490,7 +516,7 @@ impl Checker<'_> {
     }
 }
 
-fn is_lambda(expression: &Expression) -> bool {
+pub(crate) fn is_lambda(expression: &Expression) -> bool {
     match &expression.kind {
         ExpressionKind::Lambda { .. } => true,
         ExpressionKind::Parenthesized(inner) => is_lambda(inner),

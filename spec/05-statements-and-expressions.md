@@ -36,6 +36,8 @@ for p in primes { Console.WriteLine(p) }  // every element of a list
 
 for i in 0..3 { Console.WriteLine(i) }  // 0, 1, 2
 
+for c in "Bazz" { Console.WriteLine(c) }  // every Char of a String
+
 for i, name in names {              // the position and the element
   Console.WriteLine("{i}: {name}")  // 0: Ana, 1: Bob, ...
 }
@@ -43,17 +45,100 @@ for i, name in names {              // the position and the element
 
 `a..b` is a **half-open range**: it starts at `a` and stops before `b`. So
 `0..n` runs exactly `n` times, which is what you want when you count list
-positions.
+positions. A range is a value of type `Range`
+([chapter 3](03-types.md#range)), so it can also be stored first:
+`var hours = 0..24`, then `for h in hours`.
 
-With two names, `for i, x in xs`, the first name gets the position of the
-element, starting at 0, and the second the element itself. This form works
-on lists. A range has no positions apart from its own numbers, so
-`for i, x in 0..10` is error E0043: write `for x in 0..10`. A range
-exists only to count the rounds of a `for`; anywhere else, `a..b` is
-error E0045.
+`for x in e` goes over anything that is an `IEnumerable<T>`: a List, a
+String (its Chars), a Range (its Ints), or an object of a class that
+implements the interface ([Iteration](#iteration)). `x` is a `T`. Anything
+else is error E0043.
+
+With two names, `for a, b in e`, the rule is exact:
+
+- over a **List**, `a` is the position of the element, an Int starting at
+  0, and `b` the element;
+- over any **other** `IEnumerable<T>`, `T` must be a pair, `(A, B)`, and
+  the two names take it apart: `a` is the `A`, `b` the `B`. That is how
+  `for key, value in dictionary` reads a dictionary, whose elements are
+  `(K, V)` pairs.
+
+Anything else is error E0043. A String or a Range gives single values, not
+pairs, so `for i, c in "abc"` is an error:
+
+```text
+error[E0043]: `for i, c` needs a List or pairs, and `"abc"` gives Chars
+ --> main.bazz:1:5
+  |
+1 | for i, c in "abc" { }
+  |     ^ each value is a Char, not a pair
+  |
+  = help: write `for c in "abc"`
+```
 
 `break` leaves the loop. `continue` jumps to the next round. Both are compile
 errors outside a loop.
+
+### Iteration
+
+`for` works through two interfaces of the library, as in C#:
+
+```bazz
+public interface IEnumerable<T> {
+  function GetEnumerator() IEnumerator<T>
+}
+
+public interface IEnumerator<T> {
+  function MoveNext() Bool
+  Current: T { get; }
+}
+```
+
+An `IEnumerable<T>` is something you can go over; each time you do, it
+gives you a fresh `IEnumerator<T>`, which walks it once. `for x in e { ... }`
+means:
+
+```bazz
+var walk = e.GetEnumerator()
+while walk.MoveNext() {
+  var x = walk.Current
+  // ...
+}
+```
+
+`MoveNext()` steps to the next element and says whether there was one;
+`Current` is the element it stepped to. A class of your own works with
+`for` once it implements `IEnumerable<T>`:
+
+```bazz
+class Countdown : IEnumerable<Int> {
+  readonly start: Int
+
+  public new(start: Int) { this.start = start }
+
+  public function GetEnumerator() IEnumerator<Int> {
+    return new CountdownWalk(start)
+  }
+}
+
+class CountdownWalk : IEnumerator<Int> {
+  next: Int
+
+  public new(start: Int) { this.next = start + 1 }
+
+  public function MoveNext() Bool {
+    next -= 1
+    return next > 0
+  }
+
+  public Current: Int => next
+}
+
+for n in new Countdown(3) { Console.WriteLine(n) }   // 3, 2, 1
+```
+
+Lists, Strings and Ranges are `IEnumerable` already, so a List fits where
+an `IEnumerable<T>` is expected: `var all: IEnumerable<Int> = [1, 2]`.
 
 ### Assignment
 
@@ -69,9 +154,11 @@ Assignment is a statement, not an expression: `if (x = 5)` does not exist.
 Assigning to `_` evaluates the right side and throws the result away on
 purpose; see [chapter 9](09-errors.md#discarding-an-error-on-purpose).
 
-The left side is a variable, a field (`this.x`, `ana.age`), an element of a
-list (`xs[i]`, see [Lists](#lists)) or `_`. Anything else, such as a call,
-has no place to store the value, and is error E0052:
+The left side is a variable, a field (`this.x`, `ana.age`), a property with
+a `set`, an element of a list (`xs[i]`, see [Lists](#lists)), an element of
+an object whose class declares an indexer with a `set`
+([chapter 6](06-classes.md#indexers)), or `_`. Anything else, such as a
+call, has no place to store the value, and is error E0052:
 
 ```text
 error[E0052]: `Area()` cannot be assigned to
@@ -144,6 +231,7 @@ From the loosest to the tightest binding:
 | `..` | range | none |
 | `+` `-` | add, subtract; `+` also joins Strings | left to right |
 | `*` `/` `%` | multiply, divide, remainder | left to right |
+| `switch` | match a value against patterns | left to right |
 | `!` `-` `typeof` | not, negate, type of (prefix) | nest: `- -x` |
 | `.m` `(args)` `[i]` | member, call, index (postfix) | left to right |
 
@@ -178,13 +266,16 @@ false.
 
 Each operator works on some types only:
 
-- `+`, `-`, `*`, `/` and `%` on numbers; if either side is a Float, the
-  result is a Float ([chapter 3](03-types.md#converting-between-numbers)).
-  `+` also joins two Strings;
-- `<`, `<=`, `>` and `>=` on numbers;
+- `+`, `-`, `*`, `/` and `%` on two numbers of the same type, which they
+  give back; an Int and a Float give a Float
+  ([chapter 3](03-types.md#sized-numbers)). `+` also joins two Strings;
+- `<`, `<=`, `>` and `>=` on two numbers of the same type, or an Int and a
+  Float;
 - `==` and `!=` on two values where one fits the other's type
   ([chapter 3](03-types.md#equality));
-- `!`, `&&` and `||` on Bools; `-x` on a number; `typeof` on any value.
+- `!`, `&&` and `||` on Bools; `-x` on a signed number; `typeof` on any
+  value;
+- `a..b` on two Ints: it makes a [Range](03-types.md#range).
 
 An operator on other types is error E0045:
 
@@ -197,6 +288,77 @@ error[E0045]: `+` does not apply to a String and an Int
   |
   = help: `+` adds two numbers or joins two Strings; to put a value in a String, write `"{x}"`
 ```
+
+## switch
+
+```bazz
+enum Color { Red, Green, Blue }
+
+var hex = color switch {
+  Color.Red => "#f00",
+  Color.Green => "#0f0",
+  Color.Blue => "#00f"
+}
+
+var size = count switch {
+  0 => "empty",
+  1 => "one",
+  _ => "many"
+}
+```
+
+A `switch` expression compares a value with a list of **patterns**, in
+order, and gives the value of the first **arm** that matches. It is
+written as in C#: the value, `switch`, then the arms in braces, each
+`pattern => value`, separated by commas. As everywhere in Bazz, no comma
+comes after the last arm ([Commas](#commas-separate-they-never-end)).
+
+A pattern in v1 is one of:
+
+- a **constant**: a literal such as `0` or `"yes"`, or the name of a
+  `const`; it matches a value equal to it (`==`);
+- an **enum value**, such as `Color.Red`;
+- `_`, the **discard**, which matches anything.
+
+A pattern is something the compiler can read without running the program,
+so it can tell which values no arm matches. Anything else, such as a
+variable, is error E0066:
+
+```text
+error[E0066]: `limit` cannot be a pattern
+ --> main.bazz:2:24
+  |
+2 | var size = 12 switch { limit => "at the limit", _ => "other" }
+  |                        ^^^^^ this is computed while the program runs
+  |
+  = help: a pattern is a constant, an enum value such as `Color.Red`, or `_`; compare other values with `if`
+```
+
+A pattern must be able to match the value: `"two"` against an Int is
+error E0043.
+
+The value of the `switch` has one type, taken like the type of a list
+([chapter 3](03-types.md#how-inference-works)): the type expected where
+the `switch` goes, or else the type of the first arm, which every other
+arm must fit (Ints and Floats mixed make Floats).
+
+When no arm matches, the program has no value to go on with, so a `switch`
+that matches nothing at run time is a [panic](10-panics.md). Over an enum,
+the compiler sees it coming: a `switch` with no `_` that leaves out a value
+of the enum is warning W0011, with the values it leaves out:
+
+```text
+warning[W0011]: this switch leaves out `Color.Blue`
+ --> main.bazz:4:11
+  |
+4 | var hex = c switch { Color.Red => "#f00", Color.Green => "#0f0" }
+  |           ^ a Color that no arm matches panics here
+  |
+  = help: add an arm for it, or `_ => ...` for every other value
+```
+
+`switch` binds looser than the prefix operators and tighter than `*`:
+`-x switch { ... }` matches `-x`, and `a + b switch { ... }` matches `b`.
 
 ## Lambdas
 
@@ -245,6 +407,7 @@ written. Each call to `MakeCounter` makes a new `n`.
 var primes = [2, 3, 5, 7, 11]
 Console.WriteLine(primes[0])  // 2
 primes.Add(13)
+var mixed = [1, 2.5]          // a List<Float>: the Int becomes a Float
 ```
 
 Indexes start at 0. An index outside the list is a [panic](10-panics.md).
@@ -297,19 +460,22 @@ var loud = words
 ## Strings
 
 `Length`, `Upper()`, `Lower()`, `Split(separator)`, `Contains(text)`, and
-`+` to join two Strings. `name[i]` reads one character, as a String of length 1:
-`"Bazz"[1]` is `"a"`. The index counts characters, not bytes, so
-`"año"[2]` is `"o"`, and it starts at 0, as for lists. An index outside the
-String is a [panic](10-panics.md). Reading is all an index does on a
-String: `name[0] = "b"` is error E0049, because Strings are immutable
-([chapter 3](03-types.md#strings-are-immutable)). Interpolation (`"Hi {name}"`) is described in
+`+` to join two Strings. `name[i]` reads one character, as a
+[Char](03-types.md#char): `"Bazz"[1]` is `'a'`. The index counts
+characters, not bytes, so `"año"[2]` is `'o'`, and it starts at 0, as for
+lists. An index outside the String is a [panic](10-panics.md). Reading is
+all an index does on a String: `name[0] = 'b'` is error E0049, because
+Strings are immutable ([chapter 3](03-types.md#strings-are-immutable)).
+`for c in name` goes over the characters, each a Char. Interpolation (`"Hi {name}"`) is described in
 [chapter 2](02-lexical-structure.md#string-interpolation).
 
 ## Numbers
 
-`Round(digits)` rounds a number to that many decimal places:
-`3.14159.Round(2)` is `3.14`. `ToInt()` turns a Float into an Int; it is
-the only way to go from Float to Int ([chapter 3](03-types.md#converting-between-numbers)).
+`Round(digits)` rounds a Float to that many decimal places:
+`3.14159.Round(2)` is `3.14`. `ToInt()` turns a Float into an Int. Both
+belong to Float only. Every number also converts to every other one with a
+method named after the type it gives, such as `ToInt32()` or `ToFloat64()`
+([chapter 3](03-types.md#converting-between-numbers)).
 
 ## The library
 
@@ -323,6 +489,7 @@ first are static functions of a few classes:
 | `Console.WriteLine(value)` | prints the value, then a newline |
 | `Console.Write(value)` | prints the value, with no newline |
 | `Runtime.Panic(message)` | stops the program; see [chapter 10](10-panics.md) |
+| `Debug.Assert(condition, message)` | in a debug build, stops the program with `message` when `condition` is false |
 | `Int.Parse(text)` | reads an Int from a String; returns `(Int, Error)` |
 | `new Error(message)` | builds an Error; see [chapter 9](09-errors.md) |
 
@@ -343,7 +510,7 @@ declares.
 
 `Console.WriteLine` shows a value through its `ToString()`: a class
 instance as `Point { x: 3, y: 4 }`, unless the class overrides `ToString`
-([chapter 6](06-classes.md#printing-an-object)).
+([chapter 6](06-classes.md#the-members-of-object)).
 
 ### Formatting
 
@@ -371,7 +538,8 @@ Wherever items are separated by commas, a comma always promises one more
 item. A comma after the last one is error E0050. That holds for list
 literals, the arguments of a call, the parameters of a function or a
 lambda, type arguments and type parameters, tuples and tuple types, the
-fields of `new { }`, selective imports, the bases of a class or an
+fields of `new { }` and of an object initializer, the values of an enum,
+the arms of a `switch`, selective imports, the bases of a class or an
 interface, `where` constraints, `return a, b` and `var a, b = ...`:
 
 ```text

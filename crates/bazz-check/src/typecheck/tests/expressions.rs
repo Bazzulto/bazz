@@ -33,7 +33,6 @@ error[E0045]: `+` does not apply to a String and an Int
     assert_eq!(script_codes("var b = !1\n"), ["E0045"]);
     assert_eq!(script_codes("var b = \"a\" < \"b\"\n"), ["E0045"]);
     assert_eq!(script_codes("var b = 1 == \"a\"\n"), ["E0045"]);
-    assert_eq!(script_codes("var r = 0..3\n"), ["E0045"]);
     assert_eq!(script_codes("var ok = 1 == 1.0 && true || false\n"), OK);
 }
 
@@ -58,10 +57,10 @@ fn compound_assignment_follows_the_operator() {
 fn indexing_reads_lists_and_strings_but_changes_only_lists() {
     let source = "var xs = [1]\nvar n = xs[0]\nvar c = \"Bazz\"[1]\n";
     assert_eq!(type_of(source, "xs[0]"), "Int");
-    assert_eq!(type_of(source, "\"Bazz\"[1]"), "String");
+    assert_eq!(type_of(source, "\"Bazz\"[1]"), "Char");
     assert_eq!(script_codes("var xs = [1]\nxs[0] = 2\nxs[0] += 1\n"), OK);
     assert_eq!(
-        script_codes("var name = \"abc\"\nname[0] = \"b\"\n"),
+        script_codes("var name = \"abc\"\nname[0] = 'b'\n"),
         ["E0049"]
     );
     assert_eq!(script_codes("var xs = [1]\nvar n = xs[1.5]\n"), ["E0032"]);

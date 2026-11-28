@@ -124,6 +124,11 @@ The lexer reports these errors (all listed in [STYLE.md](../STYLE.md)):
 - **E0005** an empty or unclosed interpolation, like `"{}"`.
 - **E0006** a non-ASCII letter in a name, like `año`.
 - **E0007** a malformed number, like `0x` or `1000_`.
+- **E0064** a character literal that does not hold exactly one character,
+  like `'ab'` or `''`, or that is not closed on its line.
+
+It also reports one warning, through the parser: **W0010**, a doc comment
+that no declaration follows (see below).
 
 ## Strings are the hard part
 
@@ -160,6 +165,26 @@ Because the code inside the braces is lexed as real tokens, a mistake inside
 an interpolation points at the exact character. That is why Bazz uses
 separate tokens instead of keeping the whole string as one token.
 
+## Characters and doc comments
+
+A character literal, `'a'`, is one token, `Char`, read like a short string:
+up to the closing `'`, with the escapes of a string plus `\'`. The lexer
+reads the whole literal first and counts the characters after, so `'ab'` is
+one mistake with a clear message (E0064), not a character followed by a
+name. The code is in `lexer/strings.rs`, next to the strings.
+
+A comment with exactly three slashes, `///`, is a **doc comment**. The
+lexer skips it like any comment, so the parser never meets it in the token
+list, but it also keeps it, in a list of its own that `lex` returns next to
+the tokens. Consecutive `///` lines are one doc comment. The parser
+attaches each one to the declaration on the next line; one it cannot
+attach is warning W0010.
+
+Why a separate list and not a token? A token would reach the parser
+everywhere a doc comment can be written, which is almost everywhere, and
+every rule would have to step over it. In a list, one question is enough:
+when a declaration starts, did a doc comment end on the line above?
+
 ## Automatic semicolons
 
 In Bazz you do not write `;` at the end of a line. The lexer adds them for
@@ -194,5 +219,6 @@ The lexer is built in steps. Each step ends with tests:
 1. Spaces, comments, names, keywords, numbers and punctuation.
 2. Strings and interpolation.
 3. Automatic semicolons.
+4. Characters and doc comments.
 
 The rules it implements are in [spec chapter 2](../spec/02-lexical-structure.md).

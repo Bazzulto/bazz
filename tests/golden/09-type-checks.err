@@ -46,13 +46,13 @@ error[E0033]: the value of `START` is not known at compile time
    |
    = help: use literals and other constants, or a `static readonly` field in a class for a computed value
 
-error[E0034]: `String` does not implement `HasArea`
+error[E0034]: `String` does not implement `IHasArea`
   --> 09-type-checks.bazz:33:14
    |
-33 | var bigger = Larger("a", "b")      // String does not implement HasArea
+33 | var bigger = Larger("a", "b")      // String does not implement IHasArea
    |              ^^^^^^^^^^^^^^^^ here `T` is String
    |
-   = help: Larger needs `T : HasArea`: pass values whose class implements HasArea
+   = help: Larger needs `T : IHasArea`: pass values whose class implements IHasArea
 
 warning[W0005]: `total` hides the variable declared on line 35
   --> 09-type-checks.bazz:37:7

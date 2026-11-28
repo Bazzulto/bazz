@@ -77,9 +77,11 @@ A method is a function declared inside a class. You call it on an instance:
 `rect.Area()`. Inside the class, other methods are called by name alone:
 `Area()`.
 
-A class holds one member per name: there is no overloading in v1, and a
-field and a method cannot share a name either. A second member with a
-name already used in the class is error E0018
+Methods may be **overloaded**: several methods of a class may share a name
+when their parameter types differ, and a call picks the one that fits best,
+as for functions ([chapter 4](04-declarations.md#overloading)). Any other
+member holds its name alone: a field and a method, or a property and a
+method, cannot share a name, and a second one is error E0018
 ([chapter 4](04-declarations.md#scopes)).
 
 ### static
@@ -140,7 +142,10 @@ known at compile time.
 ## Constructors
 
 The constructor is written `new(...)`, with no `function` keyword and no
-name. A class has at most one; a second one is error E0018. If a class declares none and its base class
+name. A class may have several constructors with different parameter
+types, and `new Point(...)` picks one the way a call picks an
+[overload](04-declarations.md#overloading); two with the same parameter
+types are error E0018. If a class declares none and its base class
 needs no arguments, `new Point()` builds it with only its initial values.
 
 ### Constructors that can fail
@@ -284,6 +289,9 @@ A derived class replaces a base method with `override`. The rules:
 - `override` must match a method of a base class, with the same signature:
   the same parameter types and the same result, once the type arguments
   of the base are filled in. Anything else is error E0055.
+- With [overloading](#methods), a method replaces the base method with the
+  same parameter types. A method with the same name and other parameter
+  types replaces nothing: it is a new overload, and needs no `override`.
 - The base method must be visible to the derived class: `protected`,
   `internal` (in the same namespace) or `public`. A `private` method belongs
   to its class alone and cannot be overridden; trying is error E0036.
@@ -329,22 +337,39 @@ public override function Describe() String {
 }
 ```
 
+An abstract method has no base version to run, so `base.Area()` on an
+abstract `Area` is error E0065:
+
+```text
+error[E0065]: `base.Area` calls an abstract method
+ --> main.bazz:5:55
+  |
+5 |   public override function Area() Float { return base.Area() }
+  |                                                       ^^^^ `Shape.Area` has no body to run
+  |
+  = help: call `Area()` without `base.`, or give `Shape.Area` a body
+```
+
 ## Interfaces
 
 ```bazz
-interface Describable {
+interface IDescribable {
   function Describe() String
 }
 
-abstract class Shape : Describable {
+abstract class Shape : IDescribable {
   public function Describe() String { ... }
 }
 ```
 
 An **interface** is a list of method signatures with no bodies and no
-fields. A class that lists it promises to have those methods. A class has at
+fields, and of [properties](#properties) with no bodies, such as
+`Count: Int { get; }`. Its name is `I` followed by a PascalCase name
+([chapter 2](02-lexical-structure.md#naming)). A class that lists it
+promises to have those methods and properties; a property is implemented
+by a property of the same name and type. A class has at
 most one base class but may implement many interfaces. The base class comes
-first: `class Circle : Shape, Describable, Drawable`. A class anywhere
+first: `class Circle : Shape, IDescribable, IDrawable`. A class anywhere
 else in the list is error E0042, and so is a type that is neither a class
 nor an interface, such as `Int`:
 
@@ -379,13 +404,13 @@ An interface can build on others. It lists them after a `:`, the way a class
 lists its base:
 
 ```bazz
-interface Shape : Describable, Comparable<Shape> {
+interface IShape : IDescribable, IComparable<IShape> {
   function Area() Float
 }
 ```
 
-`Shape` now asks for `Area`, plus `Describe` from `Describable` and
-`CompareTo` from `Comparable<Shape>`. A class that implements `Shape` must
+`IShape` now asks for `Area`, plus `Describe` from `IDescribable` and
+`CompareTo` from `IComparable<IShape>`. A class that implements `IShape` must
 provide all three, and it can be used wherever any of the three interfaces
 is expected. An interface extends only interfaces: naming a class after its
 `:` is error E0042.
@@ -395,7 +420,7 @@ is expected. An interface extends only interfaces: naming a class after its
 An interface method is **public** unless you mark it `internal`:
 
 ```bazz
-public interface Store {
+public interface IStore {
   function Get(key: String) String?      // public: everyone may call it
   internal function Compact()            // only code in this namespace
 }
@@ -445,11 +470,11 @@ base method: code that sees the interface method must see the
 implementation the same way.
 
 ```text
-error[E0058]: `Describe` implements `Describable.Describe` with another visibility
+error[E0058]: `Describe` implements `IDescribable.Describe` with another visibility
  --> main.bazz:5:12
   |
 5 |   function Describe() String { return "circle" }
-  |            ^^^^^^^^ `Describable.Describe` is public
+  |            ^^^^^^^^ `IDescribable.Describe` is public
   |
   = help: make `Describe` public, like the interface method
 ```
@@ -483,8 +508,8 @@ The words before a member say what kind of member it is: a visibility
 
 | Modifier | Fits |
 |----------|------|
-| a visibility | classes, interfaces, functions, constants, every class member, and interface methods (only `public` or `internal`) |
-| `static` | fields and methods |
+| a visibility | classes, structs, interfaces, enums, functions, constants, every class member, the accessors of a property, and interface methods and properties (only `public` or `internal`) |
+| `static` | fields, properties and methods |
 | `readonly` | fields |
 | `abstract` | classes and methods |
 | `override` | methods |
@@ -517,17 +542,231 @@ error[E0053]: `readonly` does not apply to a method
   = help: remove `readonly`
 ```
 
-## Printing an object
+## Properties
+
+```bazz
+class Person {
+  public Name: String { get; private set; }     // auto property
+  public Age: Int { get; set; }
+  public Born: Int { get; }                     // set only by the constructor
+
+  public new(name: String, born: Int) {
+    Name = name
+    Born = born
+  }
+
+  public Initial: Char => Name[0]               // expression-bodied
+
+  public Decade: Int {                          // computed
+    get { return Born / 10 * 10 }
+  }
+}
+```
+
+A **property** is read and assigned like a field, `ana.Age = 31`, but code
+decides what it holds. It is written as in C#: a name in PascalCase, a
+type, then its **accessors**: `get` to read it and `set` to assign it. Why
+not a field and two methods? Because the caller should not care whether a
+value is stored or computed: `list.Length` reads the same either way, and
+the class can change its mind later without changing its callers.
+
+A property comes in three shapes:
+
+- **auto**: `{ get; set; }` or `{ get; }`. The compiler stores the value
+  for you. A property with only `get` can be set by the constructor of its
+  class, as a [readonly](#readonly) field can, and by nothing else.
+- **computed**: `{ get { ... } set { ... } }`, each accessor a block. `get`
+  returns a value of the property's type; inside `set`, `value` is the
+  value being assigned. Either may be left out: a property with no `set`
+  cannot be assigned.
+- **expression-bodied**: `=> expression`, a `get` of one expression, as
+  `Initial` above.
+
+Auto accessors and accessors with a body do not mix in one property:
+either the compiler stores the value, or your code does.
+
+An accessor may have a visibility of its own: `{ get; private set; }` can
+be read by everyone who sees the property and assigned only inside its
+class. Assigning it from outside is error E0021, and assigning a property
+with no `set` is error E0049:
+
+```text
+error[E0021]: the `set` of `Name` is private to Person
+ --> main.bazz:6:5
+  |
+6 | ana.Name = "Bo"
+  |     ^^^^ it can be read here, but not assigned
+  |
+  = help: assign it inside Person, or make the `set` public
+```
+
+A property may be `static`. A static auto property with a `set` would be a
+static field that can change, so it is error E0039, like one
+([static](#static)).
+
+The properties of the library, such as `.Length` of a String or a List and
+`.Message` of an Error, are properties like these, without `set`.
+
+## Indexers
+
+```bazz
+class Shelf {
+  books: List<String>
+
+  public new() { this.books = [] }
+
+  public this[position: Int]: String {
+    get { return books[position] }
+    set { books[position] = value }
+  }
+}
+
+var shelf = new Shelf()
+shelf[0] = "Dune"
+Console.WriteLine(shelf[0])
+```
+
+An **indexer** makes `c[i]` work on objects of a class, as it does on a
+List. It is declared like a property named `this`, with one parameter in
+brackets: `this[key: K]: V`, then `get` and `set` with bodies, or
+`=> expression` for a `get` alone. The index must fit the parameter
+(E0043), and the value has the indexer's type. An indexer stores nothing
+itself, so it has no auto accessors. Without a `set`, `c[i] = v` is error
+E0049. Indexing an object whose class declares no indexer is error E0045.
+
+## Structs
+
+```bazz
+struct Point : IDescribable {
+  public x: Int
+  public y: Int
+
+  public function Describe() String { return "({x}, {y})" }
+}
+
+var a = new Point { x = 1, y = 2 }
+var b = a                  // a copy
+b.x = 10
+Console.WriteLine(a.x)     // 1: a did not change
+Console.WriteLine(a == new Point { x = 1, y = 2 })   // true: same values
+```
+
+A **struct** is a value type: a variable holds the value itself, not a
+reference to an object. Assigning a struct, or passing it to a function,
+copies it, so changing the copy never changes the original. Its fields are
+mutable, unless they are `readonly`. Two structs are equal when their
+fields are: the compiler writes `Equals` and `HashCode` for them
+([chapter 3](03-types.md#equality)).
+
+Why have both? A class is right for something with an identity, which
+several parts of a program share: a window, a file, an account. A struct is
+right for a small piece of data that is only its value: a point, a color,
+a date. Copying it is cheap, and nobody can change it behind your back.
+
+A struct is written like a class, with `struct`, and may have fields,
+properties, methods, constructors and indexers, and implement interfaces.
+It does not take part in inheritance:
+
+- its `:` lists interfaces only; a class there is error E0042;
+- nothing derives from a struct: naming one as a base is error E0042;
+- it cannot be `abstract`, and has no `protected` members (E0053).
+
+```text
+error[E0042]: `Point` is a struct, and a struct cannot be a base
+ --> main.bazz:2:16
+  |
+2 | class Point3 : Point { }
+  |                ^^^^^ nothing derives from a struct
+  |
+  = help: make `Point` a class to derive from it, or name an interface here
+```
+
+### Object initializers
+
+`new Point { x = 1, y = 2 }` is an **object initializer**: it creates a
+Point with the constructor that takes no arguments, then sets each field
+or property listed, as an assignment would. Each name must be a field or a
+property of the struct (E0010) that this code may set: a `readonly` field
+is E0014, a property with no `set` is E0049, a member it cannot see is
+E0021, and a value must fit its type (E0043). A name listed twice is E0018.
+The fields are separated by commas, with no comma after the last one.
+
+An object initializer works on a struct. On any other type it is error
+E0067:
+
+```text
+error[E0067]: an object initializer needs a struct
+ --> main.bazz:4:15
+  |
+4 | var box = new Box { size = 2 }
+  |               ^^^ `Box` is not a struct
+  |
+  = help: call a constructor, `new Box(...)`, and set the fields after it
+```
+
+## Enums
+
+```bazz
+enum Color {
+  Red,
+  Green,
+  Blue
+
+  public function ToHex() String {
+    return this switch {
+      Color.Red => "#f00",
+      Color.Green => "#0f0",
+      Color.Blue => "#00f"
+    }
+  }
+}
+
+enum Door { Open = 1, Closed = 2 }
+
+var c = Color.Green
+Console.WriteLine(c)                  // Green
+Console.WriteLine(c.ToInt())          // 1
+Console.WriteLine(Color.Red.ToHex())  // #f00
+```
+
+An **enum** is a type with a fixed list of named values, as in C#. You name
+a value through its type, `Color.Red`, and compare values with `==`. The
+values are separated by commas, with no comma after the last one, and
+their names are PascalCase.
+
+Every enum is backed by an Int. A value takes the number after the one
+before it, starting at 0, unless it says otherwise: `Open = 1`. A number
+written there must be an Int known at compile time, like a
+[constant](04-declarations.md#constants-const) (E0033, E0043).
+`value.ToInt()` gives the number; `ToString()` gives the name, `"Green"`,
+and is what `Console.WriteLine` prints.
+
+Unlike C#, an enum may declare methods, after its values. Inside one,
+`this` is the value the method was called on, so `Color.Red.ToHex()` runs
+`ToHex` with `this` equal to `Color.Red`. A method may also be `static`, and
+is then called through the type, as in `Color.Default()` for a
+`public static function Default() Color`. The values of an enum are
+public; its methods follow the rule of class members, private unless they
+say otherwise. A value carries no data of its own: it is a name and a
+number, nothing more.
+
+An enum has no constructor: `new Color()` is error E0047, and its values
+cannot be assigned (E0049). A [`switch`](05-statements-and-expressions.md#switch)
+over an enum is checked for the values it leaves out.
+
+## The members of Object
 
 Every class derives from `Object`, the root of every type
 ([chapter 3](03-types.md#object)), even when it names no base class. So
-every object has `ToString()`, which gives its text: `Point { x: 3, y: 4 }`
-by default. `Console.WriteLine(p)`, an interpolation `"{p}"` and
-`String.Format` all use it.
+every object has its three members: `ToString()`, which gives its text,
+`Point { x: 3, y: 4 }` by default; `Equals(other: Object?)`, which `==`
+calls, true by default only for the same object; and `HashCode()`, a
+number equal objects share. `Console.WriteLine(p)`, an interpolation
+`"{p}"` and `String.Format` all use `ToString`.
 
-A class chooses its own text by overriding it. It is an override like any
-other, so it says `override` (E0056 without it), keeps the signature
-`() String` (E0055) and stays `public` (E0040):
+A class chooses its own behavior by overriding them. Each is an override
+like any other, so it says `override` (E0056 without it), keeps the
+signature (E0055) and stays `public` (E0040):
 
 ```bazz
 class Point {
@@ -546,3 +785,10 @@ class Point {
 
 Console.WriteLine(new Point(3, 4))   // (3, 4)
 ```
+
+The signatures to keep are `ToString() String`,
+`Equals(other: Object?) Bool` and `HashCode() Int`. A class that overrides
+`Equals` should override `HashCode` too, so that two equal objects give the
+same number. A method with the same name and other parameters, such as
+`Equals(other: Point) Bool`, replaces nothing: it is an
+[overload](#methods), and needs no `override`.

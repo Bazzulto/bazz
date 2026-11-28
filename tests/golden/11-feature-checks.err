@@ -1,0 +1,79 @@
+warning[W0010]: this doc comment documents nothing
+ --> 11-feature-checks.bazz:3:1
+  |
+3 | /// Documents nothing: a blank line follows.
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no declaration follows it
+  |
+  = help: put it right before a declaration, or write `//` for an ordinary comment
+
+error[E0018]: `Twice` is declared twice
+ --> 11-feature-checks.bazz:9:10
+  |
+9 | function Twice(y: Int) Int { return y + y }       // same parameters
+  |          ^^^^^ the first `Twice` is on line 8
+  |
+  = help: overloads need different parameter types; give one of them another name, or other parameters
+
+error[E0062]: no overload of `Show` takes these arguments
+  --> 11-feature-checks.bazz:14:1
+   |
+14 | Show(true)                         // no overload takes a Bool
+   | ^^^^^^^^^^ this passes (Bool)
+   |
+   = help: call one of `Show(Int)` or `Show(Float)`
+
+error[E0061]: the call to `Pick` is ambiguous
+  --> 11-feature-checks.bazz:15:1
+   |
+15 | Pick(1, 2)                         // two overloads fit equally well
+   | ^^^^^^^^^^ more than one overload fits equally well
+   |
+   = help: convert an argument so that one fits best: `Pick(Int, Float)` or `Pick(Float, Int)`
+
+error[E0063]: `200` does not fit in an Int8
+  --> 11-feature-checks.bazz:17:19
+   |
+17 | var level: Int8 = 200              // too large for an Int8
+   |                   ^^^ an Int8 holds -128 to 127
+   |
+   = help: use a value in that range, or a wider type such as `Int`
+
+error[E0064]: `'ab'` holds 2 characters, but a Char holds one
+  --> 11-feature-checks.bazz:18:14
+   |
+18 | var letter = 'ab'                  // two characters
+   |              ^^^^ single quotes make one Char
+   |
+   = help: for text, use double quotes: "ab"
+
+warning[W0011]: this switch leaves out `Color.Blue`
+  --> 11-feature-checks.bazz:23:12
+   |
+23 | var name = c switch {              // Blue is missing
+   |            ^ a Color that no arm matches panics here
+   |
+   = help: add an arm for it, or `_ => ...` for every other value
+
+error[E0066]: `limit` cannot be a pattern
+  --> 11-feature-checks.bazz:28:23
+   |
+28 | var size = 2 switch { limit => "small", _ => "big" }   // not a constant
+   |                       ^^^^^ this is computed while the program runs
+   |
+   = help: a pattern is a constant, an enum value such as `Color.Red`, or `_`; compare other values with `if`
+
+error[E0065]: `base.Area` calls an abstract method
+  --> 11-feature-checks.bazz:35:55
+   |
+35 |   public override function Area() Float { return base.Area() }   // abstract
+   |                                                       ^^^^ `Shape.Area` has no body to run
+   |
+   = help: call `Area()` without `base.`, or give `Shape.Area` a body
+
+error[E0067]: an object initializer needs a struct
+  --> 11-feature-checks.bazz:42:15
+   |
+42 | var box = new Box { size = 2 }     // a class, not a struct
+   |               ^^^ `Box` is not a struct
+   |
+   = help: call a constructor, `new Box(...)`, and set the fields after it

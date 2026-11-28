@@ -37,6 +37,12 @@ it goes before trying the next. The checker uses it to find cycles.
 **Diagnostic.** A message about a problem in the program: a code, a message,
 a position and a hint.
 
+**Doc comment.** A `///` comment right before a declaration: its
+documentation, in Markdown, kept by the compiler with the declaration.
+
+**Enum.** A type with a fixed list of named values, such as
+`enum Color { Red, Green, Blue }`, each backed by an Int.
+
 **Error recovery.** Carrying on after a mistake, so one error does not hide
 the others.
 
@@ -55,6 +61,9 @@ of the program can reach anymore.
 
 **Grammar.** The rules that say how a language is written: a `while` is the
 word `while`, an expression, then a block.
+
+**Indexer.** A member declared as `this[key: K]: V` that makes `c[i]` work
+on objects of a class.
 
 **Interning.** Storing each distinct value once and handing out a number
 for it, so two values are equal exactly when their numbers are. The
@@ -85,6 +94,10 @@ reading (a phase) building on the one before.
 
 **Native code.** Machine instructions the processor runs directly.
 
+**Overload.** One of several functions or methods that share a name and
+differ in their parameter types. A call picks the one that fits its
+arguments best.
+
 **Panic mode.** The parser's state after a syntax error: it stays quiet
 until it reaches a `;` or `}`, so one mistake is reported once.
 
@@ -98,8 +111,11 @@ precedence climbing.
 **Precedence.** Which operator is applied first: `a + b * c` is
 `a + (b * c)` because `*` has higher precedence than `+`.
 
+**Property.** A member read and assigned like a field, whose `get` and
+`set` accessors decide what it holds: `Name: String { get; set; }`.
+
 **Qualified name.** A name with its namespace in front: `Net.Stream`,
-`Bazzulto.Net.Stream`.
+`MyApp.Net.Stream`.
 
 **Recursive descent.** A way to write a parser with one function per
 grammar rule; a rule that contains another calls its function.
@@ -127,6 +143,9 @@ a node, where a later stage writes what it found out.
 
 **Span.** A token's or node's position in the source file: where it starts
 and where it ends.
+
+**Struct.** A value type: assigning it or passing it copies it, and two
+are equal when their fields are.
 
 **Substitution.** Replacing type parameters with types: `List<T>` with
 `T = Int` is `List<Int>`.

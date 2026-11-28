@@ -1,9 +1,11 @@
-//! Declarations: a whole file, classes, interfaces, functions and constants.
+//! Declarations: a whole file, classes, structs, interfaces, enums,
+//! functions and constants.
 //!
 //! Entry point: `file`, called by `parse`. From there `item` decides, by the
 //! keyword after the modifiers, which declaration comes next. Anything that
-//! is not a declaration is a statement (`statements.rs`). The rules come
-//! from spec chapters 4, 6, 7 and 11.
+//! is not a declaration is a statement (`statements.rs`). What a class
+//! holds is in `members.rs`, and enums are in `enums.rs`. The rules come from spec chapters 4, 6, 7
+//! and 11.
 
 use super::modifiers::{Allowed, Body, Modifiers};
 use super::Parser;
@@ -109,12 +111,17 @@ impl<'source> Parser<'source> {
         );
     }
 
-    /// item = modifiers ( class | interface | function | const ) | statement
+    /// item = modifiers ( class | struct | interface | enum | function
+    ///                  | const ) | statement
     fn item(&mut self) -> Item {
         let start = self.peek().span;
         let modifiers = self.modifiers();
         let item = match self.peek_kind() {
-            TokenKind::Keyword(Keyword::Class) => Item::Class(self.class(modifiers, start)),
+            TokenKind::Keyword(Keyword::Class) => Item::Class(self.class(modifiers, start, false)),
+            TokenKind::Keyword(Keyword::Struct) => Item::Class(self.class(modifiers, start, true)),
+            TokenKind::Keyword(Keyword::Enum) => {
+                Item::Enum(self.enum_declaration(modifiers, start))
+            }
             TokenKind::Keyword(Keyword::Interface) => {
                 Item::Interface(self.interface(modifiers, start))
             }
@@ -150,18 +157,23 @@ impl<'source> Parser<'source> {
         item
     }
 
-    /// class = modifiers "class" name [ type-parameters ] [ bases ]
-    ///         { constraint } "{" { member } "}"
-    fn class(&mut self, modifiers: Modifiers, start: Span) -> Class {
+    /// class = modifiers ( "class" | "struct" ) name [ type-parameters ]
+    ///         [ bases ] { constraint } "{" { member } "}"
+    ///
+    /// A struct is written like a class (spec chapter 6, "Structs"), so one
+    /// function reads both. A struct cannot be abstract: nothing derives
+    /// from it, so nothing could provide what it leaves out.
+    fn class(&mut self, modifiers: Modifiers, start: Span, is_struct: bool) -> Class {
         self.check_modifiers(
             &modifiers,
             Allowed {
-                what: "a class",
+                what: if is_struct { "a struct" } else { "a class" },
                 visibility: true,
-                is_abstract: true,
+                is_abstract: !is_struct,
                 ..Allowed::NOTHING
             },
         );
+        let doc = self.take_doc(start);
         self.advance();
         let name = self.name("a class name");
         let type_parameters = self.type_parameters();
@@ -179,119 +191,15 @@ impl<'source> Parser<'source> {
             }
         }
         Class {
+            doc,
             visibility: modifiers.visibility,
-            is_abstract: modifiers.is_abstract.is_some(),
+            is_abstract: modifiers.is_abstract.is_some() && !is_struct,
+            is_struct,
             name,
             type_parameters,
             bases,
             constraints,
             members,
-            span: self.span_from(start),
-        }
-    }
-
-    /// member = modifiers ( field | method | constructor | const )
-    fn member(&mut self) -> Option<Member> {
-        let start = self.peek().span;
-        let modifiers = self.modifiers();
-        match self.peek_kind() {
-            TokenKind::Keyword(Keyword::Function) => {
-                self.check_modifiers(
-                    &modifiers,
-                    Allowed {
-                        what: "a method",
-                        visibility: true,
-                        is_static: true,
-                        is_abstract: true,
-                        is_override: true,
-                        ..Allowed::NOTHING
-                    },
-                );
-                let body = if modifiers.is_abstract.is_some() {
-                    Body::Forbidden("an abstract method has no body; derived classes provide it")
-                } else {
-                    Body::Required(
-                        "a method needs a body in `{ }`; mark it `abstract` if derived classes provide it",
-                    )
-                };
-                Some(Member::Method(self.function(&modifiers, start, body)))
-            }
-            TokenKind::Keyword(Keyword::New) => {
-                Some(Member::Constructor(self.constructor(&modifiers, start)))
-            }
-            TokenKind::Keyword(Keyword::Const) => Some(Member::Const(self.constant(
-                &modifiers,
-                start,
-                "a class constant",
-            ))),
-            TokenKind::Identifier => Some(Member::Field(self.field(&modifiers, start))),
-            _ => {
-                self.expected(
-                    "a field, a method, a constructor or a constant",
-                    "a class holds fields (`count: Int`), methods (`function Area() Float { ... }`), a constructor (`new(...) { ... }`) and constants",
-                );
-                None
-            }
-        }
-    }
-
-    /// field = name ":" type [ "=" expression ]
-    fn field(&mut self, modifiers: &Modifiers, start: Span) -> Field {
-        self.check_modifiers(
-            modifiers,
-            Allowed {
-                what: "a field",
-                visibility: true,
-                is_static: true,
-                is_readonly: true,
-                ..Allowed::NOTHING
-            },
-        );
-        let name = self.name("a field name");
-        let ty = if self.eat(TokenKind::Colon).is_some() {
-            self.ty()
-        } else {
-            self.expected(
-                "`:` and the field's type",
-                "a field always has a type: `count: Int` or `label: String = \"rect\"`",
-            );
-            self.error_type()
-        };
-        let value = self.eat(TokenKind::Equal).map(|_| self.expression());
-        Field {
-            visibility: modifiers.visibility,
-            is_static: modifiers.is_static.is_some(),
-            is_readonly: modifiers.is_readonly.is_some(),
-            name,
-            ty,
-            value,
-            span: self.span_from(start),
-        }
-    }
-
-    /// constructor = "new" parameters [ type ] block
-    fn constructor(&mut self, modifiers: &Modifiers, start: Span) -> Constructor {
-        self.check_modifiers(
-            modifiers,
-            Allowed {
-                what: "a constructor",
-                visibility: true,
-                ..Allowed::NOTHING
-            },
-        );
-        self.advance();
-        let parameters = self.parameters();
-        let result = if self.at(TokenKind::LeftBrace) {
-            None
-        } else {
-            Some(self.ty())
-        };
-        let body = self.block();
-        Constructor {
-            visibility: modifiers.visibility,
-            parameters,
-            result,
-            body,
             span: self.span_from(start),
         }
     }
@@ -311,6 +219,7 @@ impl<'source> Parser<'source> {
                 ..Allowed::NOTHING
             },
         );
+        let doc = self.take_doc(start);
         self.advance();
         let name = self.name("a constant name");
         let ty = self.eat(TokenKind::Colon).map(|_| self.ty());
@@ -324,6 +233,7 @@ impl<'source> Parser<'source> {
             self.error_expression()
         };
         Const {
+            doc,
             visibility: modifiers.visibility,
             name,
             ty,
@@ -333,7 +243,7 @@ impl<'source> Parser<'source> {
     }
 
     /// interface = modifiers "interface" name [ type-parameters ] [ bases ]
-    ///             { constraint } "{" { signature } "}"
+    ///             { constraint } "{" { signature | property } "}"
     fn interface(&mut self, modifiers: Modifiers, start: Span) -> Interface {
         self.check_modifiers(
             &modifiers,
@@ -343,52 +253,90 @@ impl<'source> Parser<'source> {
                 ..Allowed::NOTHING
             },
         );
+        let doc = self.take_doc(start);
         self.advance();
         let name = self.name("an interface name");
         let type_parameters = self.type_parameters();
         let bases = self.bases();
         let constraints = self.constraints();
-        let mut methods = Vec::new();
+        let (mut methods, mut properties) = (Vec::new(), Vec::new());
         if let Some(open) = self.expect_open_brace("an interface body") {
             while !self.at_block_end(open) {
                 let before = self.position;
-                let method_start = self.peek().span;
-                let method_modifiers = self.modifiers();
-                if self.at(TokenKind::Keyword(Keyword::Function)) {
-                    self.check_modifiers(
-                        &method_modifiers,
-                        Allowed {
-                            what: "an interface method",
-                            visibility: true,
-                            ..Allowed::NOTHING
-                        },
-                    );
-                    self.check_interface_method_visibility(
-                        modifiers.visibility,
-                        method_modifiers.visibility,
-                    );
+                let member_start = self.peek().span;
+                let member_modifiers = self.modifiers();
+                let what = match self.peek_kind() {
+                    TokenKind::Keyword(Keyword::Function) => "an interface method",
+                    TokenKind::Identifier => "an interface property",
+                    _ => {
+                        self.expected(
+                            "a method signature or a property",
+                            "an interface lists signatures only, such as `function Area() Float` or `Count: Int { get; }`",
+                        );
+                        self.end_of_statement();
+                        self.ensure_progress(before);
+                        continue;
+                    }
+                };
+                self.check_modifiers(
+                    &member_modifiers,
+                    Allowed {
+                        what,
+                        visibility: true,
+                        ..Allowed::NOTHING
+                    },
+                );
+                self.check_interface_method_visibility(
+                    modifiers.visibility,
+                    member_modifiers.visibility,
+                );
+                if what == "an interface method" {
                     methods.push(self.function(
-                        &method_modifiers,
-                        method_start,
+                        &member_modifiers,
+                        member_start,
                         Body::Forbidden("interface methods have no body; the classes that implement the interface provide it"),
                     ));
                 } else {
-                    self.expected(
-                        "a method signature",
-                        "an interface lists method signatures only, such as `function Area() Float`",
-                    );
+                    properties.push(self.interface_property(&member_modifiers, member_start));
                 }
                 self.end_of_statement();
                 self.ensure_progress(before);
             }
         }
         Interface {
+            doc,
             visibility: modifiers.visibility,
             name,
             type_parameters,
             bases,
             constraints,
             methods,
+            properties,
+            span: self.span_from(start),
+        }
+    }
+
+    /// interface-property = name ":" type "{" { ( "get" | "set" ) ";" } "}"
+    fn interface_property(&mut self, modifiers: &Modifiers, start: Span) -> Property {
+        let doc = self.take_doc(start);
+        let name = self.name("a property name");
+        let ty = if self.eat(TokenKind::Colon).is_some() {
+            self.ty()
+        } else {
+            self.expected(
+                "`:` and the type",
+                "a property has a type: `Count: Int { get; }`",
+            );
+            self.error_type()
+        };
+        let body = self.property_body(false);
+        Property {
+            doc,
+            visibility: modifiers.visibility,
+            is_static: false,
+            name,
+            ty,
+            body,
             span: self.span_from(start),
         }
     }
@@ -484,7 +432,13 @@ impl<'source> Parser<'source> {
 
     /// function = "function" name [ type-parameters ] parameters [ type ]
     ///            { constraint } [ block ]
-    fn function(&mut self, modifiers: &Modifiers, start: Span, body_rule: Body) -> Function {
+    pub(super) fn function(
+        &mut self,
+        modifiers: &Modifiers,
+        start: Span,
+        body_rule: Body,
+    ) -> Function {
+        let doc = self.take_doc(start);
         self.advance();
         let name = self.name("a function name");
         let type_parameters = self.type_parameters();
@@ -533,6 +487,7 @@ impl<'source> Parser<'source> {
         };
 
         Function {
+            doc,
             visibility: modifiers.visibility,
             is_static: modifiers.is_static.is_some(),
             is_abstract: modifiers.is_abstract.is_some(),
@@ -557,7 +512,7 @@ impl<'source> Parser<'source> {
         } else {
             self.expected(
                 "`:`",
-                "a constraint names the interfaces a type parameter needs: `where T : Comparable<T>`",
+                "a constraint names the interfaces a type parameter needs: `where T : IComparable<T>`",
             );
         }
         Constraint {
@@ -583,7 +538,7 @@ impl<'source> Parser<'source> {
     }
 
     /// parameters = "(" [ name ":" type { "," name ":" type } ] ")"
-    fn parameters(&mut self) -> Vec<Parameter> {
+    pub(super) fn parameters(&mut self) -> Vec<Parameter> {
         let Some(open) = self.expect(
             TokenKind::LeftParen,
             "`(`",
@@ -591,30 +546,7 @@ impl<'source> Parser<'source> {
         ) else {
             return Vec::new();
         };
-        let parameters = self.comma_list(open, TokenKind::RightParen, |parser| {
-            let start = parser.peek().span;
-            // `params` is a contextual keyword: a modifier only when a
-            // parameter name follows it, so it stays a valid name.
-            let params = (parser.at_word("params")
-                && parser.peek_at(1).kind == TokenKind::Identifier)
-                .then(|| parser.advance().span);
-            let name = parser.name("a parameter name");
-            let ty = if parser.eat(TokenKind::Colon).is_some() {
-                parser.ty()
-            } else {
-                parser.expected(
-                    "`:` and the parameter's type",
-                    "function parameters always have a type: `x: Int`",
-                );
-                parser.error_type()
-            };
-            Parameter {
-                params,
-                name,
-                ty: Some(ty),
-                span: parser.span_from(start),
-            }
-        });
+        let parameters = self.comma_list(open, TokenKind::RightParen, Parser::parameter);
         // `params` collects the arguments left over, so only the last
         // parameter can have it, and so only one.
         let last = parameters.len().saturating_sub(1);
@@ -633,6 +565,31 @@ impl<'source> Parser<'source> {
         }
         parameters
     }
+
+    /// parameter = [ "params" ] name ":" type
+    pub(super) fn parameter(&mut self) -> Parameter {
+        let start = self.peek().span;
+        // `params` is a contextual keyword: a modifier only when a
+        // parameter name follows it, so it stays a valid name.
+        let params = (self.at_word("params") && self.peek_at(1).kind == TokenKind::Identifier)
+            .then(|| self.advance().span);
+        let name = self.name("a parameter name");
+        let ty = if self.eat(TokenKind::Colon).is_some() {
+            self.ty()
+        } else {
+            self.expected(
+                "`:` and the parameter's type",
+                "function parameters always have a type: `x: Int`",
+            );
+            self.error_type()
+        };
+        Parameter {
+            params,
+            name,
+            ty: Some(ty),
+            span: self.span_from(start),
+        }
+    }
 }
 
 /// The span of a top-level item, whatever kind it is.
@@ -641,6 +598,7 @@ fn item_span(item: &Item) -> Span {
         Item::Function(function) => function.span,
         Item::Class(class) => class.span,
         Item::Interface(interface) => interface.span,
+        Item::Enum(declaration) => declaration.span,
         Item::Statement(statement) => statement.span,
     }
 }

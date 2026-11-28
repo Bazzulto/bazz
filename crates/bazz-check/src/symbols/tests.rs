@@ -37,7 +37,7 @@ fn a_member_belongs_to_the_namespace_of_its_class() {
 fn members_are_found_through_bases_and_interfaces() {
     let result = run(&[(
         "main.bazz",
-        "interface Named {\n  function Name() String\n}\nclass Base {\n  protected size: Int\n}\nclass Derived : Base, Named {\n  public function Name() String { return \"d\" }\n}\n",
+        "interface INamed {\n  function Name() String\n}\nclass Base {\n  protected size: Int\n}\nclass Derived : Base, INamed {\n  public function Name() String { return \"d\" }\n}\n",
     )]);
     let program = &result.program;
     let derived = resolved(&result, 0, "Derived", 0).unwrap();

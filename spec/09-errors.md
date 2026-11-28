@@ -162,6 +162,15 @@ var r = Divide(1, 0).MapError(e => new Error("calc: " + e.Message))
 | `OrPanic(message)` | the value | a [panic](10-panics.md) with `message: error text` |
 | `MapError(f)` | the same result | the result with its Error replaced by `f(error)` |
 
+A function whose only result is `Error`, such as `function Save() Error`,
+returns an `Error?`: there is no value next to it. `.Try()` and
+`.OrPanic(message)` work on it too; `.OrPanic` then gives nothing, and only
+stops the program when there is an Error:
+
+```bazz
+Save().OrPanic("cannot save the settings")
+```
+
 `MapError` is how you add context to an error before passing it on:
 
 ```bazz

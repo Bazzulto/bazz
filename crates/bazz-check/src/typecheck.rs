@@ -16,8 +16,12 @@
 //! - `statements`, `targets`, `expressions` and `inference`: the walk
 //!   through the bodies, what an assignment may change, and the values
 //!   that take their type from where they go;
-//! - `calls`, `members` and `library`: calls, the members of a value, and
-//!   the built-in library (the one place that knows its names);
+//! - `calls`, `overloads`, `members`, `properties` and `library`: calls
+//!   and the overload they mean, the members of a value, properties and
+//!   indexers, and the built-in library (the one place that knows its
+//!   names);
+//! - `numbers`, `switch` and `enums`: sized numbers, `switch`, and the
+//!   values of enums;
 //! - `relations`: when a type fits another, and generic substitution;
 //! - `narrowing` and `unstable`: what the checks in `if` conditions tell
 //!   about `null`, and which variables they cannot tell about;
@@ -36,16 +40,21 @@ mod calls;
 mod classes;
 mod constants;
 mod constructors;
+mod enums;
 mod expressions;
 mod implementations;
 mod inference;
 mod library;
 mod members;
 mod narrowing;
+mod numbers;
+mod overloads;
+mod properties;
 mod relations;
 mod report;
 mod signatures;
 mod statements;
+mod switch;
 mod targets;
 mod unstable;
 
@@ -59,7 +68,7 @@ use crate::symbols::{FileId, NamespaceId, Symbol, SymbolId, SymbolKind, Visibili
 use crate::types::{Type, TypeId};
 use crate::{Context, ParsedFile, MAIN};
 
-pub(crate) use library::LIBRARY_TYPES;
+pub(crate) use library::{library_interfaces, library_type, LIBRARY_TYPES};
 pub(crate) use narrowing::Nullness;
 pub(crate) use signatures::Tables;
 
@@ -68,7 +77,9 @@ pub(crate) fn check_types(files: &[ParsedFile], context: &mut Context) {
     let mut checker = Checker::new(context, files, tables);
     checker.constants();
     checker.written_type_constraints();
+    checker.same_parameters();
     checker.classes();
+    checker.enums();
     // The script first: a function may read any variable of the script,
     // wherever it is declared, so every one needs its type before the
     // bodies of the declarations are checked.
@@ -94,6 +105,7 @@ pub(crate) fn check_types(files: &[ParsedFile], context: &mut Context) {
             match item {
                 Item::Function(function) => checker.function(function),
                 Item::Class(class) => checker.class_bodies(class),
+                Item::Enum(declaration) => checker.enum_bodies(declaration),
                 Item::Interface(_) | Item::Statement(_) => {}
             }
         }
@@ -160,6 +172,9 @@ pub(crate) struct Checker<'a> {
     pub(crate) known: HashMap<SymbolId, Nullness>,
     /// The statement being checked, quoted by some help lines.
     pub(crate) statement: Span,
+    /// The lambdas being checked, innermost last. Inside one, only the
+    /// variables it declares narrow (`narrowing`).
+    pub(crate) lambdas: Vec<Span>,
 }
 
 impl<'a> Checker<'a> {
@@ -202,6 +217,7 @@ impl<'a> Checker<'a> {
             frames: Vec::new(),
             known: HashMap::new(),
             statement: Span::new(0, 0),
+            lambdas: Vec::new(),
         }
     }
 
@@ -294,6 +310,7 @@ impl<'a> Checker<'a> {
                 symbol: class,
                 arguments,
             },
+            SymbolKind::Enum(_) => Type::Enum(class),
             _ => Type::Class {
                 symbol: class,
                 arguments,
@@ -339,6 +356,16 @@ impl<'a> Checker<'a> {
                     self.function(method);
                 }
                 Member::Constructor(constructor) => self.constructor(class, constructor),
+                Member::Property(property) => {
+                    self.is_static = property.is_static;
+                    let ty = self.written(&property.ty);
+                    let name = self.text(property.name);
+                    self.accessors(name, &property.body, ty);
+                }
+                Member::Indexer(indexer) => {
+                    let ty = self.written(&indexer.ty);
+                    self.accessors("the indexer", &indexer.body, ty);
+                }
                 Member::Const(_) => {}
             }
         }

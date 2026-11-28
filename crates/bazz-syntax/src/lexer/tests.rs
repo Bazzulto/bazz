@@ -9,14 +9,14 @@ use crate::token::TokenKind::*;
 /// The kinds of the tokens of `source`, for tests that only care about
 /// the sequence. Fails if the lexer reports anything.
 fn kinds(source: &str) -> Vec<TokenKind> {
-    let (tokens, diagnostics) = lex(source);
+    let (tokens, _, diagnostics) = lex(source);
     assert!(diagnostics.is_empty(), "unexpected: {diagnostics:?}");
     tokens.iter().map(|token| token.kind).collect()
 }
 
 /// The source text of each token, without the final EndOfFile.
 fn texts(source: &str) -> Vec<&str> {
-    let (tokens, _) = lex(source);
+    let (tokens, _, _) = lex(source);
     tokens[..tokens.len() - 1]
         .iter()
         .map(|token| token.span.text(source))
@@ -25,7 +25,7 @@ fn texts(source: &str) -> Vec<&str> {
 
 /// Every diagnostic of `source`, rendered as the CLI prints it.
 fn rendered(source: &str) -> String {
-    let (_, diagnostics) = lex(source);
+    let (_, _, diagnostics) = lex(source);
     diagnostics
         .iter()
         .map(|diagnostic| diagnostic.render("main.bazz", source))
@@ -35,7 +35,7 @@ fn rendered(source: &str) -> String {
 
 fn codes(source: &str) -> Vec<&'static str> {
     lex(source)
-        .1
+        .2
         .iter()
         .map(|diagnostic| diagnostic.code)
         .collect()
@@ -84,7 +84,7 @@ fn contextual_keywords_are_names() {
 #[test]
 fn a_span_covers_exactly_its_token() {
     let source = "var year = 2026";
-    let (tokens, _) = lex(source);
+    let (tokens, _, _) = lex(source);
     assert_eq!(tokens[1].span, Span::new(4, 8));
     assert_eq!(tokens[3].span.text(source), "2026");
 }
@@ -248,7 +248,7 @@ fn braces_inside_an_interpolation_are_counted() {
     // The `}` after `1` closes the object; only the last one closes the
     // interpolation.
     let source = "\"{new { a = 1 }.a}\"";
-    let (tokens, diagnostics) = lex(source);
+    let (tokens, _, diagnostics) = lex(source);
     assert!(diagnostics.is_empty());
     let interpolation_ends = tokens
         .iter()
@@ -294,7 +294,7 @@ fn an_unknown_escape_is_e0003() {
 
 #[test]
 fn a_string_must_close_on_its_line() {
-    let (tokens, diagnostics) = lex("var s = \"open\nvar t = 1");
+    let (tokens, _, diagnostics) = lex("var s = \"open\nvar t = 1");
     assert_eq!(diagnostics.len(), 1);
     assert_eq!(diagnostics[0].code, "E0002");
     // The next line is code again: `var t = 1` lexes normally.
@@ -311,7 +311,7 @@ fn an_empty_interpolation_is_e0005() {
 
 #[test]
 fn an_interpolation_must_close_on_its_line() {
-    let (tokens, diagnostics) = lex("var s = \"{x\nvar t = 1");
+    let (tokens, _, diagnostics) = lex("var s = \"{x\nvar t = 1");
     assert_eq!(
         diagnostics.iter().map(|d| d.code).collect::<Vec<_>>(),
         vec!["E0005"],
@@ -329,7 +329,7 @@ fn a_block_comment_must_close() {
 
 #[test]
 fn an_unexpected_character_is_reported_and_skipped() {
-    let (tokens, diagnostics) = lex("var # x = 1");
+    let (tokens, _, diagnostics) = lex("var # x = 1");
     assert_eq!(diagnostics.len(), 1);
     assert_eq!(diagnostics[0].code, "E0001");
     // Everything after the `#` is still lexed.
@@ -340,7 +340,6 @@ fn an_unexpected_character_is_reported_and_skipped() {
 #[test]
 fn a_single_ampersand_suggests_double() {
     assert!(rendered("a & b").contains("Bazz writes \"and\" as `&&`"));
-    assert!(rendered("'x'").contains("strings use double quotes"));
 }
 
 #[test]
@@ -531,7 +530,7 @@ fn the_valid_golden_programs_have_no_lexical_errors() {
         "09-type-checks",
     ] {
         let source = golden(&format!("{name}.bazz"));
-        let (tokens, diagnostics) = lex(&source);
+        let (tokens, _, diagnostics) = lex(&source);
         assert!(diagnostics.is_empty(), "{name}: {diagnostics:?}");
         assert_eq!(tokens.last().map(|token| token.kind), Some(EndOfFile));
     }
@@ -543,7 +542,7 @@ fn golden_10_starts_with_the_lexer_diagnostics() {
     // come first (E0006, E0007); the parser adds E0008 after them.
     let source = golden("10-literal-errors.bazz");
     let expected = golden("10-literal-errors.err");
-    let (_, diagnostics) = lex(&source);
+    let (_, _, diagnostics) = lex(&source);
     let ours = diagnostics
         .iter()
         .map(|diagnostic| diagnostic.render("10-literal-errors.bazz", &source))
@@ -555,3 +554,5 @@ fn golden_10_starts_with_the_lexer_diagnostics() {
     );
     assert_eq!(diagnostics.len(), 4);
 }
+
+mod characters;

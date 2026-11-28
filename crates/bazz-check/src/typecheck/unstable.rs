@@ -14,7 +14,8 @@
 use std::collections::HashSet;
 
 use bazz_syntax::ast::{
-    Expression, ExpressionKind, Item, LambdaBody, Member, Statement, StatementKind, StringPart,
+    Block, Expression, ExpressionKind, Indexer, Item, LambdaBody, Member, Pattern, Property,
+    PropertyBody, Statement, StatementKind, StringPart,
 };
 
 use crate::symbols::SymbolId;
@@ -54,14 +55,25 @@ pub(crate) fn unstable_variables(files: &[ParsedFile], context: &Context) -> Has
                 }
                 Item::Class(class) => {
                     for member in &class.members {
-                        let body = match member {
-                            Member::Method(method) => method.body.as_ref(),
-                            Member::Constructor(constructor) => Some(&constructor.body),
-                            _ => None,
+                        let bodies: Vec<&Block> = match member {
+                            Member::Method(method) => method.body.iter().collect(),
+                            Member::Constructor(constructor) => vec![&constructor.body],
+                            Member::Property(Property { body, .. })
+                            | Member::Indexer(Indexer { body, .. }) => accessor_bodies(body),
+                            Member::Field(_) | Member::Const(_) => Vec::new(),
                         };
-                        if let Some(body) = body {
+                        for body in bodies {
                             assignments(&body.statements, false, &mut mark);
                         }
+                    }
+                }
+                Item::Enum(declaration) => {
+                    for body in declaration
+                        .methods
+                        .iter()
+                        .filter_map(|method| method.body.as_ref())
+                    {
+                        assignments(&body.statements, false, &mut mark);
                     }
                 }
                 Item::Interface(_) => {}
@@ -69,6 +81,18 @@ pub(crate) fn unstable_variables(files: &[ParsedFile], context: &Context) -> Has
         }
     }
     unstable
+}
+
+/// The blocks of the accessors of a property or an indexer.
+pub(crate) fn accessor_bodies(body: &PropertyBody) -> Vec<&Block> {
+    match body {
+        PropertyBody::Accessors { get, set } => get
+            .iter()
+            .chain(set)
+            .filter_map(|accessor| accessor.body.as_ref())
+            .collect(),
+        PropertyBody::Expression(_) => Vec::new(),
+    }
 }
 
 /// Calls `visit` with the target of every assignment in `list`, and
@@ -161,12 +185,23 @@ fn expression(value: &Expression, visit: &mut dyn FnMut(&Expression, bool)) {
         }
         ExpressionKind::List(items) | ExpressionKind::Tuple(items) => each(items, visit),
         ExpressionKind::New { arguments, .. } => each(arguments, visit),
-        ExpressionKind::AnonymousObject(fields) | ExpressionKind::DynamicObject(fields) => {
+        ExpressionKind::AnonymousObject(fields)
+        | ExpressionKind::DynamicObject(fields)
+        | ExpressionKind::Initializer { fields, .. } => {
             for field in fields {
                 expression(&field.value, visit);
             }
         }
         ExpressionKind::Parenthesized(inner) => expression(inner, visit),
+        ExpressionKind::Switch { subject, arms } => {
+            expression(subject, visit);
+            for arm in arms {
+                if let Pattern::Value(pattern) = &arm.pattern {
+                    expression(pattern, visit);
+                }
+                expression(&arm.value, visit);
+            }
+        }
         _ => {}
     }
 }

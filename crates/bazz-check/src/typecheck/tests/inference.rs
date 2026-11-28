@@ -116,3 +116,10 @@ fn constants_are_known_at_compile_time_e0033() {
     assert_eq!(codes(&cycle), ["E0033"]);
     assert_eq!(script_codes("const MAX = 3\nMAX = 4\n"), ["E0049"]);
 }
+
+#[test]
+fn ints_and_floats_together_make_floats() {
+    assert_eq!(type_of("var xs = [1, 2.5]\n", "[1, 2.5]"), "List<Float>");
+    assert_eq!(type_of("var xs = [2.5, 1]\n", "[2.5, 1]"), "List<Float>");
+    assert_eq!(script_codes("var xs = [1, \"a\"]\n"), ["E0043"]);
+}

@@ -62,11 +62,21 @@ pub struct Symbol {
 #[derive(Clone, Debug)]
 pub enum SymbolKind {
     Namespace(NamespaceId),
+    /// A class or a struct (`ClassInfo::is_struct`).
     Class(ClassInfo),
     Interface(ClassInfo),
+    /// An enum: its values and its methods are its members.
+    Enum(ClassInfo),
+    /// `Red` in `enum Color { Red, Green }`.
+    EnumValue,
     Function,
     Method,
     Field,
+    /// `Name: String { get; set; }`, in a class, a struct or an interface.
+    Property,
+    /// `this[index: Int]: T { ... }`. It is a member called `this`, a
+    /// name no other member can have, since `this` is a keyword.
+    Indexer,
     Const,
     TypeParameter,
     /// A `var`, or the variable of a `for`.
@@ -79,16 +89,20 @@ pub enum SymbolKind {
     BuiltinType,
 }
 
-/// What a class or an interface holds. An interface uses `interfaces` for
-/// the interfaces it extends and never has a `base`.
+/// What a class, a struct, an interface or an enum holds. An interface
+/// uses `interfaces` for the interfaces it extends and never has a `base`.
 #[derive(Clone, Debug, Default)]
 pub struct ClassInfo {
     pub type_parameters: Vec<SymbolId>,
-    /// Fields, methods and constants by name. The constructor has no name
-    /// to look up, so it is not here.
+    /// Fields, properties, methods and constants by name, and the indexer
+    /// as `this`. A name with several overloads maps to the first one; the
+    /// others are in `Program::overloads`. The constructor has no name to
+    /// look up, so it is not here.
     pub members: HashMap<String, SymbolId>,
     pub base: Option<SymbolId>,
     pub interfaces: Vec<SymbolId>,
+    /// A struct: a value type, which neither inherits nor is inherited.
+    pub is_struct: bool,
 }
 
 /// A namespace: every file that starts with the same `namespace` line.
@@ -126,6 +140,10 @@ pub struct Program {
     pub symbol_types: HashMap<SymbolId, TypeId>,
     /// The signature of every function and method (phase C).
     pub signatures: HashMap<SymbolId, Signature>,
+    /// The functions and methods that share a name (spec chapter 4,
+    /// "Overloading"), keyed by the first one, which is the one name lookup
+    /// finds. Each list holds the first one too, in source order.
+    pub overloads: HashMap<SymbolId, Vec<SymbolId>>,
 }
 
 impl Program {
@@ -140,12 +158,23 @@ impl Program {
             expression_types: HashMap::new(),
             symbol_types: HashMap::new(),
             signatures: HashMap::new(),
+            overloads: HashMap::new(),
         };
         for name in crate::typecheck::LIBRARY_TYPES {
             let id = program.add(builtin(name, SymbolKind::BuiltinType));
             program.library.insert(name, id);
         }
+        crate::typecheck::library_interfaces(&mut program);
         program
+    }
+
+    /// Every function or method called like `symbol`: its overloads, or
+    /// just itself.
+    pub fn overloads_of(&self, symbol: SymbolId) -> Vec<SymbolId> {
+        self.overloads
+            .get(&symbol)
+            .cloned()
+            .unwrap_or_else(|| vec![symbol])
     }
 
     pub(crate) fn add(&mut self, symbol: Symbol) -> SymbolId {
@@ -212,19 +241,28 @@ impl Program {
         }
     }
 
-    /// The class or interface data of a symbol, if it is one.
+    /// The class, struct, interface or enum data of a symbol, if it is one.
     pub fn class_info(&self, id: SymbolId) -> Option<&ClassInfo> {
         match &self.symbol(id).kind {
-            SymbolKind::Class(info) | SymbolKind::Interface(info) => Some(info),
+            SymbolKind::Class(info) | SymbolKind::Interface(info) | SymbolKind::Enum(info) => {
+                Some(info)
+            }
             _ => None,
         }
     }
 
     pub(crate) fn class_info_mut(&mut self, id: SymbolId) -> Option<&mut ClassInfo> {
         match &mut self.symbol_mut(id).kind {
-            SymbolKind::Class(info) | SymbolKind::Interface(info) => Some(info),
+            SymbolKind::Class(info) | SymbolKind::Interface(info) | SymbolKind::Enum(info) => {
+                Some(info)
+            }
             _ => None,
         }
+    }
+
+    /// Is this symbol a struct?
+    pub fn is_struct(&self, id: SymbolId) -> bool {
+        self.class_info(id).is_some_and(|info| info.is_struct)
     }
 
     /// May code in `class` (if any) of namespace `from` see a declaration
@@ -282,7 +320,7 @@ impl Program {
     }
 }
 
-fn builtin(name: &str, kind: SymbolKind) -> Symbol {
+pub(crate) fn builtin(name: &str, kind: SymbolKind) -> Symbol {
     Symbol {
         name: name.to_string(),
         kind,

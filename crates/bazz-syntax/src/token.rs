@@ -34,6 +34,9 @@ pub enum TokenKind {
     Integer,
     /// `3.14`. A dot must have a digit on both sides, so `0..3` stays a range.
     Float,
+    /// `'a'` or `'\n'`: one character. The span keeps the quotes and any
+    /// escape as written; the parser decodes it.
+    Char,
 
     // Strings. A string is not one token but a small sequence, so the parser
     // sees the expressions inside `{...}` as ordinary tokens with their own
@@ -110,12 +113,28 @@ pub enum TokenKind {
     EndOfFile,
 }
 
+/// A run of `///` lines: the documentation of the declaration after it
+/// (spec chapter 2, "Doc comments").
+///
+/// It is not a token. The parser never sees it in the token list, where it
+/// would have to be skipped at every turn; the lexer hands the doc comments
+/// over in a list of their own, and the parser attaches each one to the
+/// declaration that starts right after it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DocComment {
+    /// From the first `///` to the end of the last line.
+    pub span: Span,
+    /// The text of each line, without the `///` and one space after it.
+    pub lines: Vec<String>,
+}
+
 /// The reserved words of Bazz. You cannot use them as names.
 ///
-/// `as`, `where` and `dynamic` are not here on purpose: they only mean
-/// something in one place (`import A.B as C`, `where T : Comparable<T>`,
-/// `new dynamic {}`), so they stay usable as names everywhere else. These are
-/// called contextual keywords.
+/// `as`, `where`, `dynamic`, `params`, `get` and `set` are not here on
+/// purpose: they only mean something in one place (`import A.B as C`,
+/// `where T : IComparable<T>`, `new dynamic {}`, a `params` parameter, the
+/// accessors of a property), so they stay usable as names everywhere else.
+/// These are called contextual keywords.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Keyword {
     Abstract,
@@ -126,6 +145,7 @@ pub enum Keyword {
     Continue,
     Defer,
     Else,
+    Enum,
     False,
     For,
     Function,
@@ -144,6 +164,8 @@ pub enum Keyword {
     Readonly,
     Return,
     Static,
+    Struct,
+    Switch,
     This,
     True,
     Typeof,
@@ -154,7 +176,7 @@ pub enum Keyword {
 impl Keyword {
     /// Every keyword with its spelling. One table, used in both directions,
     /// so the two can never disagree.
-    const ALL: [(Keyword, &'static str); 31] = [
+    const ALL: [(Keyword, &'static str); 34] = [
         (Keyword::Abstract, "abstract"),
         (Keyword::Base, "base"),
         (Keyword::Break, "break"),
@@ -163,6 +185,7 @@ impl Keyword {
         (Keyword::Continue, "continue"),
         (Keyword::Defer, "defer"),
         (Keyword::Else, "else"),
+        (Keyword::Enum, "enum"),
         (Keyword::False, "false"),
         (Keyword::For, "for"),
         (Keyword::Function, "function"),
@@ -181,6 +204,8 @@ impl Keyword {
         (Keyword::Readonly, "readonly"),
         (Keyword::Return, "return"),
         (Keyword::Static, "static"),
+        (Keyword::Struct, "struct"),
+        (Keyword::Switch, "switch"),
         (Keyword::This, "this"),
         (Keyword::True, "true"),
         (Keyword::Typeof, "typeof"),

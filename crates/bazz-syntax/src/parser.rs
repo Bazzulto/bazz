@@ -13,15 +13,19 @@
 //! on. All the functions are methods of one `Parser`, but they live in
 //! several files, one per part of the grammar, from the top down:
 //!
-//! 1. `parser/declarations.rs`: the file, classes, interfaces, functions,
-//!    constants, parameters and generics.
+//! 1. `parser/declarations.rs`: the file, classes, structs, interfaces,
+//!    functions, constants, parameters and generics; `parser/members.rs`:
+//!    what a class holds (fields, properties, indexers, constructors);
+//!    `parser/enums.rs`: enums.
 //! 2. `parser/modifiers.rs`: `public`, `static`, `readonly` and the rest,
-//!    and which declaration accepts which.
+//!    and which declaration accepts which; `parser/docs.rs`: the `///`
+//!    comments each declaration takes.
 //! 3. `parser/statements.rs`: `var`, `if`, loops, `defer`, `import`,
 //!    assignments and blocks.
 //! 4. `parser/expressions.rs`: *Pratt parsing* for operators (`binary`,
-//!    `unary`, `postfix`), the operands (`primary`), lambdas and `new`.
-//! 5. `parser/literals.rs`: numbers and strings.
+//!    `unary`, `postfix`), the operands (`primary`), lambdas and `new`;
+//!    `parser/switch.rs`: the `switch` expression and its patterns.
+//! 5. `parser/literals.rs`: numbers, characters and strings.
 //! 6. `parser/types.rs`: `Int`, `List<T>`, `T?`, tuples, function types.
 //!
 //! This file holds what they all share: the `Parser` itself and the small
@@ -46,13 +50,17 @@ use crate::ast::*;
 use crate::diagnostic::Diagnostic;
 use crate::lexer::lex;
 use crate::span::Span;
-use crate::token::{Token, TokenKind};
+use crate::token::{DocComment, Token, TokenKind};
 
 mod declarations;
+mod docs;
+mod enums;
 mod expressions;
 mod literals;
+mod members;
 mod modifiers;
 mod statements;
+mod switch;
 mod types;
 
 /// Lexes and parses the text of one file.
@@ -62,15 +70,19 @@ mod types;
 /// lexer and the parser come back together, in source order, which is how
 /// people read them.
 pub fn parse(source: &str) -> (File, Vec<Diagnostic>) {
-    let (tokens, mut diagnostics) = lex(source);
+    let (tokens, docs, mut diagnostics) = lex(source);
+    let used_docs = vec![false; docs.len()];
     let mut parser = Parser {
         source,
         tokens,
         position: 0,
         diagnostics: Vec::new(),
         recovering: false,
+        docs,
+        used_docs,
     };
     let file = parser.file();
+    parser.unused_docs();
     diagnostics.extend(parser.diagnostics);
     // A stable sort: at the same position, the lexer's report stays first.
     diagnostics.sort_by_key(|diagnostic| diagnostic.span.start);
@@ -88,6 +100,9 @@ struct Parser<'source> {
     /// reached a `;` or `}` to start fresh from. While it is set,
     /// `syntax_error` stays quiet.
     recovering: bool,
+    /// The doc comments of the file, and which ones a declaration took.
+    docs: Vec<DocComment>,
+    used_docs: Vec<bool>,
 }
 
 impl<'source> Parser<'source> {
@@ -415,6 +430,7 @@ impl<'source> Parser<'source> {
             TokenKind::EndOfFile => "end of file".to_string(),
             TokenKind::Identifier => format!("the name `{text}`"),
             TokenKind::Integer | TokenKind::Float => format!("the number `{text}`"),
+            TokenKind::Char => format!("the character {text}"),
             TokenKind::StringStart => "a string".to_string(),
             _ => format!("`{text}`"),
         }

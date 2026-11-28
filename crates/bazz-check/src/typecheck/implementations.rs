@@ -46,19 +46,21 @@ impl Checker<'_> {
                 .class_info(ancestor)
                 .expect("a class")
                 .clone();
-            for (name, &member) in &info.members {
-                let is_abstract = self
-                    .tables
-                    .functions
-                    .get(&member)
-                    .is_some_and(|(_, function)| function.is_abstract);
-                if is_abstract
-                    && ancestor != class
-                    && self
-                        .implementation(class, name)
-                        .is_none_or(|found| found == member)
-                {
-                    missing.push(format!("{}.{name}", self.name_of(ancestor)));
+            for (name, &first) in &info.members {
+                for member in self.context.program.overloads_of(first) {
+                    let is_abstract = self
+                        .tables
+                        .functions
+                        .get(&member)
+                        .is_some_and(|(_, function)| function.is_abstract);
+                    if is_abstract
+                        && ancestor != class
+                        && self
+                            .implementation(class, member)
+                            .is_none_or(|found| found == member)
+                    {
+                        missing.push(format!("{}.{name}", self.name_of(ancestor)));
+                    }
                 }
             }
             self.all_interfaces(&info.interfaces, &mut interfaces);
@@ -72,10 +74,16 @@ impl Checker<'_> {
                 .clone();
             let mut names: Vec<_> = info.members.iter().collect();
             names.sort();
-            for (name, &required) in names {
-                match self.implementation(class, name) {
-                    None => missing.push(format!("{}.{name}", self.name_of(interface))),
-                    Some(found) => self.implements(class, found, required, &mut missing),
+            for (name, &first) in names {
+                for required in self.context.program.overloads_of(first) {
+                    let found = match self.context.program.symbol(required).kind {
+                        SymbolKind::Property => self.property_implementation(class, required),
+                        _ => self.implementation(class, required),
+                    };
+                    match found {
+                        None => missing.push(format!("{}.{name}", self.name_of(interface))),
+                        Some(found) => self.implements(class, found, required, &mut missing),
+                    }
                 }
             }
         }
@@ -111,16 +119,69 @@ impl Checker<'_> {
         }
     }
 
-    /// The method of `class` or of its base classes called `name`.
-    pub(crate) fn implementation(&self, class: SymbolId, name: &str) -> Option<SymbolId> {
+    /// The method of `class` or of its base classes with the name and the
+    /// parameters of `required`, an abstract or interface method. Its
+    /// result is checked by whoever asks: a different one is an override
+    /// that does not match (E0055), or a method still missing (E0057).
+    pub(crate) fn implementation(
+        &mut self,
+        class: SymbolId,
+        required: SymbolId,
+    ) -> Option<SymbolId> {
+        let name = self.name_of(required).to_string();
+        let own = self
+            .context
+            .program
+            .class_info(class)
+            .and_then(|info| info.members.get(&name).copied())
+            .map(|first| self.context.program.overloads_of(first))
+            .unwrap_or_default();
+        let candidates = [own, self.in_base_classes(class, &name)].concat();
+        candidates.into_iter().find(|&candidate| {
+            matches!(
+                self.context.program.symbol(candidate).kind,
+                SymbolKind::Method
+            ) && self.same_parameters_as(class, candidate, required)
+        })
+    }
+
+    /// The property of `class` or of its base classes that implements the
+    /// interface property `required`: the same name, and the same type
+    /// once the interface's type arguments are filled in.
+    fn property_implementation(&mut self, class: SymbolId, required: SymbolId) -> Option<SymbolId> {
+        let name = self.name_of(required).to_string();
+        // `find_member` looks in the interfaces last, so a class that
+        // declares no such property finds the interface's own.
+        let found = self.context.program.find_member(class, &name)?;
         let program = &self.context.program;
-        program
-            .class_info(class)?
-            .members
-            .get(name)
-            .copied()
-            .or_else(|| self.in_base_classes(class, name))
-            .filter(|&member| matches!(program.symbol(member).kind, SymbolKind::Method))
+        let owner_is_class = program
+            .symbol(found)
+            .parent
+            .is_some_and(|owner| matches!(program.symbol(owner).kind, SymbolKind::Class(_)));
+        if !owner_is_class || !matches!(program.symbol(found).kind, SymbolKind::Property) {
+            return None;
+        }
+        let owner = self.context.program.symbol(required).parent?;
+        let this = self.this_type(class);
+        let map = match self.instance_of(this, owner) {
+            Some(instance) => self.arguments_of(instance),
+            None => Default::default(),
+        };
+        let wanted = self.symbol_type(required);
+        let wanted = self.substitute(wanted, &map);
+        let have = self.symbol_type(found);
+        // An interface property with `set` needs a property that has one.
+        let has_set = |property: Option<&&bazz_syntax::ast::Property>| {
+            property.is_some_and(|property| {
+                matches!(
+                    property.body,
+                    bazz_syntax::ast::PropertyBody::Accessors { set: Some(_), .. }
+                )
+            })
+        };
+        let settable = !has_set(self.tables.properties.get(&required))
+            || has_set(self.tables.properties.get(&found));
+        (settable && self.same(have, wanted)).then_some(found)
     }
 
     /// Does `found` implement the interface method `required`? An abstract
@@ -140,9 +201,10 @@ impl Checker<'_> {
             .functions
             .get(&found)
             .is_some_and(|(_, function)| function.is_abstract);
+        let is_method = matches!(self.context.program.symbol(found).kind, SymbolKind::Method);
         if is_abstract
             || self.is_static_member(found)
-            || !self.same_signature(class, found, required)
+            || (is_method && !self.same_signature(class, found, required))
         {
             missing.push(format!("{interface}.{name}"));
             return;

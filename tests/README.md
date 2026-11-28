@@ -43,9 +43,12 @@ expected output follows the spec.
 - `10-literal-errors` is broken on purpose: names and numbers that are
   rejected (E0006, E0007, E0008). Its last two lines are valid on purpose:
   C#-style `_` separators and `-9223372036854775808`.
+- `11-feature-checks` is broken on purpose: doc comments, overloads,
+  sized numbers, characters, enums and `switch`, `base` on an abstract
+  method, and object initializers. Eight errors and two warnings.
 
 Diagnostics are printed in source order, errors and warnings mixed, with a
-blank line between two diagnostics. The `.err` files of `08` to `10` were
+blank line between two diagnostics. The `.err` files of `08` to `11` were
 rendered with `Diagnostic::render`, not typed by hand.
 
 Not implemented yet: running a program. `bazz run` checks it, prints the
@@ -60,8 +63,8 @@ anyway. Three tests do run today:
    phase is left out of the comparison; a program without `.err` must get
    none;
 3. a program that prints nothing and whose `.err` holds only implemented
-   codes (today `09-type-checks` and `10-literal-errors`) runs, and its
-   stderr must be exactly the `.err`.
+   codes (today `09-type-checks`, `10-literal-errors` and
+   `11-feature-checks`) runs, and its stderr must be exactly the `.err`.
 
 ## Writing the expected output
 

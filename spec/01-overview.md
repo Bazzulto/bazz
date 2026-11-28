@@ -34,9 +34,9 @@ Bazz takes ideas from two languages:
 
 - From **Go**: simplicity, fast compiles, errors as values, `defer`, return
   types after the parameters, optional semicolons.
-- From **C#** and **Kotlin**: classes with inheritance, interfaces, `readonly`
-  and `const`, generics, lambdas and list pipelines such as
-  `.Filter(...).Map(...)`.
+- From **C#** and **Kotlin**: classes with inheritance, interfaces, structs,
+  enums, properties, overloading, `readonly` and `const`, generics, lambdas
+  and list pipelines such as `.Filter(...).Map(...)`.
 
 ## The big decisions
 
@@ -59,7 +59,7 @@ Each decision has a reason. The chapters give the details.
   program. A panic cannot be caught, so nobody builds error handling on it.
 - **A garbage collector.** You do not free memory by hand. This keeps the
   language small and lets the focus stay on types and compilers.
-- **Namespaces, not files.** You import `Bazzulto.Shapes`, not a path. Files
+- **Namespaces, not files.** You import `Shapes`, not a path. Files
   in the same namespace see each other without imports.
 
 ## How a program runs

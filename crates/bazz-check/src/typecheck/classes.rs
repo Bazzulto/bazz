@@ -14,8 +14,12 @@
 //! visibility of the interface method (E0058).
 //!
 //! "The same signature" is checked after the generic types are filled in:
-//! in `class Version : Comparable<Version>`, the `CompareTo(other: T)` of
+//! in `class Version : IComparable<Version>`, the `CompareTo(other: T)` of
 //! the interface is `CompareTo(other: Version)`.
+//!
+//! With overloading (spec chapter 4), a method replaces a base method only
+//! when it takes the same parameter types. With other parameters, it is a
+//! new overload of the same name, and needs no `override`.
 
 use bazz_syntax::ast::{self, Member};
 use bazz_syntax::diagnostic::Diagnostic;
@@ -60,6 +64,24 @@ impl Checker<'_> {
                     );
                 }
                 Member::Method(method) => self.method_rules(symbol, class, method),
+                Member::Property(property) if property.is_static => {
+                    let settable = matches!(
+                        &property.body,
+                        ast::PropertyBody::Accessors { set: Some(set), .. } if set.body.is_none()
+                    );
+                    if settable {
+                        let name = self.text(property.name);
+                        self.report(
+                            Diagnostic::error(
+                                "E0039",
+                                format!("the static property `{name}` can be set"),
+                                property.name,
+                                "a static auto property with `set` is a static field that can change",
+                            )
+                            .with_help("remove `set`, or keep the value in an object and pass the object around"),
+                        );
+                    }
+                }
                 Member::Constructor(constructor) => {
                     if let Some(result) = &constructor.result {
                         let ty = self.written(result);
@@ -163,11 +185,20 @@ impl Checker<'_> {
             return;
         };
         let name = self.text(method.name);
-        let base = self.in_base_classes(class, name);
-        if base.is_none() && self.object_member(name).is_some() {
+        let candidates = self.in_base_classes(class, name);
+        if candidates.is_empty() && self.object_member(name).is_some() {
             self.object_override(symbol, method);
             return;
         }
+        // The base method this one replaces: the one with its parameters.
+        let replaced = candidates
+            .iter()
+            .copied()
+            .find(|&candidate| self.same_parameters_as(class, symbol, candidate));
+        let base = replaced.or_else(|| match method.is_override {
+            true => candidates.first().copied(),
+            false => None,
+        });
         match (method.is_override, base) {
             (true, None) => {
                 self.report(
@@ -202,10 +233,32 @@ impl Checker<'_> {
     /// A method that replaces one every class inherits from `Object`:
     /// `public override function ToString() String`. The same rules as
     /// for any override hold: `override` is written (E0056), and the
-    /// signature (E0055) and the visibility, public, are kept (E0040).
+    /// signature (E0055) and the visibility, public, are kept (E0040). A
+    /// method with other parameters, such as `Equals(other: Point)`, is a
+    /// new overload instead.
     fn object_override(&mut self, method: SymbolId, node: &ast::Function) {
         let name = self.name_of(method).to_string();
-        if node.is_static {
+        let wanted = self.object_member(&name).expect("an Object member");
+        let signature = self.context.program.signatures.get(&method).cloned();
+        let same_parameters = signature.as_ref().is_none_or(|signature| {
+            signature.parameters.len() == wanted.parameters.len()
+                && signature
+                    .parameters
+                    .iter()
+                    .zip(&wanted.parameters)
+                    .all(|(&left, &right)| self.same(left, right))
+        });
+        let shown: Vec<String> = wanted.parameters.iter().map(|&ty| self.show(ty)).collect();
+        let parameters = match shown.as_slice() {
+            [] => String::new(),
+            [one] => format!("other: {one}"),
+            _ => shown.join(", "),
+        };
+        let usual = format!(
+            "public override function {name}({parameters}) {}",
+            self.show(wanted.result)
+        );
+        if node.is_static || (!same_parameters && !node.is_override) {
             return;
         }
         if !node.is_override {
@@ -216,17 +269,12 @@ impl Checker<'_> {
                     node.name,
                     format!("every class inherits `{name}` from Object"),
                 )
-                .with_help(format!("write `public override function {name}() String`")),
+                .with_help(format!("write `{usual}`")),
             );
             return;
         }
-        let string = self.common.string;
-        let fits = self
-            .context
-            .program
-            .signatures
-            .get(&method)
-            .is_none_or(|signature| signature.parameters.is_empty() && signature.result == string);
+        let fits = same_parameters
+            && signature.is_none_or(|signature| self.same(signature.result, wanted.result));
         if !fits {
             self.report(
                 Diagnostic::error(
@@ -235,7 +283,7 @@ impl Checker<'_> {
                     node.name,
                     "the parameters or the result differ",
                 )
-                .with_help(format!("write `public override function {name}() String`")),
+                .with_help(format!("write `{usual}`")),
             );
         } else if self.context.program.symbol(method).visibility != Visibility::Public {
             let span = node.visibility.map_or(node.name, |written| written.span);
@@ -246,9 +294,7 @@ impl Checker<'_> {
                     span,
                     format!("`Object.{name}` is public"),
                 )
-                .with_help(format!(
-                    "keep the same visibility: `public override function {name}() String`"
-                )),
+                .with_help(format!("keep the same visibility: `{usual}`")),
             );
         }
     }
@@ -279,18 +325,22 @@ impl Checker<'_> {
         self.name_of(owner).to_string()
     }
 
-    /// The member `name` of a base class of `class`, nearest first.
-    pub(crate) fn in_base_classes(&self, class: SymbolId, name: &str) -> Option<SymbolId> {
+    /// The members called `name` of the base classes of `class`, every
+    /// overload, nearest class first.
+    pub(crate) fn in_base_classes(&self, class: SymbolId, name: &str) -> Vec<SymbolId> {
         let program = &self.context.program;
-        let mut current = program.class_info(class)?.base;
+        let mut found = Vec::new();
+        let mut current = program.class_info(class).and_then(|info| info.base);
         while let Some(base) = current {
-            let info = program.class_info(base)?;
+            let Some(info) = program.class_info(base) else {
+                break;
+            };
             if let Some(&member) = info.members.get(name) {
-                return Some(member);
+                found.extend(program.overloads_of(member));
             }
             current = info.base;
         }
-        None
+        found
     }
 
     fn override_rules(
@@ -398,30 +448,54 @@ impl Checker<'_> {
         })
     }
 
+    /// Do `method` of `class` and `other`, a method of a base or an
+    /// interface, take the same parameters and give the same result?
     pub(crate) fn same_signature(
         &mut self,
         class: SymbolId,
         method: SymbolId,
         other: SymbolId,
     ) -> bool {
-        let Some(own) = self.context.program.signatures.get(&method).cloned() else {
-            return true;
-        };
+        self.compare_signatures(class, method, other)
+            .is_none_or(|(parameters, result)| parameters && result)
+    }
+
+    /// Do they take the same parameters, whatever their results?
+    pub(crate) fn same_parameters_as(
+        &mut self,
+        class: SymbolId,
+        method: SymbolId,
+        other: SymbolId,
+    ) -> bool {
+        self.compare_signatures(class, method, other)
+            .is_none_or(|(parameters, _)| parameters)
+    }
+
+    /// Whether the parameters, and the results, of two methods are the
+    /// same, as `class` sees them. `None` when `method` has no signature
+    /// (a mistake already reported).
+    fn compare_signatures(
+        &mut self,
+        class: SymbolId,
+        method: SymbolId,
+        other: SymbolId,
+    ) -> Option<(bool, bool)> {
+        let own = self.context.program.signatures.get(&method).cloned()?;
         let Some(seen) = self.seen_from(class, other, &own.type_parameters) else {
-            return false;
+            return Some((false, false));
         };
-        own.parameters.len() == seen.parameters.len()
+        let parameters = own.parameters.len() == seen.parameters.len()
             && own.params == seen.params
             && own
                 .parameters
                 .iter()
                 .zip(&seen.parameters)
-                .all(|(&left, &right)| self.same(left, right))
-            && self.same(own.result, seen.result)
+                .all(|(&left, &right)| self.same(left, right));
+        Some((parameters, self.same(own.result, seen.result)))
     }
 
     /// E0034 for the type arguments written in the code: `new
-    /// SortedList<Shape>()` when Shape is not `Comparable<Shape>`.
+    /// SortedList<Shape>()` when Shape is not `IComparable<Shape>`.
     pub(crate) fn written_type_constraints(&mut self) {
         let mut written: Vec<_> = self
             .context

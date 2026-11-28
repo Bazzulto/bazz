@@ -44,17 +44,55 @@ derives from it, and every other type converts to it.
 
 | Member | Signature | What it does |
 |--------|-----------|--------------|
-| `ToString` | `ToString() String` | the value as text; a class may override it ([chapter 6](06-classes.md#printing-an-object)) |
+| `ToString` | `ToString() String` | the value as text |
+| `Equals` | `Equals(other: Object?) Bool` | whether `other` equals this value; `==` calls it |
+| `HashCode` | `HashCode() Int` | a number that equal values share |
 
-Every type below has `ToString` too.
+A class may override all three ([chapter 6](06-classes.md#the-members-of-object));
+structs, anonymous objects and tuples get `Equals` and `HashCode` from
+their fields ([chapter 3](03-types.md#equality)). Every type below has
+these members too.
 
-### Int and Float
+### Numbers
+
+`Int` (also `Int64`), `Float` (also `Float64`), and the sized numbers
+`Byte` (also `UInt8`), `Int8`, `Int16`, `Int32`, `UInt16`, `UInt32`,
+`UInt64` and `Float32` ([chapter 3](03-types.md#sized-numbers)).
 
 | Member | Signature | What it does |
 |--------|-----------|--------------|
 | `Int.Parse` | `static Parse(text: String) (Int, Error)` | reads an Int from a String; an Error when the text is not one |
 | `Round` | `Round(digits: Int) Float`, on a Float | rounds to that many decimal places: `3.14159.Round(2)` is `3.14` |
 | `ToInt` | `ToInt() Int`, on a Float | truncates toward zero; panics on NaN or outside the Int range ([chapter 3](03-types.md#converting-between-numbers)) |
+| `ToByte` ... `ToFloat64` | `ToByte() Byte`, `ToInt8() Int8`, `ToInt16() Int16`, `ToInt32() Int32`, `ToInt64() Int`, `ToUInt16() UInt16`, `ToUInt32() UInt32`, `ToUInt64() UInt64`, `ToFloat32() Float32`, `ToFloat64() Float`, on every number | the value as that type; to an integer type it truncates toward zero, and it panics when the value does not fit |
+
+### Char
+
+One Unicode character ([chapter 3](03-types.md#char)).
+
+| Member | Signature | What it does |
+|--------|-----------|--------------|
+| `Code` | `Code Int` | the number of the character: `'a'.Code` is `97` |
+| `Char.FromCode` | `static FromCode(code: Int) (Char, Error)` | the character with this number; an Error when it is not a Unicode scalar value |
+| `IsDigit` | `IsDigit() Bool` | whether it is a decimal digit, `0` to `9` |
+| `IsLetter` | `IsLetter() Bool` | whether it is a letter, in any alphabet |
+| `IsWhiteSpace` | `IsWhiteSpace() Bool` | whether it is a space, a tab, a line break or another blank |
+| `IsUpper` | `IsUpper() Bool` | whether it is a capital letter |
+| `IsLower` | `IsLower() Bool` | whether it is a small letter |
+| `ToUpper` | `ToUpper() Char` | the capital letter, or the character itself |
+| `ToLower` | `ToLower() Char` | the small letter, or the character itself |
+
+### Range
+
+The Ints from `Start` up to, not including, `End`: what `a..b` makes
+([chapter 3](03-types.md#range)). It is an `IEnumerable<Int>`.
+
+| Member | Signature | What it does |
+|--------|-----------|--------------|
+| `Start` | `Start Int` | the first number |
+| `End` | `End Int` | the number it stops before |
+| `Count` | `Count Int` | how many numbers it holds |
+| `Contains` | `Contains(n: Int) Bool` | whether `n` is one of them |
 
 ### Bool
 
@@ -72,8 +110,9 @@ A Bool has only the members every type has.
 | `Format` | `Format(params args: List<Object>) String` | the String as a template, filled with `args` |
 | `String.Format` | `static Format(template: String, params args: List<Object>) String` | `template` filled with `args` |
 
-`name[i]` reads the character at position `i`, as a String of length 1
-([chapter 5](05-statements-and-expressions.md#strings)).
+`name[i]` reads the character at position `i`, as a Char
+([chapter 5](05-statements-and-expressions.md#strings)). A String is an
+`IEnumerable<Char>`: `for c in name` goes over its characters.
 
 A template has numbered placeholders: `{0}` is the first argument, `{1}`
 the second, and so on. Each argument is converted with its own
@@ -101,10 +140,22 @@ The methods of [chapter 5](05-statements-and-expressions.md#lists):
 | `Join` | `Join(separator: String) String` |
 | `Contains` | `Contains(x: T) Bool` |
 
-`Count`, `First` and `FirstOrNull` come in two forms, picked by the number
-of arguments. Your own functions cannot do this (Bazz has no overloading,
-[chapter 4](04-declarations.md#functions)); the library can, because it is
-fixed.
+`Count`, `First` and `FirstOrNull` come in two forms: they are overloaded
+([chapter 4](04-declarations.md#overloading)). A `List<T>` is an
+`IEnumerable<T>`.
+
+### IEnumerable and IEnumerator
+
+The two interfaces of iteration ([chapter 5](05-statements-and-expressions.md#iteration)):
+
+| Interface | Member | Signature |
+|-----------|--------|-----------|
+| `IEnumerable<T>` | `GetEnumerator` | `GetEnumerator() IEnumerator<T>` |
+| `IEnumerator<T>` | `MoveNext` | `MoveNext() Bool` |
+| `IEnumerator<T>` | `Current` | `Current T` |
+
+`for x in e` works on any `IEnumerable<T>`. Lists, Strings and Ranges
+implement it, and so can your classes.
 
 ### Error
 
@@ -152,5 +203,17 @@ A class with only static functions: the program itself.
 A block that ends with `Runtime.Panic(...)` always leaves, as one that
 ends with `return` does ([chapter 3](03-types.md#checking-for-null)).
 
-`Console` and `Runtime` have no instances: `new Console()` is error
-E0047, as is `new` of a built-in type such as `Int`.
+### Debug
+
+A class with only static functions: checks for the program's author.
+
+| Member | Signature | What it does |
+|--------|-----------|--------------|
+| `Assert` | `static Assert(condition: Bool, message: String)` | in a debug build, panics with `message` when `condition` is false ([chapter 10](10-panics.md)) |
+
+`Debug.Assert` is active only in a debug build; in any other build it does
+nothing. Use it for what must be true if the program is correct, never to
+check input: input is checked with [errors](09-errors.md).
+
+`Console`, `Runtime` and `Debug` have no instances: `new Console()` is
+error E0047, as is `new` of a built-in type such as `Int`.

@@ -12,7 +12,8 @@
 //!
 //! 1. `Lexer::code_token` reads ordinary code: names, numbers, operators.
 //! 2. `Lexer::string_part` reads the inside of a string, and hands control
-//!    back to `code_token` for each `{...}` interpolation.
+//!    back to `code_token` for each `{...}` interpolation. It lives in
+//!    `lexer/strings.rs`, with `Lexer::character` for `'a'`.
 //! 3. `insert_automatic_semicolons` runs at the very end, over the finished
 //!    token list, and adds the `;` you did not type.
 //!
@@ -22,7 +23,9 @@
 
 use crate::diagnostic::Diagnostic;
 use crate::span::Span;
-use crate::token::{Keyword, Token, TokenKind};
+use crate::token::{DocComment, Keyword, Token, TokenKind};
+
+mod strings;
 
 /// Turns the text of one file into tokens.
 ///
@@ -30,11 +33,14 @@ use crate::token::{Keyword, Token, TokenKind};
 /// text has mistakes. Each mistake becomes a diagnostic, and the lexer keeps
 /// going after it. That is called *error recovery*: one typo at the top of a
 /// file should not hide the mistakes below it.
-pub fn lex(source: &str) -> (Vec<Token>, Vec<Diagnostic>) {
+///
+/// The doc comments (`///` lines) come back in a list of their own, in
+/// source order: the parser attaches them to declarations.
+pub fn lex(source: &str) -> (Vec<Token>, Vec<DocComment>, Vec<Diagnostic>) {
     let mut lexer = Lexer::new(source);
     lexer.run();
     let tokens = insert_automatic_semicolons(&lexer.tokens, &lexer.newline_before);
-    (tokens, lexer.diagnostics)
+    (tokens, lexer.docs, lexer.diagnostics)
 }
 
 /// What the lexer is reading right now.
@@ -84,6 +90,8 @@ struct Lexer<'source> {
     saw_newline: bool,
     /// Never empty: the bottom entry is the file's own code.
     modes: Vec<Mode>,
+    /// The `///` comments, each run of consecutive lines as one.
+    docs: Vec<DocComment>,
     diagnostics: Vec<Diagnostic>,
 }
 
@@ -98,6 +106,7 @@ impl<'source> Lexer<'source> {
             modes: vec![Mode::Code {
                 interpolation: None,
             }],
+            docs: Vec::new(),
             diagnostics: Vec::new(),
         }
     }
@@ -207,6 +216,7 @@ impl<'source> Lexer<'source> {
                 self.emit(TokenKind::StringStart, start);
                 self.modes.push(Mode::String { quote: start });
             }
+            '\'' => self.character(),
             '{' => {
                 self.bump();
                 if let Some(interpolation) = self.current_interpolation() {
@@ -237,7 +247,11 @@ impl<'source> Lexer<'source> {
                 // A line comment runs to the end of the line. The line break
                 // itself is left for the next turn of the loop, so it still
                 // counts for automatic semicolons.
-                (Some('/'), Some('/')) => self.bump_while(|character| character != '\n'),
+                (Some('/'), Some('/')) => {
+                    let start = self.position;
+                    self.bump_while(|character| character != '\n');
+                    self.doc_line(start);
+                }
                 (Some('/'), Some('*')) => self.block_comment(),
                 _ => return,
             }
@@ -279,6 +293,36 @@ impl<'source> Lexer<'source> {
                 }
             }
         }
+    }
+
+    /// Keeps the line comment that starts at `start` if it is a doc
+    /// comment: exactly three slashes, `///` (spec chapter 2). `////` is an
+    /// ordinary comment, as in C#. A doc line right below another one, with
+    /// nothing but a line break between them, continues the same comment.
+    fn doc_line(&mut self, start: usize) {
+        let text = &self.source[start..self.position];
+        if !text.starts_with("///") || text.starts_with("////") {
+            return;
+        }
+        let line = text[3..].strip_prefix(' ').unwrap_or(&text[3..]);
+        let line = line.trim_end().to_string();
+        let span = Span::new(start, self.position);
+        if let Some(last) = self.docs.last_mut() {
+            let between = &self.source[last.span.end..start];
+            let next_line = between.matches('\n').count() == 1
+                && between
+                    .chars()
+                    .all(|c| matches!(c, ' ' | '\t' | '\r' | '\n'));
+            if next_line {
+                last.span = last.span.merge(span);
+                last.lines.push(line);
+                return;
+            }
+        }
+        self.docs.push(DocComment {
+            span,
+            lines: vec![line],
+        });
     }
 
     /// Reads a name, then decides whether it is a keyword.
@@ -588,7 +632,6 @@ impl<'source> Lexer<'source> {
         let help = match character {
             '&' => "Bazz writes \"and\" as `&&`".to_string(),
             '|' => "Bazz writes \"or\" as `||`".to_string(),
-            '\'' => "strings use double quotes: \"...\"".to_string(),
             _ => "remove it, or put it inside a string or a comment".to_string(),
         };
         self.report(
@@ -659,113 +702,6 @@ impl<'source> Lexer<'source> {
         let here = self.position;
         self.emit(TokenKind::InterpolationEnd, here);
         self.modes.pop();
-        self.emit(TokenKind::StringEnd, here);
-        self.modes.pop();
-    }
-
-    // ----- Strings -----
-
-    /// Reads the inside of a string up to its end, an escape it cannot
-    /// accept, or the next `{`.
-    ///
-    /// Literal text becomes `StringText` tokens. Escapes such as `\n` stay
-    /// inside the text as written: the parser turns them into characters.
-    /// The lexer only checks that each escape is one Bazz knows.
-    fn string_part(&mut self) {
-        let text_start = self.position;
-        loop {
-            match self.peek() {
-                None | Some('\n') => {
-                    self.emit_text(text_start);
-                    self.unclosed_string();
-                    return;
-                }
-                Some('"') => {
-                    self.emit_text(text_start);
-                    let start = self.position;
-                    self.bump();
-                    self.emit(TokenKind::StringEnd, start);
-                    self.modes.pop();
-                    return;
-                }
-                Some('{') => {
-                    self.emit_text(text_start);
-                    let start = self.position;
-                    self.bump();
-                    let first_token = self.tokens.len() + 1;
-                    self.emit(TokenKind::InterpolationStart, start);
-                    self.modes.push(Mode::Code {
-                        interpolation: Some(Interpolation {
-                            open: Span::new(start, self.position),
-                            depth: 0,
-                            first_token,
-                        }),
-                    });
-                    return;
-                }
-                // An escape stays part of the same run of text.
-                Some('\\') => self.escape(),
-                Some(_) => {
-                    self.bump();
-                }
-            }
-        }
-    }
-
-    /// Adds the literal text read since `start`, if there is any.
-    fn emit_text(&mut self, start: usize) {
-        if self.position > start {
-            self.emit(TokenKind::StringText, start);
-        }
-    }
-
-    /// Steps over a backslash escape, and reports it if Bazz does not know
-    /// it (E0003). A backslash at the end of the line is left alone: the
-    /// string is unclosed, and `string_part` reports that instead.
-    fn escape(&mut self) {
-        let start = self.position;
-        self.bump();
-        match self.peek() {
-            None | Some('\n') => {}
-            Some('n' | 't' | '"' | '\\' | '{' | '}') => {
-                self.bump();
-            }
-            Some(other) => {
-                self.bump();
-                self.report(
-                    Diagnostic::error(
-                        "E0003",
-                        format!("`\\{}` is not a valid escape", other.escape_debug()),
-                        Span::new(start, self.position),
-                        "unknown escape sequence",
-                    )
-                    .with_help(
-                        "use one of \\n \\t \\\" \\\\ \\{ \\}; for a backslash itself, write `\\\\`",
-                    ),
-                );
-            }
-        }
-    }
-
-    /// Reports a string that reaches the end of its line (E0002), then ends
-    /// it there so the next line is read as code again.
-    fn unclosed_string(&mut self) {
-        let Some(Mode::String { quote }) = self.modes.last() else {
-            return;
-        };
-        let quote = *quote;
-        self.report(
-            Diagnostic::error(
-                "E0002",
-                "this string is not closed on its line",
-                Span::new(quote, self.position),
-                "the string starts here and runs to the end of the line",
-            )
-            .with_help(
-                "add a closing `\"`; a string must end on the line it starts, use `\\n` for a line break",
-            ),
-        );
-        let here = self.position;
         self.emit(TokenKind::StringEnd, here);
         self.modes.pop();
     }
@@ -917,6 +853,7 @@ fn ends_statement(kind: TokenKind) -> bool {
         TokenKind::Identifier
             | TokenKind::Integer
             | TokenKind::Float
+            | TokenKind::Char
             | TokenKind::StringEnd
             | TokenKind::RightParen
             | TokenKind::RightBracket

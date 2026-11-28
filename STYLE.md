@@ -190,7 +190,7 @@ checks them, so the compiler and the spec agree from the first day.
 | E0015 | `.Try()` in a function whose last result is not Error | [9](spec/09-errors.md) |
 | E0016 | a field is added to an anonymous type after creation | [8](spec/08-anonymous-types-and-typeof.md) |
 | E0017 | `new dynamic {}` is used, but it is not available yet | [12](spec/12-roadmap.md) |
-| E0018 | a name is declared twice in the same scope, or a class has two constructors | [4](spec/04-declarations.md) |
+| E0018 | a name is declared twice in the same scope, or two overloads (or two constructors) take the same parameter types | [4](spec/04-declarations.md) |
 | E0020 | an import names a namespace that does not exist | [11](spec/11-namespaces-and-visibility.md) |
 | E0021 | a name exists but is not visible here (private, protected or internal) | [11](spec/11-namespaces-and-visibility.md) |
 | E0022 | a name is ambiguous: two imports bring it in | [11](spec/11-namespaces-and-visibility.md) |
@@ -210,14 +210,14 @@ checks them, so the compiler and the spec agree from the first day.
 | E0039 | a `static` field that is not `readonly` | [6](spec/06-classes.md) |
 | E0040 | an override that changes the visibility of the base method | [6](spec/06-classes.md) |
 | E0041 | a class or interface inherits from itself through its bases | [6](spec/06-classes.md) |
-| E0042 | a base that cannot be one there: a class after the first base, a class after an interface's `:`, or a type that is not a class or interface | [6](spec/06-classes.md) |
+| E0042 | a base that cannot be one there: a class after the first base, a class after an interface's `:` or a struct's, a struct as a base, or a type that is not a class or interface | [6](spec/06-classes.md) |
 | E0043 | a value whose type does not fit where it is used: a `var` with a type, an argument, a `return`, a condition | [3](spec/03-types.md) |
 | E0044 | a call with the wrong number of arguments, or a generic with the wrong number of type arguments | [4](spec/04-declarations.md) |
-| E0045 | an operator that does not apply to the types of its operands, or a range outside a `for` | [5](spec/05-statements-and-expressions.md) |
+| E0045 | an operator that does not apply to the types of its operands (until Range became a type, it also covered a range outside a `for`; that part is retired) | [5](spec/05-statements-and-expressions.md) |
 | E0046 | a type that cannot be inferred: `[]`, `null`, a lambda parameter or a type argument with nothing to infer it from | [3](spec/03-types.md) |
-| E0047 | `new` of an abstract class, an interface or a built-in type | [6](spec/06-classes.md) |
+| E0047 | `new` of an abstract class, an interface, an enum or a built-in type | [6](spec/06-classes.md) |
 | E0048 | `this`, `base` or an instance member where there is no object, or a static member used through an object | [6](spec/06-classes.md) |
-| E0049 | an assignment to something that cannot change: a constant, a method, a property of the library, a character of a String | [5](spec/05-statements-and-expressions.md) |
+| E0049 | an assignment to something that cannot change: a constant, a method, an enum value, a property or indexer without `set`, a character of a String | [5](spec/05-statements-and-expressions.md) |
 | E0050 | the code does not follow the grammar: something else was expected here | [5](spec/05-statements-and-expressions.md) |
 | E0051 | the `namespace` line comes after other code, or appears twice | [11](spec/11-namespaces-and-visibility.md) |
 | E0052 | the left side of an assignment is not a variable, a field, a list element or `_` | [5](spec/05-statements-and-expressions.md) |
@@ -228,15 +228,25 @@ checks them, so the compiler and the spec agree from the first day.
 | E0057 | a class that is not abstract leaves out an abstract method or a method of its interfaces | [6](spec/06-classes.md) |
 | E0058 | a method that implements an interface method with another visibility | [6](spec/06-classes.md) |
 | E0059 | a constructor that does not call `base(...)` when the base constructor needs arguments or can fail | [6](spec/06-classes.md) |
+| E0060 | a namespace of your own that is `Bazzulto` or starts with `Bazzulto.` | [11](spec/11-namespaces-and-visibility.md) |
+| E0061 | a call that two overloads or more fit equally well | [4](spec/04-declarations.md) |
+| E0062 | a call that no overload fits | [4](spec/04-declarations.md) |
+| E0063 | a number literal that does not fit the sized type it is used as | [3](spec/03-types.md) |
+| E0064 | a character literal that does not hold exactly one character, or is not closed on its line | [2](spec/02-lexical-structure.md) |
+| E0065 | `base.M()` where the base method `M` is abstract | [6](spec/06-classes.md) |
+| E0066 | a `switch` pattern that is not a constant, an enum value or `_` | [5](spec/05-statements-and-expressions.md) |
+| E0067 | an object initializer, `new T { ... }`, on a type that is not a struct | [6](spec/06-classes.md) |
 | W0001 | a file's namespace does not match its folder | [11](spec/11-namespaces-and-visibility.md) |
 | W0002 | an import is never used | [11](spec/11-namespaces-and-visibility.md) |
 | W0003 | `internal` on a top-level declaration, where it is already the default | [11](spec/11-namespaces-and-visibility.md) |
 | W0004 | a file other than `main.bazz` has no `namespace` line | [11](spec/11-namespaces-and-visibility.md) |
 | W0005 | a local variable or parameter hides a variable of an outer scope | [4](spec/04-declarations.md) |
-| W0006 | a name that does not follow the naming rule, including namespace segments and anonymous-object fields | [2](spec/02-lexical-structure.md) |
+| W0006 | a name that does not follow the naming rule, including namespace segments, anonymous-object fields and the `I` of an interface | [2](spec/02-lexical-structure.md) |
 | W0007 | modifiers in an order other than visibility, static, abstract, override, readonly | [6](spec/06-classes.md) |
 | W0008 | `public` on an interface method, where it is already the default | [6](spec/06-classes.md) |
 | W0009 | `internal` on a method of an internal interface, where it is already the effect | [6](spec/06-classes.md) |
+| W0010 | a `///` doc comment that documents nothing: no declaration follows it | [2](spec/02-lexical-structure.md) |
+| W0011 | a `switch` on an enum that leaves out a value, with no `_` arm | [5](spec/05-statements-and-expressions.md) |
 
 A panic is not a diagnostic and has no code: it happens while the program
 runs, not before. See [chapter 10](spec/10-panics.md).

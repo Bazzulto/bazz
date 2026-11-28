@@ -13,6 +13,10 @@
 //! Acronyms follow C#: one of three or more letters is written as a word
 //! (`HttpServer`, `XmlParser`), one of two letters stays in capitals
 //! (`IOStream`, `UIView`).
+//!
+//! Interfaces follow C# too: `I`, then a PascalCase name (`IComparable`,
+//! `IDescribable`), so a type tells at a glance whether it is a promise or
+//! a class.
 
 use bazz_syntax::diagnostic::Diagnostic;
 use bazz_syntax::span::Span;
@@ -25,6 +29,8 @@ pub(crate) enum Case {
     Camel,
     /// `MAX_SIZE`: capitals, with `_` between the words.
     Upper,
+    /// `IComparable`: `I`, then a PascalCase name.
+    Interface,
 }
 
 /// The spelling one kind of name must follow, and how to say so.
@@ -41,7 +47,15 @@ const fn rule(what: &'static str, label: &'static str, case: Case) -> Rule {
 }
 
 pub(crate) const CLASS: Rule = rule("class", "classes use PascalCase", Case::Pascal);
-pub(crate) const INTERFACE: Rule = rule("interface", "interfaces use PascalCase", Case::Pascal);
+pub(crate) const INTERFACE: Rule = rule(
+    "interface",
+    "interfaces are `I` followed by a PascalCase name",
+    Case::Interface,
+);
+pub(crate) const STRUCT: Rule = rule("struct", "structs use PascalCase", Case::Pascal);
+pub(crate) const ENUM: Rule = rule("enum", "enums use PascalCase", Case::Pascal);
+pub(crate) const ENUM_VALUE: Rule = rule("enum value", "enum values use PascalCase", Case::Pascal);
+pub(crate) const PROPERTY: Rule = rule("property", "properties use PascalCase", Case::Pascal);
 pub(crate) const FUNCTION: Rule = rule("function", "functions use PascalCase", Case::Pascal);
 pub(crate) const METHOD: Rule = rule("method", "methods use PascalCase", Case::Pascal);
 pub(crate) const TYPE_PARAMETER: Rule = rule(
@@ -94,6 +108,14 @@ pub(crate) fn check(name: &str, span: Span, rule: &Rule) -> Option<Diagnostic> {
 pub(crate) fn spelled(name: &str, case: Case) -> String {
     let words = words(name);
     match case {
+        Case::Interface => {
+            // The `I` of `IComparable` is a prefix, not a word of the name.
+            let rest = name
+                .strip_prefix('I')
+                .filter(|rest| rest.starts_with(|c: char| c.is_ascii_uppercase()))
+                .unwrap_or(name);
+            format!("I{}", spelled(rest, Case::Pascal))
+        }
         Case::Upper => words
             .iter()
             .map(|word| word.to_ascii_uppercase())

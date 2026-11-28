@@ -52,8 +52,11 @@ fn message(source: &str) -> String {
 }
 
 mod declarations;
+mod docs;
 mod expressions;
 mod literals;
+mod members;
 mod recovery;
 mod statements;
+mod switch;
 mod types;

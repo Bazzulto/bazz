@@ -34,34 +34,57 @@ impl Checker<'_> {
                 Type::List(element) if self.get(element) != Type::Unknown => Some(element),
                 _ => None,
             });
-        let element = match (expected_element, items.first()) {
-            (Some(element), _) => element,
-            (None, Some(first)) => {
-                let ty = self.expression(first, None);
-                if self.get(ty) == Type::Null {
-                    self.cannot_infer_value(
-                        first.span,
-                        "this list",
-                        "write the type: `var xs: List<String?> = [null, ...]`",
-                    );
-                    self.common.unknown
-                } else if self.no_value(ty, first) {
-                    self.common.unknown
-                } else {
-                    ty
+        let element = match expected_element {
+            Some(element) => {
+                for item in items {
+                    let ty = self.expression(item, Some(element));
+                    self.expect(ty, element, item, Place::Element);
                 }
+                element
             }
-            (None, None) => {
+            None if items.is_empty() => {
                 self.cannot_infer_value(span, "`[]`", "write the type: `var xs: List<Int> = []`");
                 self.common.unknown
             }
+            None => {
+                let items: Vec<&Expression> = items.iter().collect();
+                let help = "write the type: `var xs: List<String?> = [null, ...]`";
+                self.common_type(&items, "this list", help)
+            }
         };
-        let skip = usize::from(expected_element.is_none());
-        for item in items.iter().skip(skip) {
-            let ty = self.expression(item, Some(element));
-            self.expect(ty, element, item, Place::Element);
-        }
         self.intern(Type::List(element))
+    }
+
+    /// The one type of several values with nothing else to say it: the
+    /// elements of a list, the arms of a `switch`. It is the type of the
+    /// first value, and every other must fit it; but Ints and Floats mixed
+    /// make Floats, as `[1, 2.5]` is a `List<Float>`, since every Int
+    /// converts to a Float (spec chapter 3).
+    pub(crate) fn common_type(&mut self, values: &[&Expression], what: &str, help: &str) -> TypeId {
+        let types: Vec<TypeId> = values
+            .iter()
+            .map(|value| self.expression(value, None))
+            .collect();
+        let first = types[0];
+        if self.get(first) == Type::Null {
+            self.cannot_infer_value(values[0].span, what, help);
+            return self.common.unknown;
+        }
+        if self.no_value(first, values[0]) {
+            return self.common.unknown;
+        }
+        let shapes: Vec<Type> = types.iter().map(|&ty| self.get(ty)).collect();
+        if shapes
+            .iter()
+            .all(|shape| matches!(shape, Type::Int | Type::Float))
+            && shapes.contains(&Type::Float)
+        {
+            return self.common.float;
+        }
+        for (&ty, value) in types.iter().zip(values).skip(1) {
+            self.expect(ty, first, value, Place::Element);
+        }
+        first
     }
 
     /// E0046 for a value with nothing to say its type: `[]`, `null`.
@@ -97,6 +120,20 @@ impl Checker<'_> {
     /// when they are not written; its result from its body, when it is not
     /// written (spec chapter 5, "Lambdas").
     pub(crate) fn lambda(
+        &mut self,
+        parameters: &[Parameter],
+        result: Option<&bazz_syntax::ast::Type>,
+        body: &LambdaBody,
+        expected: Option<TypeId>,
+        span: Span,
+    ) -> TypeId {
+        self.lambdas.push(span);
+        let ty = self.lambda_body(parameters, result, body, expected, span);
+        self.lambdas.pop();
+        ty
+    }
+
+    fn lambda_body(
         &mut self,
         parameters: &[Parameter],
         result: Option<&bazz_syntax::ast::Type>,

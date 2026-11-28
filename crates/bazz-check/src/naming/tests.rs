@@ -70,13 +70,45 @@ fn every_kind_of_name_is_checked() {
         "var p = new { Name = 1 }",
         "var f = (X: Int) => X",
         "for I in 0..3 { }",
-        "interface Shape {\n  function area() Float\n}",
+        "interface IShape {\n  function area() Float\n}",
         "class HTTPServer { }",
         "class Config {\n  static readonly defaultPath: String = \"/\"\n}",
+        "interface Shape { }",
+        "struct point { }",
+        "enum color { Red }",
+        "enum Color { red }",
+        "class Box {\n  count: Int { get; }\n}",
     ];
     for source in cases {
         assert_eq!(script_codes(&format!("{source}\n")), ["W0006"], "{source}");
     }
+}
+
+#[test]
+fn an_interface_is_i_and_a_pascal_case_name() {
+    for (name, expected) in [
+        ("Comparable", "IComparable"),
+        ("Iterable", "IIterable"),
+        ("IcomparAble", "IIcomparAble"),
+        ("Ishape", "IIshape"),
+    ] {
+        assert_eq!(spelled(name, Case::Interface), expected, "{name}");
+    }
+    for name in ["IComparable", "IOStream", "IShape"] {
+        assert_eq!(spelled(name, Case::Interface), name);
+    }
+    assert_eq!(
+        rendered(&[("main.bazz", "interface Describable { }\n")]),
+        "\
+warning[W0006]: the interface `Describable` does not follow the naming rule
+ --> main.bazz:1:11
+  |
+1 | interface Describable { }
+  |           ^^^^^^^^^^^ interfaces are `I` followed by a PascalCase name
+  |
+  = help: rename it to `IDescribable`
+"
+    );
 }
 
 #[test]

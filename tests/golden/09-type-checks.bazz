@@ -1,10 +1,10 @@
 // Broken on purpose: nullable types, numbers, constants, generics,
 // visibility and naming. Bazz rejects this before it runs.
-interface HasArea {
+interface IHasArea {
   function Area() Float
 }
 
-function Larger<T>(a: T, b: T) T where T : HasArea {
+function Larger<T>(a: T, b: T) T where T : IHasArea {
   if a.Area() >= b.Area() { return a }
   return b
 }
@@ -30,7 +30,7 @@ var count: Int = ratio             // Float where an Int is expected
 
 const START = Int.Parse("1").OrElse(0)  // runs only at run time
 
-var bigger = Larger("a", "b")      // String does not implement HasArea
+var bigger = Larger("a", "b")      // String does not implement IHasArea
 
 var total = 0
 if true {

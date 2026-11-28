@@ -22,10 +22,16 @@ pub(crate) fn type_of(source: &str, expression: &str) -> String {
 
 mod calls;
 mod classes;
+mod enums;
 mod expressions;
 mod inference;
+mod iteration;
 mod library;
 mod members;
 mod nullable;
+mod numbers;
+mod overloads;
+mod properties;
 mod results;
 mod statements;
+mod structs;

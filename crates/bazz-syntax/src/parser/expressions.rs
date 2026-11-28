@@ -2,8 +2,9 @@
 //!
 //! Entry point: `expression`. Operators are read by *Pratt parsing*: one
 //! loop, `binary`, handles every precedence level, instead of one function
-//! per level; docs/03-parser.md explains it step by step. Numbers and
-//! strings are in `literals.rs`. The rules come from spec chapter 5.
+//! per level; docs/03-parser.md explains it step by step. Numbers,
+//! characters and strings are in `literals.rs`, and `switch` in
+//! `switch.rs`. The rules come from spec chapter 5.
 
 use super::Parser;
 use crate::ast::*;
@@ -73,6 +74,7 @@ impl<'source> Parser<'source> {
     ///   `a - b - c` is `(a - b) - c`.
     fn binary(&mut self, minimum: u8) -> Expression {
         let mut left = self.unary();
+        left = self.switches(left);
         let mut previous_level = None;
         // One report per chain is enough: `a < b < c < d` is one mistake.
         let mut chain_reported = false;
@@ -138,7 +140,7 @@ impl<'source> Parser<'source> {
     }
 
     /// unary = ( "-" | "!" | "typeof" ) unary | postfix
-    fn unary(&mut self) -> Expression {
+    pub(super) fn unary(&mut self) -> Expression {
         let token = self.peek();
         let operator = match token.kind {
             TokenKind::Minus => UnaryOperator::Negate,
@@ -293,6 +295,10 @@ impl<'source> Parser<'source> {
                     .collect();
                 // A malformed float was reported by the lexer (E0007).
                 ExpressionKind::Float(digits.parse().unwrap_or(0.0))
+            }
+            TokenKind::Char => {
+                self.advance();
+                ExpressionKind::Char(self.character_value(token))
             }
             TokenKind::StringStart => return self.string(),
             TokenKind::Keyword(Keyword::True) => self.literal(ExpressionKind::Bool(true)),
@@ -480,7 +486,11 @@ impl<'source> Parser<'source> {
         Expression { kind, span }
     }
 
-    /// new = "new" type arguments | "new" "{" fields "}" | "new" "dynamic" "{" fields "}"
+    /// new = "new" type ( arguments | fields ) | "new" "{" fields "}"
+    ///     | "new" "dynamic" "{" fields "}"
+    ///
+    /// `new Point { x = 1, y = 2 }` is an object initializer: the same
+    /// fields as an anonymous object, after a type.
     fn new_expression(&mut self) -> Expression {
         let start = self.advance().span;
         let kind = if self.at(TokenKind::LeftBrace) {
@@ -490,16 +500,21 @@ impl<'source> Parser<'source> {
             ExpressionKind::DynamicObject(self.object_fields())
         } else {
             let ty = self.named_type();
-            let arguments = if self.at(TokenKind::LeftParen) {
-                self.arguments()
+            if self.at(TokenKind::LeftBrace) {
+                let fields = self.object_fields();
+                ExpressionKind::Initializer { ty, fields }
             } else {
-                self.expected(
-                    "`(`",
-                    "creating an object calls its constructor, even with no arguments: `new Point()`",
-                );
-                Vec::new()
-            };
-            ExpressionKind::New { ty, arguments }
+                let arguments = if self.at(TokenKind::LeftParen) {
+                    self.arguments()
+                } else {
+                    self.expected(
+                        "`(`",
+                        "creating an object calls its constructor, even with no arguments: `new Point()`",
+                    );
+                    Vec::new()
+                };
+                ExpressionKind::New { ty, arguments }
+            }
         };
         Expression {
             kind,

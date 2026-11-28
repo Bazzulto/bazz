@@ -9,7 +9,7 @@
 //! In the syntax tree, a type is text with a span: `List<Shape>` is the name
 //! `List` with the argument `Shape`. The checker needs more than text. It
 //! needs to know that `Shape` here is *the* class `Shape` of namespace
-//! `Bazzulto.Shapes`, and it needs to compare types quickly, thousands of
+//! `MyApp.Shapes`, and it needs to compare types quickly, thousands of
 //! times: is the value of this `var` a `List<Shape>`?
 //!
 //! So a type here is plain data, and every distinct type is stored once.
@@ -37,10 +37,19 @@ pub struct TypeId(u32);
 /// table stores every part once too.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Type {
+    /// `Int`, also written `Int64`.
     Int,
+    /// `Float`, also written `Float64`.
     Float,
+    /// The other sized numbers: `Int32`, `Byte`, `Float32` and the rest
+    /// (spec chapter 3, "Sized numbers").
+    Sized(Number),
     Bool,
+    /// One Unicode scalar value: `'a'`.
+    Char,
     String,
+    /// `a..b`: the Ints from `a` up to, not including, `b`.
+    Range,
     Error,
     /// The type of `typeof x`: a value that describes a type.
     Type,
@@ -63,11 +72,13 @@ pub enum Type {
         symbol: SymbolId,
         arguments: Vec<TypeId>,
     },
-    /// An interface, with its type arguments: `Comparable<Version>`.
+    /// An interface, with its type arguments: `IComparable<Version>`.
     Interface {
         symbol: SymbolId,
         arguments: Vec<TypeId>,
     },
+    /// An enum: `Color`.
+    Enum(SymbolId),
     /// A type parameter such as the `T` of `Box<T>`, inside its generic.
     Parameter(SymbolId),
     /// The type of `new { name = "Ana", age = 30 }`: its fields, in order
@@ -84,6 +95,60 @@ pub enum Type {
     /// already reported. Later checks accept anything of this type, so one
     /// mistake does not cause a cascade of others.
     Unknown,
+}
+
+/// A sized number other than `Int` and `Float`, which are the everyday
+/// names of `Int64` and `Float64` (spec chapter 3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Number {
+    /// `Byte`, also written `UInt8`.
+    Byte,
+    Int8,
+    Int16,
+    Int32,
+    UInt16,
+    UInt32,
+    UInt64,
+    Float32,
+}
+
+impl Number {
+    /// Every sized number, with the name each one is written with. `Int64`,
+    /// `UInt8` and `Float64` are other names of `Int`, `Byte` and `Float`,
+    /// so they are not here.
+    pub const ALL: [(Number, &'static str); 8] = [
+        (Number::Byte, "Byte"),
+        (Number::Int8, "Int8"),
+        (Number::Int16, "Int16"),
+        (Number::Int32, "Int32"),
+        (Number::UInt16, "UInt16"),
+        (Number::UInt32, "UInt32"),
+        (Number::UInt64, "UInt64"),
+        (Number::Float32, "Float32"),
+    ];
+
+    pub fn name(self) -> &'static str {
+        Number::ALL
+            .iter()
+            .find(|(number, _)| *number == self)
+            .map(|(_, name)| *name)
+            .expect("every number is in Number::ALL")
+    }
+
+    /// The smallest and the largest value of an integer type; `None` for
+    /// `Float32`.
+    pub fn range(self) -> Option<(i128, i128)> {
+        Some(match self {
+            Number::Byte => (0, u8::MAX.into()),
+            Number::Int8 => (i8::MIN.into(), i8::MAX.into()),
+            Number::Int16 => (i16::MIN.into(), i16::MAX.into()),
+            Number::Int32 => (i32::MIN.into(), i32::MAX.into()),
+            Number::UInt16 => (0, u16::MAX.into()),
+            Number::UInt32 => (0, u32::MAX.into()),
+            Number::UInt64 => (0, u64::MAX.into()),
+            Number::Float32 => return None,
+        })
+    }
 }
 
 /// What a function, a method or a constructor takes and gives: the types
@@ -188,8 +253,11 @@ impl TypeTable {
         match self.get(id) {
             Type::Int => "Int".into(),
             Type::Float => "Float".into(),
+            Type::Sized(number) => number.name().into(),
             Type::Bool => "Bool".into(),
+            Type::Char => "Char".into(),
             Type::String => "String".into(),
+            Type::Range => "Range".into(),
             Type::Error => "Error".into(),
             Type::Type => "Type".into(),
             Type::Object => "Object".into(),
@@ -220,7 +288,7 @@ impl TypeTable {
             Type::Class { symbol, arguments } | Type::Interface { symbol, arguments } => {
                 generic(*symbol, arguments)
             }
-            Type::Parameter(symbol) => program.symbol(*symbol).name.clone(),
+            Type::Parameter(symbol) | Type::Enum(symbol) => program.symbol(*symbol).name.clone(),
             Type::Anonymous(fields) => {
                 let fields: Vec<String> = fields
                     .iter()

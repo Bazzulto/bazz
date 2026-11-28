@@ -75,7 +75,7 @@ fn a_generic_class_needs_its_type_arguments_e0044() {
 
 #[test]
 fn a_type_argument_must_meet_its_constraint_e0034() {
-    let larger = "interface HasArea {\n  function Area() Float\n}\nfunction Larger<T>(a: T, b: T) T where T : HasArea {\n  return a\n}\nclass Circle : HasArea {\n  public new() { }\n  public function Area() Float { return 1.0 }\n}\n";
+    let larger = "interface IHasArea {\n  function Area() Float\n}\nfunction Larger<T>(a: T, b: T) T where T : IHasArea {\n  return a\n}\nclass Circle : IHasArea {\n  public new() { }\n  public function Area() Float { return 1.0 }\n}\n";
     let source = format!("{larger}var big = Larger(new Circle(), new Circle())\n");
     assert_eq!(script_codes(&source), OK);
     assert_eq!(
@@ -90,7 +90,7 @@ fn a_type_argument_must_meet_its_constraint_e0034() {
 
 #[test]
 fn a_generic_interface_is_implemented_with_its_argument() {
-    let source = "interface Comparable<T> {\n  function CompareTo(other: T) Int\n}\nfunction Max<T>(a: T, b: T) T where T : Comparable<T> {\n  if a.CompareTo(b) >= 0 { return a }\n  return b\n}\nclass Version : Comparable<Version> {\n  major: Int\n  public new(major: Int) { this.major = major }\n  public function CompareTo(other: Version) Int { return major - other.major }\n}\nclass Plain {\n  public new() { }\n}\nclass SortedList<T> where T : Comparable<T> {\n  public new() { }\n}\n";
+    let source = "interface IComparable<T> {\n  function CompareTo(other: T) Int\n}\nfunction Max<T>(a: T, b: T) T where T : IComparable<T> {\n  if a.CompareTo(b) >= 0 { return a }\n  return b\n}\nclass Version : IComparable<Version> {\n  major: Int\n  public new(major: Int) { this.major = major }\n  public function CompareTo(other: Version) Int { return major - other.major }\n}\nclass Plain {\n  public new() { }\n}\nclass SortedList<T> where T : IComparable<T> {\n  public new() { }\n}\n";
     assert_eq!(script_codes(&format!("{source}var v: Version = Max(new Version(2), new Version(3))\nvar s = new SortedList<Version>()\n")), OK);
     assert_eq!(
         script_codes(&format!("{source}var p = Max(new Plain(), new Plain())\n")),
