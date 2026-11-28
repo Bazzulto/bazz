@@ -44,6 +44,9 @@ pub enum Type {
     Error,
     /// The type of `typeof x`: a value that describes a type.
     Type,
+    /// The root of every type (spec chapter 3): any value that is not
+    /// null fits an `Object`.
+    Object,
     /// `List<T>`.
     List(TypeId),
     /// `(String, Int)`: two or more elements.
@@ -70,10 +73,31 @@ pub enum Type {
     /// The type of `new { name = "Ana", age = 30 }`: its fields, in order
     /// (spec chapter 8). Two objects with the same fields share one type.
     Anonymous(Vec<(String, TypeId)>),
+    /// What a function that returns nothing gives back, such as
+    /// `Console.WriteLine`.
+    /// No value has this type, so using one is a mistake (E0043).
+    Nothing,
+    /// The type of the literal `null` on its own. It fits every `T?` and
+    /// nothing else; you cannot write it in a program.
+    Null,
     /// A type that could not be worked out, because of a mistake that was
     /// already reported. Later checks accept anything of this type, so one
     /// mistake does not cause a cascade of others.
     Unknown,
+}
+
+/// What a function, a method or a constructor takes and gives: the types
+/// of its parameters, its result, and its own type parameters, such as the
+/// `T` of `function Swap<T>(...)`, which each call fills in.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Signature {
+    pub type_parameters: Vec<SymbolId>,
+    pub parameters: Vec<TypeId>,
+    /// `Type::Nothing` for a function that returns nothing.
+    pub result: TypeId,
+    /// The last parameter is `params`: a List that collects the arguments
+    /// left over (spec chapter 4).
+    pub params: bool,
 }
 
 /// Every type of a program, each stored once.
@@ -97,6 +121,51 @@ impl TypeTable {
 
     pub fn get(&self, id: TypeId) -> &Type {
         &self.types[id.0 as usize]
+    }
+
+    /// `T?`, without ever making a `T??`: a type that already holds null
+    /// (`String?`, the type of `null`, `Unknown`) stays as it is.
+    pub fn nullable(&mut self, inner: TypeId) -> TypeId {
+        match self.get(inner) {
+            Type::Nullable(_) | Type::Null | Type::Unknown | Type::Nothing => inner,
+            _ => self.intern(Type::Nullable(inner)),
+        }
+    }
+
+    /// The plain `T` of a `T?`; any other type is returned as it is.
+    pub fn non_null(&self, id: TypeId) -> TypeId {
+        match self.get(id) {
+            Type::Nullable(inner) => *inner,
+            _ => id,
+        }
+    }
+
+    /// The type a written result type means (spec chapter 9): the Error
+    /// of a result is nullable, because `null` there means success. So a
+    /// function that returns `Error` returns an `Error?`, and `(Int, Error)`
+    /// is `(Int, Error?)`. Any other type is returned as it is.
+    pub fn result(&mut self, written: TypeId) -> TypeId {
+        let error = self.intern(Type::Error);
+        match self.get(written).clone() {
+            Type::Error => self.nullable(error),
+            Type::Tuple(mut elements) if elements.last() == Some(&error) => {
+                *elements.last_mut().expect("a tuple has elements") = self.nullable(error);
+                self.intern(Type::Tuple(elements))
+            }
+            _ => written,
+        }
+    }
+
+    /// Is this a result, `(T, Error)`, or the `Error?` of a function that
+    /// can fail and has no other result?
+    pub fn is_result(&self, id: TypeId) -> bool {
+        match self.get(id) {
+            Type::Nullable(inner) => self.get(*inner) == &Type::Error,
+            Type::Tuple(elements) => elements.last().is_some_and(|&last| {
+                matches!(self.get(last), Type::Nullable(inner) if self.get(*inner) == &Type::Error)
+            }),
+            _ => false,
+        }
     }
 
     /// The type as you would write it in Bazz: `List<Int>`, `String?`,
@@ -123,7 +192,17 @@ impl TypeTable {
             Type::String => "String".into(),
             Type::Error => "Error".into(),
             Type::Type => "Type".into(),
+            Type::Object => "Object".into(),
             Type::List(element) => format!("List<{}>", self.display(*element, program)),
+            // The Error of a result is `Error?`, but everyone writes it
+            // `(Int, Error)` (spec chapter 9), so it is shown that way.
+            Type::Tuple(elements) if self.is_result(id) => {
+                let (_, values) = elements.split_last().expect("a tuple has elements");
+                let mut shown: Vec<String> =
+                    values.iter().map(|&id| self.display(id, program)).collect();
+                shown.push("Error".into());
+                format!("({})", shown.join(", "))
+            }
             Type::Tuple(elements) => format!("({})", list(elements)),
             Type::Function { parameters, result } => {
                 format!(
@@ -149,6 +228,8 @@ impl TypeTable {
                     .collect();
                 format!("{{ {} }}", fields.join(", "))
             }
+            Type::Nothing => "nothing".into(),
+            Type::Null => "null".into(),
             Type::Unknown => "unknown".into(),
         }
     }

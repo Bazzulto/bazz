@@ -56,7 +56,7 @@ fn column_counts_characters_not_bytes() {
 
 #[test]
 fn end_of_file_is_a_valid_point() {
-    let source = "Print(1)\n";
+    let source = "Console.WriteLine(1)\n";
     let end = Span::new(source.len(), source.len());
     assert_eq!(end.start_position(source), Position { line: 2, column: 1 });
 }

@@ -15,8 +15,8 @@ class Box<T> {
 
 var number = new Box<Int>(42)
 var word = new Box<String>("hello")
-Print(number.Get() + 1)        // 43
-Print(word.Get().Upper())      // HELLO
+Console.WriteLine(number.Get() + 1)    // 43
+Console.WriteLine(word.Get().Upper())  // HELLO
 ```
 
 `Box` is written once, but it works for any type. The `T` in `Box<T>` is a
@@ -55,14 +55,21 @@ function Swap<T>(pair: (T, T)) (T, T) {
   return b, a
 }
 
-Print(Swap((1, 2)))            // (2, 1)
-Print(Swap<String>(("a", "b")))  // ("b", "a")
+Console.WriteLine(Swap((1, 2)))              // (2, 1)
+Console.WriteLine(Swap<String>(("a", "b")))  // ("b", "a")
 ```
 
 When you call a generic function, the compiler usually works out the type
 arguments from the arguments: in `Swap((1, 2))`, `T` is `Int`. This is the
 same local inference as for `var` ([chapter 3](03-types.md#how-inference-works)).
-You can always write them yourself, as in `Swap<String>(...)`.
+You can always write them yourself, as in `Swap<String>(...)`. When no
+argument tells a type argument, as in `Make()` for
+`function Make<T>() List<T>`, you must: leaving it out is error E0046
+([chapter 3](03-types.md#how-inference-works)).
+
+A generic class or function takes exactly as many type arguments as it
+has type parameters: `List<Int, Int>`, or `Box` with no `<...>`, is error
+E0044, like a call with the wrong number of arguments.
 
 A method can have type parameters of its own, written the same way.
 

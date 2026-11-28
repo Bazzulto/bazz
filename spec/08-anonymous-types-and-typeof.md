@@ -2,8 +2,8 @@
 
 ```bazz
 var ana = new { name = "Ana", age = 30 }
-Print(ana)            // { name: "Ana", age: 30 }
-Print(typeof ana)     // { name: String, age: Int }
+Console.WriteLine(ana)         // { name: "Ana", age: 30 }
+Console.WriteLine(typeof ana)  // { name: String, age: Int }
 ```
 
 Sometimes you need an object to group a few values, but a whole class would
@@ -42,7 +42,7 @@ order, have the same type:
 
 ```bazz
 var bob = new { name = "Bob", age = 41 }
-Print(typeof(ana) == typeof(bob))   // true
+Console.WriteLine(typeof(ana) == typeof(bob))  // true
 ```
 
 Listing the same field twice in one `new { ... }` is error E0018.
@@ -56,13 +56,13 @@ Anonymous objects compare by value: `==` is true when every field is equal
 type `Type`. It works on every value:
 
 ```bazz
-Print(typeof 42, typeof 1.5, typeof "hi", typeof [1, 2], typeof null)
+Console.WriteLine(String.Format("\{0} \{1} \{2} \{3} \{4}", typeof 42, typeof 1.5, typeof "hi", typeof [1, 2], typeof null))
 // Int Float String List<Int> null
 
 var p = new Point(3, 4)
-Print(typeof p)                // Point
+Console.WriteLine(typeof p)    // Point
 var pair = (ana.name, 31)
-Print(typeof pair)             // (String, Int)
+Console.WriteLine(typeof pair)  // (String, Int)
 ```
 
 You can write `typeof x` or `typeof(x)`. Use the parentheses when you go on
@@ -74,12 +74,12 @@ A `Type` has these members:
 |--------|-------|
 | `Name` | the type as text: `"Point"`, `"{ name: String, age: Int }"` |
 | `Fields` | the field names, in order: `["x", "y"]` |
-| `Base` | the base class, as a `Type?`: `null` when there is no base class |
+| `Base` | the base class, as a `Type?`: `Object` for a class that names none and for every type that is not a class; `null` only for `Object` itself, the root of every type ([chapter 3](03-types.md#object)) |
 
 ```bazz
-Print("Point fields: {typeof(p).Fields}")   // Point fields: ["x", "y"]
+Console.WriteLine("Point fields: {typeof(p).Fields}")  // Point fields: ["x", "y"]
 var big = Shape.Largest(shapes)
-Print("a {typeof(big).Name}")               // a Circle
+Console.WriteLine("a {typeof(big).Name}")   // a Circle
 ```
 
 This is **light reflection**: a program can look at the types of its own

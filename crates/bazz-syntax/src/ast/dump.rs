@@ -79,9 +79,20 @@ fn generic_name(name: Span, parameters: &[Span], source: &str) -> String {
 fn parameters(parameters: &[Parameter], source: &str) -> String {
     let parameters: Vec<String> = parameters
         .iter()
-        .map(|parameter| match &parameter.ty {
-            Some(ty) => format!("{}:{}", parameter.name.text(source), self::ty(ty, source)),
-            None => parameter.name.text(source).to_string(),
+        .map(|parameter| {
+            let params = if parameter.params.is_some() {
+                "params "
+            } else {
+                ""
+            };
+            match &parameter.ty {
+                Some(ty) => format!(
+                    "{params}{}:{}",
+                    parameter.name.text(source),
+                    self::ty(ty, source)
+                ),
+                None => parameter.name.text(source).to_string(),
+            }
         })
         .collect();
     format!("({})", parameters.join(" "))

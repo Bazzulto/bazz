@@ -50,8 +50,8 @@ fn assignments() {
 #[test]
 fn if_else_if_else() {
     assert_eq!(
-        tree("if p > 5 {\n  break\n} else if p == 5 {\n  Print(\"five\")\n} else {\n  total += p\n}"),
-        "(if (> p 5) (block (break)) (if (== p 5) (block (call Print (string \"five\"))) (block (+= total p))))"
+        tree("if p > 5 {\n  break\n} else if p == 5 {\n  Console.WriteLine(\"five\")\n} else {\n  total += p\n}"),
+        "(if (> p 5) (block (break)) (if (== p 5) (block (call (. Console WriteLine) (string \"five\"))) (block (+= total p))))"
     );
 }
 
@@ -70,8 +70,8 @@ fn loops() {
         "(while (< i 10) (block (+= i 1)))"
     );
     assert_eq!(
-        tree("for p in primes { Print(p) }"),
-        "(for p primes (block (call Print p)))"
+        tree("for p in primes { Console.WriteLine(p) }"),
+        "(for p primes (block (call (. Console WriteLine) p)))"
     );
     assert_eq!(
         tree("for i in 0..3 { continue }"),
@@ -98,8 +98,8 @@ fn return_with_none_one_or_several_values() {
 #[test]
 fn for_with_the_index_and_the_element() {
     assert_eq!(
-        tree("for i, name in names { Print(i, name) }"),
-        "(for (i name) names (block (call Print i name)))"
+        tree("for i, name in names { Console.WriteLine(i, name) }"),
+        "(for (i name) names (block (call (. Console WriteLine) i name)))"
     );
     // Whether a range has positions is the checker's question: it parses.
     assert_eq!(
@@ -173,8 +173,8 @@ fn a_chain_continues_across_lines() {
         "(var ok (&& (> width 10) (> height 10)))"
     );
     assert_eq!(
-        tree("Print(first,\n      second)"),
-        "(call Print first second)"
+        tree("Console.WriteLine(first,\n      second)"),
+        "(call (. Console WriteLine) first second)"
     );
 }
 

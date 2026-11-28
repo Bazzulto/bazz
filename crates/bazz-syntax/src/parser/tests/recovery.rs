@@ -7,13 +7,13 @@ use super::*;
 #[test]
 fn a_missing_closing_parenthesis() {
     assert_eq!(
-        rendered("Print(a"),
+        rendered("Console.WriteLine(a"),
         "\
 error[E0050]: expected `,` or `)`, found end of file
- --> main.bazz:1:8
+ --> main.bazz:1:20
   |
-1 | Print(a
-  |        ^ expected `,` or `)`
+1 | Console.WriteLine(a
+  |                    ^ expected `,` or `)`
   |
   = help: separate the items with `,`, and close the `(` on line 1 with `)`
 "
@@ -23,7 +23,7 @@ error[E0050]: expected `,` or `)`, found end of file
 #[test]
 fn two_values_without_a_comma() {
     assert_eq!(
-        message("Print(a b)"),
+        message("Console.WriteLine(a b)"),
         "expected `,` or `)`, found the name `b`"
     );
 }
@@ -47,8 +47,8 @@ error[E0050]: expected end of line, found `var`
 #[test]
 fn a_block_needs_braces() {
     assert_eq!(
-        message("if ok Print(x)"),
-        "expected `{`, found the name `Print`"
+        message("if ok Console.WriteLine(x)"),
+        "expected `{`, found the name `Console`"
     );
 }
 
@@ -153,7 +153,7 @@ fn a_function_inside_a_block_suggests_a_lambda() {
 
 #[test]
 fn an_unclosed_block_points_at_the_end_of_the_file() {
-    let text = rendered("if ok {\n  Print(1)\n");
+    let text = rendered("if ok {\n  Console.WriteLine(1)\n");
     assert!(text.contains("expected `}`, found end of file"), "{text}");
     assert!(text.contains("close the `{` on line 1"), "{text}");
 }
@@ -164,7 +164,7 @@ fn an_unclosed_block_points_at_the_end_of_the_file() {
 fn each_broken_statement_is_reported_once_and_the_rest_parses() {
     let source = "\
 var a = 1 2
-Print(a b)
+Console.WriteLine(a b)
 var c = * 3
 var d = 4";
     assert_eq!(codes(source), vec!["E0050", "E0050", "E0050"]);
@@ -176,13 +176,13 @@ fn recovery_stays_inside_the_block() {
     let source = "\
 function F() {
   var x = )
-  Print(x)
+  Console.WriteLine(x)
 }
 var y = 2";
     assert_eq!(codes(source), vec!["E0050"]);
     assert_eq!(
         tree_anyway(source),
-        "(function F () (block (var x <error>) (call Print x)))\n(var y 2)"
+        "(function F () (block (var x <error>) (call (. Console WriteLine) x)))\n(var y 2)"
     );
 }
 
@@ -222,16 +222,25 @@ var last = 3";
 fn a_missing_parenthesis_does_not_cascade() {
     // Inside an open `(` the lexer inserts no `;`, so the rest of the file
     // belongs to the parentheses: one error, not one per line.
-    assert_eq!(codes("Print((1 + 2)\nvar x = 1\nvar y = 2"), vec!["E0050"]);
+    assert_eq!(
+        codes("Console.WriteLine((1 + 2)\nvar x = 1\nvar y = 2"),
+        vec!["E0050"]
+    );
 }
 
 #[test]
 fn an_error_inside_an_interpolation_stays_there() {
-    let source = "Print(\"{a b}\", c)\nvar x = 1";
+    let source = "Console.WriteLine(\"{a b}\", c)\nvar x = 1";
     assert_eq!(codes(source), vec!["E0050"]);
-    assert_eq!(tree_anyway(source), "(call Print (string a) c)\n(var x 1)");
+    assert_eq!(
+        tree_anyway(source),
+        "(call (. Console WriteLine) (string a) c)\n(var x 1)"
+    );
     // Each interpolation is a fresh start, so two mistakes are two reports.
-    assert_eq!(codes(r#"Print("{a b} and {c d}")"#), vec!["E0050", "E0050"]);
+    assert_eq!(
+        codes(r#"Console.WriteLine("{a b} and {c d}")"#),
+        vec!["E0050", "E0050"]
+    );
 }
 
 // ----- The golden programs -----
@@ -281,9 +290,11 @@ fn a_golden_tree_reads_like_the_program() {
     let source = golden("04-errors-as-values.bazz");
     let text = tree(&source);
     assert!(text.starts_with(
-        "(function Divide (a:Int b:Int) (Int, Error) (block (if (== b 0) (block (return 0 (call Error (string \"division by zero\"))))) (return (/ a b) null)))\n(var (q err) (call Divide 10 2))"
+        "(function Divide (a:Int b:Int) (Int, Error) (block (if (== b 0) (block (return 0 (new Error (string \"division by zero\"))))) (return (/ a b) null)))\n(var (q err) (call Divide 10 2))"
     ));
-    assert!(text.ends_with("(= _ (call Divide 5 0))\n(call Print (string \"done\"))"));
+    assert!(
+        text.ends_with("(= _ (call Divide 5 0))\n(call (. Console WriteLine) (string \"done\"))")
+    );
 }
 
 #[test]

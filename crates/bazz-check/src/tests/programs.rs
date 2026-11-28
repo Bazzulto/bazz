@@ -13,7 +13,7 @@ const SHAPES: &[(&str, &str)] = &[
 import Bazzulto.Geometry as Geo
 
 var c = new Circle(1.5)
-Print(c.Describe(), Geo.Square(2.0))
+Console.WriteLine(\"{c.Describe()} {Geo.Square(2.0)}\")
 ",
     ),
     (

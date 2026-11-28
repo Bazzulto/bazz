@@ -1,25 +1,25 @@
 # The checker
 
-The parser gave you a syntax tree. It knows that `Print(totl)` is a call
+The parser gave you a syntax tree. It knows that `Console.WriteLine(totl)` is a call
 with one argument, and it is happy. It has no idea that nothing in your
 program is called `totl`. The **checker** is the stage that finds out.
 
 ```bazz
 var total = 0
-Print(totl)
+Console.WriteLine(totl)
 ```
 
 ```text
 error[E0010]: `totl` is not defined
- --> main.bazz:2:7
+ --> main.bazz:2:19
   |
-2 | Print(totl)
-  |       ^^^^ no variable, function or class has this name here
+2 | Console.WriteLine(totl)
+  |                   ^^^^ no variable, function or class has this name here
   |
   = help: check the spelling, or declare it before this line: `var totl = ...`
 ```
 
-Grammar is a property of one line: the parser can tell that `Print(totl)`
+Grammar is a property of one line: the parser can tell that `Console.WriteLine(totl)`
 is well formed by looking at those tokens alone. Meaning needs the whole
 program. Which `totl`? One declared above, a field of the class you are in,
 a function in another file? That is why the checker runs after the parser:
@@ -92,7 +92,7 @@ already complete.
 |-------|--------------|--------|--------|
 | A. Collect | namespaces, top-level declarations, class members, duplicates, naming | `collect.rs`, `naming.rs` | done |
 | B. Resolve | imports, bases, every name to its declaration, visibility | `imports.rs`, `hierarchy.rs`, `lookup.rs`, `resolve.rs` | done |
-| C. Types | the type of every expression, mismatches, nullable values | | not implemented yet |
+| C. Types | the type of every expression, mismatches, nullable values, class rules | `typecheck.rs` and `typecheck/` | done |
 | D. Flow | read before assigned, missing return, unchecked Errors | | not implemented yet |
 
 Phase B itself has two steps. First the **headers**: the imports at the top
@@ -142,13 +142,13 @@ var total = 0
 function Sum(xs: List<Int>) Int {
   for x in xs {
     var doubled = x * 2
-    Print(doubled + total)
+    Console.WriteLine(doubled + total)
   }
   return 0
 }
 ```
 
-At `Print(doubled + total)`, the chain looks like this. Lookup starts at
+At `Console.WriteLine(doubled + total)`, the chain looks like this. Lookup starts at
 the innermost scope and walks outwards:
 
 ```mermaid
@@ -158,7 +158,7 @@ flowchart BT
     script --> namespace["the own namespace's declarations"]
     namespace --> global["the global namespace: Sum"]
     global --> imports["imports"]
-    imports --> builtins["built-ins: Print, Error, ParseInt, Panic"]
+    imports --> library["the implicit import of Bazzulto: Console, Int, Error, ..."]
 ```
 
 When a block ends, its scope is popped off the chain, and its names are
@@ -172,10 +172,10 @@ Spec chapter 11 gives the exact order, which stops at the first match:
 4. the file's own namespace;
 5. the global namespace;
 6. imports, including the imports inside the enclosing blocks;
-7. the built-ins, visible everywhere.
+7. the library namespace `Bazzulto`, which every file imports implicitly.
 
-The built-ins come last on purpose: a declaration of your own called
-`Print` hides the built-in `Print`, as in C#. And a match stops the search
+The library comes last on purpose: a class of your own called `Console`
+hides the library's `Console`, as in C#. And a match stops the search
 even when the code may not see it: a private member of a base class is
 error E0021 in a derived class, not a reason to look further.
 
@@ -306,6 +306,140 @@ deep the types are. And a type costs four bytes wherever it is stored.
 
 Phase B already turns every written type into a `TypeId` (`Walker::lower`
 in `lookup.rs`), because that is where the names inside it are resolved.
+Two rules are applied there, once for every written type: a generic type
+gets exactly as many type arguments as it has parameters (E0044), and the
+Error of a result is nullable, so `(Int, Error)` is stored as
+`(Int, Error?)` (spec chapter 9). It is still shown as `(Int, Error)`.
+
+## Type checking
+
+Phase C works out the type of every expression and checks that each value
+fits where it goes. It is in `typecheck.rs`, with one file per topic in
+`typecheck/`.
+
+```bazz
+var primes = [2, 3, 5]
+var total: Float = primes.Sum()
+```
+
+`[2, 3, 5]` is a `List<Int>`, so `primes` is one; `Sum()` on a `List<Int>`
+gives an `Int`; an `Int` fits a `Float`, so the second line is fine.
+Nobody wrote `List<Int>`: that is **type inference**. Bazz infers only
+inside a body, from values (spec chapter 3), which is why it is called
+local inference: a signature is always written, so a body can be checked
+knowing only the signatures of what it calls.
+
+### The order of the work
+
+```mermaid
+flowchart TD
+    signatures["signatures.rs: every signature, field and parameter type"] --> constants["constants.rs: every const, on demand"]
+    constants --> classes["classes.rs: overrides, interfaces, static fields"]
+    classes --> script["the script of main.bazz, top to bottom"]
+    script --> bodies["every function, method and constructor body"]
+```
+
+Signatures come first, because a call needs only the signature of what
+it calls. The script comes before the other bodies, because a function
+may read any variable of the script, and the variable gets its type where
+the script declares it.
+
+### Types flow both ways
+
+Usually a type flows up, from the parts to the whole: `1 + 2.5` is a Float
+because one side is. Sometimes there is nothing below to look at:
+
+```bazz
+var names: List<String> = []
+var evens = nums.Filter(n => n % 2 == 0)
+```
+
+`[]` has no element, and the lambda does not say what `n` is. Both take
+the type the place they go to expects: `List<String>`, and the parameter
+type of `Filter`, `(Int) => Bool`. So `Checker::expression` takes an
+optional **expected type** and passes it down. Checking this way is called
+**bidirectional type checking**. When nothing is expected, as in
+`var xs = []`, there is nothing to infer from: E0046.
+
+### Generic calls
+
+`Larger(new Circle(1.0), new Circle(2.0))` must find out that `T` is
+`Circle`. The checker lines up each parameter type with its argument type
+and binds each type parameter it meets (`relations.rs`, `bind`). This is
+a small form of **unification**. Lambdas wait for a second round, so that
+in `nums.Reduce(0, (acc, n) => acc + n)` the `0` says what the lambda's
+`acc` is. Then each `where` constraint is checked at the call (E0034),
+and the type parameters are replaced by what they were bound to: this is
+**substitution**. The same substitution turns the `value: T` of a
+`Box<T>` into an `Int` when it is read through a `Box<Int>`.
+
+### Narrowing
+
+```bazz
+if nick != null {
+  Console.WriteLine(nick.Length)
+}
+```
+
+`nick` is a `String?`, but inside the block it is a `String`. The checker
+keeps a table of what it knows about nullable variables
+(`narrowing.rs`): a condition gives facts for when it is true and for
+when it is false, `if` applies them to its branches, and an assignment
+replaces them.
+
+```mermaid
+flowchart TD
+    condition["if nick == null"] --> then["then: nick is null"]
+    condition --> otherwise["else: nick is not null"]
+    then --> leaves{"does the block always leave?"}
+    leaves -->|"yes: return, break, continue, Panic"| after["after the if: nick is not null"]
+    leaves -->|no| unknown["after the if: only what both paths agree on"]
+```
+
+The same table checks E0037: in `var q, err = Divide(1, 0)`, `q` is
+guarded by `err`, and reading `q` is fine only where `err` is known null.
+Only local variables and parameters narrow, and only when nothing can
+change them out of sight: a field could be changed by any call, and a
+variable assigned inside a lambda whenever the lambda runs
+(`unstable.rs`).
+
+### The type of every expression
+
+Like names, types are written to side tables, not into the tree:
+
+| Table | Key | Value |
+|-------|-----|-------|
+| `expression_types` | the file and span of an expression | its `TypeId` |
+| `symbol_types` | a variable, parameter, field or constant | its `TypeId` |
+| `signatures` | a function or method | its `Signature` |
+
+The reasons are the ones above for `resolutions`: the tree stays what the
+parser built, and a span is a ready-made key. Two different expressions
+never have the same span: an expression and the one inside it always
+differ by at least a parenthesis, a dot or an operator. The interpreter
+will read these tables instead of working the types out again.
+
+### The library is one table
+
+Bazz has no loose globals: the library is the namespace `Bazzulto`, which
+every file imports implicitly, as the last step of lookup. Its types
+(`Object`, `Int`, `String`, `List`, `Error`, `Console`, `Runtime` and the
+others) are symbols of kind `BuiltinType`, in `Program::library`. Their
+members, static ones such as `Console.WriteLine` and `Int.Parse` and the
+members of values such as `Length`, `Map` and `OrElse`, are listed in one
+place, `library.rs`. The rest of the checker asks it for a member and
+gets back a signature like any other, so changing the library is a change
+to that one file.
+
+Two things there are worth noticing. `Object` is the root of every type:
+any value that is not null fits it (`relations.rs`), and every value has
+`ToString()`, which a class overrides like any base method. And a
+parameter marked `params`, such as the `args` of `String.Format`, takes
+the arguments left over: the call checks each one against the element
+type of the List.
+
+Not implemented yet: naming a library type through its namespace, as in
+`Bazzulto.Console`; the implicit import makes the bare name work.
 
 ## What the checker writes back
 
@@ -342,10 +476,38 @@ The tree stays exactly what the parser built.
 | E0024 | `protected` on a top-level declaration | A |
 | E0025 | a statement at the top level of a file other than `main.bazz` | A |
 | E0026 | a `namespace` line in `main.bazz` | A |
+| E0011 | `var x` with neither a type nor a value | C |
+| E0012 | the Error of a call is discarded | C |
+| E0014 | a readonly field is assigned outside its constructor | C |
+| E0015 | `.Try()` where the function returns no Error | C |
+| E0016 | a field added to an anonymous object | C |
+| E0017 | `new dynamic {}` | C |
+| E0030 | `null` where the type is not nullable | C |
+| E0031 | a member of a nullable value without a check | C |
+| E0032 | a Float where an Int is expected | C |
+| E0033 | a `const` not known at compile time | C |
+| E0034 | a type argument that does not meet its constraint | C |
+| E0035 | a member a type parameter's constraints do not provide | C |
+| E0036 | an override of a method the class cannot see | C |
+| E0037 | the value of a result used before its Error is checked | C |
 | E0038 | a generic constraint that is not an interface | B |
+| E0039 | a static field that is not readonly | C |
+| E0040 | an override that changes the visibility | C |
 | E0041 | a class or interface inherits from itself | B |
 | E0042 | a base that cannot be one there | B |
-| E0053 | `private` at the top level, or any visibility in `main.bazz` | A |
+| E0043 | a value whose type does not fit | C |
+| E0044 | the wrong number of arguments or type arguments | B, C |
+| E0045 | an operator that does not apply to its operands | C |
+| E0046 | a type that cannot be inferred | C |
+| E0047 | `new` of an abstract class or an interface | C |
+| E0048 | `this` or an instance member where there is no object | C |
+| E0049 | an assignment to something that cannot change | C |
+| E0053 | `private` at the top level, or any visibility in `main.bazz`; `abstract` or `override` on a method it does not fit | A, C |
+| E0055 | an override with no matching base method | C |
+| E0056 | a method that replaces a base method without `override` | C |
+| E0057 | a class that leaves out a method it must implement | C |
+| E0058 | an interface method implemented with another visibility | C |
+| E0059 | a constructor that does not call `base(...)` | C |
 | W0001 | a file's namespace does not match its folder | A |
 | W0002 | an import is never used | B |
 | W0003 | `internal` on a top-level declaration | A |
@@ -362,8 +524,10 @@ rule says, and compares: if the result is not the name, the result is the
 fix to suggest. One function both checks and suggests, so the two never
 disagree.
 
-Not implemented yet: phases C and D, and with them the members of a value
-(`c.Describe()`, `this.radius`).
+Not implemented yet: phase D, the flow rules: a variable read before it
+is assigned (E0013), a function that does not return on every path,
+`break` and `continue` outside a loop, `defer` at the top level, and
+unreachable code.
 
 ## How it is tested
 
@@ -375,11 +539,15 @@ projects: the shapes project of spec chapter 11 must check without a word,
 and a broken one must report each of its mistakes once.
 
 The golden programs in [tests/golden/](../tests/golden/) are checked too.
-`bazz check` may print only diagnostics their `.err` files expect, never
-others, and a program whose mistakes are all found by the stages built so
-far (today, `10-literal-errors`) must print exactly its `.err`.
+`bazz check` must print exactly the diagnostics of their `.err` files
+whose codes are implemented, so `01` to `07` check without a word, and a
+program whose mistakes are all found by the stages built so far (today,
+`09-type-checks` and `10-literal-errors`) must print exactly its `.err`.
+The tests of phase C are in `typecheck/tests/`, one file per topic.
 
 The rules the checker implements are in spec chapters
-[4](../spec/04-declarations.md), [6](../spec/06-classes.md),
-[7](../spec/07-generics.md) and
-[11](../spec/11-namespaces-and-visibility.md).
+[3](../spec/03-types.md), [4](../spec/04-declarations.md),
+[5](../spec/05-statements-and-expressions.md),
+[6](../spec/06-classes.md), [7](../spec/07-generics.md),
+[8](../spec/08-anonymous-types-and-typeof.md), [9](../spec/09-errors.md)
+and [11](../spec/11-namespaces-and-visibility.md).

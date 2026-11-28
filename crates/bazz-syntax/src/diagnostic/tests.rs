@@ -32,7 +32,7 @@ error[E0012]: the Error from Divide(...) is discarded
 
 #[test]
 fn warning_without_help_ends_after_the_carets() {
-    let source = "import Bazzulto.Utils\nPrint(1)\n";
+    let source = "import Bazzulto.Utils\nConsole.WriteLine(1)\n";
     let diagnostic = Diagnostic::warning(
         "W0002",
         "the import of Bazzulto.Utils is never used",
@@ -76,7 +76,7 @@ error[E0006]: the name `año` contains `ñ`, which is not an ASCII letter
 
 #[test]
 fn carets_start_under_the_span() {
-    let source = "var limit: Int\nPrint(limit)\n";
+    let source = "var limit: Int\nConsole.WriteLine(limit)\n";
     let start = source.rfind("limit").unwrap();
     let diagnostic = Diagnostic::error(
         "E0013",
@@ -85,7 +85,7 @@ fn carets_start_under_the_span() {
         "",
     );
     let rendered = diagnostic.render("main.bazz", source);
-    assert!(rendered.contains("2 | Print(limit)\n  |       ^^^^^\n"));
+    assert!(rendered.contains("2 | Console.WriteLine(limit)\n  |                   ^^^^^\n"));
 }
 
 #[test]

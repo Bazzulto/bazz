@@ -1,0 +1,499 @@
+//! Calls: `Divide(10, 2)`, `shapes.Map(s => s.Area())`, `new Box<Int>(42)`
+//! and `base("circle")`.
+//!
+//! Entry points: `Checker::call`, `Checker::check_arguments` and `Callee`,
+//! the signature of whatever is called. `new` and `base(...)` are in
+//! `constructors.rs`.
+//!
+//! Every call is checked the same way, whatever is called: the number of
+//! arguments (E0044), then each argument against its parameter. A generic
+//! call first works out its type arguments, in two rounds, as C# does:
+//!
+//! 1. the arguments that are not lambdas are checked first, and each one
+//!    binds the type parameters its parameter mentions: in
+//!    `nums.Reduce(0, (acc, n) => acc + n)`, the `0` makes `U` an Int;
+//! 2. then the lambdas, which can now be given the types of their
+//!    parameters: `acc` is a `U`, so an Int. A lambda's result binds what
+//!    is still open: in `nums.Map(n => n * n)`, the body gives `U`.
+//!
+//! A type parameter still open after both rounds cannot be inferred
+//! (E0046). Then each constraint is checked (E0034), at the call, so the
+//! error points at your code and not inside the generic one.
+
+use bazz_syntax::ast::{Expression, ExpressionKind};
+use bazz_syntax::diagnostic::Diagnostic;
+use bazz_syntax::span::Span;
+
+use crate::lookup::plural;
+use crate::symbols::{SymbolId, SymbolKind};
+use crate::types::{Type, TypeId};
+
+use super::members::Member;
+use super::relations::Bindings;
+use super::report::{a, Place};
+use super::Checker;
+
+/// What a call calls: the signature of a function, a method, a function
+/// value or a library function, with the class's type arguments already
+/// filled in.
+#[derive(Clone)]
+pub(crate) struct Callee {
+    /// How messages name it: `Divide`, `Map`.
+    pub(crate) name: String,
+    /// The type parameters each call fills in.
+    pub(crate) type_parameters: Vec<SymbolId>,
+    pub(crate) parameters: Vec<TypeId>,
+    pub(crate) result: TypeId,
+    /// The last parameter is a `params` List: it collects the arguments
+    /// left over, each of its element type (spec chapter 4).
+    pub(crate) params: bool,
+}
+
+impl Callee {
+    pub(crate) fn new(name: &str, parameters: Vec<TypeId>, result: TypeId) -> Callee {
+        Callee {
+            name: name.to_string(),
+            type_parameters: Vec::new(),
+            parameters,
+            result,
+            params: false,
+        }
+    }
+
+    /// A callee whose last parameter, a List, is `params`.
+    pub(crate) fn with_params(name: &str, parameters: Vec<TypeId>, result: TypeId) -> Callee {
+        Callee {
+            params: true,
+            ..Callee::new(name, parameters, result)
+        }
+    }
+
+    pub(crate) fn substitute(mut self, checker: &mut Checker, map: &Bindings) -> Callee {
+        for parameter in &mut self.parameters {
+            *parameter = checker.substitute(*parameter, map);
+        }
+        self.result = checker.substitute(self.result, map);
+        self
+    }
+}
+
+/// The type of an argument after the first round, or the lambda left for
+/// the second.
+enum Argument {
+    Checked(TypeId),
+    Lambda,
+}
+
+impl Checker<'_> {
+    /// The callee of a declared function or method, from its signature.
+    pub(crate) fn callee_of(&mut self, symbol: SymbolId) -> Callee {
+        let name = self.name_of(symbol).to_string();
+        match self.context.program.signatures.get(&symbol) {
+            Some(signature) => Callee {
+                type_parameters: signature.type_parameters.clone(),
+                params: signature.params,
+                ..Callee::new(&name, signature.parameters.clone(), signature.result)
+            },
+            None => Callee::new(&name, Vec::new(), self.common.unknown),
+        }
+    }
+
+    /// A function value as a callee: `f(x)` where `f` is a parameter of
+    /// type `(Int) => Int`.
+    fn callee_of_value(&mut self, ty: TypeId, callee: &Expression) -> Option<Callee> {
+        let name = self
+            .short(callee.span)
+            .unwrap_or("this function")
+            .to_string();
+        match self.get(ty) {
+            Type::Function { parameters, result } => Some(Callee::new(&name, parameters, result)),
+            Type::Unknown => None,
+            Type::Nullable(inner) if matches!(self.get(inner), Type::Function { .. }) => {
+                self.may_be_null(callee, ty);
+                self.callee_of_value(inner, callee)
+            }
+            _ => {
+                let shown = self.show(ty);
+                self.report(
+                    Diagnostic::error(
+                        "E0043",
+                        format!("`{name}` is {}, not a function", a(&shown)),
+                        callee.span,
+                        "this cannot be called",
+                    )
+                    .with_help("call a function or a method, or remove the `( )`"),
+                );
+                None
+            }
+        }
+    }
+
+    /// `callee(arguments)`, with written type arguments when there are any.
+    pub(crate) fn call(
+        &mut self,
+        call: &Expression,
+        callee: &Expression,
+        type_arguments: &[bazz_syntax::ast::Type],
+        arguments: &[Expression],
+    ) -> TypeId {
+        let explicit: Vec<TypeId> = type_arguments.iter().map(|ty| self.written(ty)).collect();
+        let found = match &callee.kind {
+            ExpressionKind::Name => self.symbol_at(callee.span).and_then(|symbol| {
+                match self.context.program.symbol(symbol).kind {
+                    SymbolKind::Function => Some(self.callee_of(symbol)),
+                    _ => match self.declaration(symbol, callee.span) {
+                        Member::Method(found) => Some(found),
+                        Member::Value(ty) => self.callee_of_value(ty, callee),
+                    },
+                }
+            }),
+            ExpressionKind::Member { object, name } => {
+                match self.member(object, *name, arguments.len()) {
+                    Member::Method(found) => {
+                        self.library_rules(&found, object, *name, call.span);
+                        Some(found)
+                    }
+                    Member::Value(ty) => self.callee_of_value(ty, callee),
+                }
+            }
+            ExpressionKind::Base => self.base_constructor(callee.span),
+            _ => {
+                let ty = self.expression(callee, None);
+                self.callee_of_value(ty, callee)
+            }
+        };
+        let Some(found) = found else {
+            for argument in arguments {
+                self.expression(argument, None);
+            }
+            return self.common.unknown;
+        };
+        let shown = self.intern(Type::Function {
+            parameters: found.parameters.clone(),
+            result: found.result,
+        });
+        self.context
+            .program
+            .expression_types
+            .insert((self.file, callee.span), shown);
+        self.check_arguments(&found, &explicit, arguments, call.span)
+    }
+
+    /// The rules of a few library methods that a signature cannot say:
+    /// `.Try()` needs a function that returns an Error (E0015), and `Sum`
+    /// needs a list of numbers.
+    fn library_rules(&mut self, callee: &Callee, object: &Expression, name: Span, call: Span) {
+        let receiver = self
+            .context
+            .program
+            .expression_types
+            .get(&(self.file, object.span))
+            .copied();
+        let Some(receiver) = receiver else {
+            return;
+        };
+        if callee.name == "Try" && self.context.program.types.is_result(receiver) {
+            self.try_allowed(Span::new(name.start, call.end));
+        }
+        if callee.name == "Sum"
+            && !matches!(
+                self.get(callee.result),
+                Type::Int | Type::Float | Type::Unknown
+            )
+        {
+            if let Type::List(_) = self.get(receiver) {
+                let shown = self.show(receiver);
+                self.report(
+                    Diagnostic::error(
+                        "E0043",
+                        format!("`Sum` needs a list of numbers, and this is {}", a(&shown)),
+                        name,
+                        "only a List<Int> or a List<Float> has a sum",
+                    )
+                    .with_help("use `Reduce` to combine other values"),
+                );
+            }
+        }
+    }
+
+    /// E0015: `.Try()` passes the Error on to the function it is in, so
+    /// that function must return an Error.
+    fn try_allowed(&mut self, span: Span) {
+        let Some(frame) = self.frames.last() else {
+            return;
+        };
+        let result = frame.result;
+        if result.is_some_and(|result| self.context.program.types.is_result(result)) {
+            return;
+        }
+        let name = frame.name.clone();
+        let returns = match result {
+            Some(result) if self.get(result) != Type::Nothing => self.show(result),
+            Some(_) => "nothing".to_string(),
+            None => "a value it infers".to_string(),
+        };
+        let fix = match result.map(|result| self.get(result)) {
+            Some(Type::Nothing) => "Error".to_string(),
+            Some(Type::Tuple(elements)) => {
+                let shown: Vec<String> = elements.iter().map(|&id| self.show(id)).collect();
+                format!("({}, Error)", shown.join(", "))
+            }
+            Some(_) => format!("({returns}, Error)"),
+            None => "a result with an Error".to_string(),
+        };
+        let help = match name.as_str() {
+            _ if name.starts_with("the constructor") => {
+                "declare the constructor `new(...) Error`, or handle the Error here with .OrElse(...) or .OrPanic(...)".to_string()
+            }
+            "the script" | "this lambda" => {
+                "handle the Error here with .OrElse(...) or .OrPanic(...)".to_string()
+            }
+            _ => format!("make {name} return {fix}, or handle the Error here with .OrElse(...) or .OrPanic(...)"),
+        };
+        self.report(
+            Diagnostic::error(
+                "E0015",
+                "`.Try()` is used in a function that does not return an Error",
+                span,
+                format!("{name} returns {returns}, so there is no Error to pass back"),
+            )
+            .with_help(help),
+        );
+    }
+
+    /// Checks the arguments of a call against `callee` and returns the
+    /// type of the call.
+    pub(crate) fn check_arguments(
+        &mut self,
+        callee: &Callee,
+        explicit: &[TypeId],
+        arguments: &[Expression],
+        span: Span,
+    ) -> TypeId {
+        let Some(parameters) = self.parameters_for(callee, arguments.len()) else {
+            self.argument_count(callee, arguments.len(), span);
+            for argument in arguments {
+                self.expression(argument, None);
+            }
+            return callee.result;
+        };
+        let variables = callee.type_parameters.clone();
+        let mut bindings = Bindings::new();
+        if !explicit.is_empty() || variables.is_empty() {
+            if explicit.len() != variables.len() {
+                self.type_argument_count(callee, explicit.len(), span);
+            }
+            bindings.extend(variables.iter().copied().zip(explicit.iter().copied()));
+        }
+        // Round 1: every argument but the lambdas.
+        let mut checked = Vec::new();
+        for (argument, &parameter) in arguments.iter().zip(&parameters) {
+            if is_lambda(argument) {
+                checked.push(Argument::Lambda);
+                continue;
+            }
+            let parameter = self.substitute(parameter, &bindings);
+            let expected = (!self.mentions(parameter, &variables)).then_some(parameter);
+            let ty = self.expression(argument, expected);
+            self.bind(parameter, ty, &variables, &mut bindings);
+            checked.push(Argument::Checked(ty));
+        }
+        // Round 2: the lambdas, with what round 1 found.
+        for (index, (argument, &parameter)) in arguments.iter().zip(&parameters).enumerate() {
+            if let Argument::Lambda = checked[index] {
+                let parameter = self.substitute(parameter, &bindings);
+                let open = self.open(parameter, &variables, &bindings);
+                let ty = self.expression(argument, Some(open));
+                self.bind(parameter, ty, &variables, &mut bindings);
+                checked[index] = Argument::Checked(ty);
+            }
+        }
+        // An argument that is already a mistake says nothing; the call
+        // need not add that it cannot infer from it.
+        let mistaken = checked.iter().any(
+            |argument| matches!(argument, Argument::Checked(ty) if self.get(*ty) == Type::Unknown),
+        );
+        for &variable in &variables {
+            if let std::collections::hash_map::Entry::Vacant(open) = bindings.entry(variable) {
+                open.insert(self.common.unknown);
+                if !mistaken {
+                    self.cannot_infer(callee, variable, span);
+                }
+            }
+        }
+        self.check_constraints(callee, &variables, &bindings, span);
+        for ((argument, &parameter), checked) in arguments.iter().zip(&parameters).zip(checked) {
+            if let Argument::Checked(ty) = checked {
+                let parameter = self.substitute(parameter, &bindings);
+                self.expect(ty, parameter, argument, Place::Argument(&callee.name));
+            }
+        }
+        self.substitute(callee.result, &bindings)
+    }
+
+    /// The parameter type of each of `count` arguments: the parameters
+    /// themselves, or, with `params`, the fixed ones and then the element
+    /// type of the `params` List once for each argument left over. `None`
+    /// when `count` cannot match.
+    fn parameters_for(&self, callee: &Callee, count: usize) -> Option<Vec<TypeId>> {
+        if !callee.params {
+            return (count == callee.parameters.len()).then(|| callee.parameters.clone());
+        }
+        let (&list, fixed) = callee.parameters.split_last()?;
+        if count < fixed.len() {
+            return None;
+        }
+        let element = match self.get(list) {
+            Type::List(element) => element,
+            _ => self.common.unknown,
+        };
+        let mut parameters = fixed.to_vec();
+        parameters.resize(count, element);
+        Some(parameters)
+    }
+
+    /// `ty` with the type parameters that are still open made `Unknown`,
+    /// so a lambda sees only what is known and infers the rest.
+    fn open(&mut self, ty: TypeId, variables: &[SymbolId], bindings: &Bindings) -> TypeId {
+        let mut open = bindings.clone();
+        for &variable in variables {
+            open.entry(variable).or_insert(self.common.unknown);
+        }
+        self.substitute(ty, &open)
+    }
+
+    /// E0034: a type argument must implement the interfaces of its
+    /// `where` constraint.
+    fn check_constraints(
+        &mut self,
+        callee: &Callee,
+        variables: &[SymbolId],
+        bindings: &Bindings,
+        span: Span,
+    ) {
+        for &variable in variables {
+            let argument = bindings[&variable];
+            let constraints = self
+                .tables
+                .constraints
+                .get(&variable)
+                .cloned()
+                .unwrap_or_default();
+            for written in constraints {
+                let constraint = self.substitute(written, bindings);
+                if !self.fits(argument, constraint) {
+                    self.unmet_constraint(
+                        &callee.name,
+                        variable,
+                        argument,
+                        (written, constraint),
+                        span,
+                    );
+                }
+            }
+        }
+    }
+
+    pub(crate) fn unmet_constraint(
+        &mut self,
+        owner: &str,
+        variable: SymbolId,
+        argument: TypeId,
+        (written, constraint): (TypeId, TypeId),
+        span: Span,
+    ) {
+        let (argument, written, constraint) = (
+            self.show(argument),
+            self.show(written),
+            self.show(constraint),
+        );
+        let parameter = self.name_of(variable).to_string();
+        self.report(
+            Diagnostic::error(
+                "E0034",
+                format!("`{argument}` does not implement `{constraint}`"),
+                span,
+                format!("here `{parameter}` is {argument}"),
+            )
+            .with_help(format!(
+                "{owner} needs `{parameter} : {written}`: pass values whose class implements {constraint}"
+            )),
+        );
+    }
+
+    /// E0044 for a call.
+    fn argument_count(&mut self, callee: &Callee, given: usize, span: Span) {
+        let wanted = callee.parameters.len() - usize::from(callee.params);
+        let name = &callee.name;
+        let mut parameters: Vec<String> =
+            callee.parameters.iter().map(|&id| self.show(id)).collect();
+        if let Some(last) = parameters.last_mut().filter(|_| callee.params) {
+            *last = format!("params {last}");
+        }
+        self.report(
+            Diagnostic::error(
+                "E0044",
+                format!(
+                    "`{name}` takes {}{wanted} argument{}, but {given} {} given",
+                    if callee.params { "at least " } else { "" },
+                    plural(wanted),
+                    if given == 1 { "is" } else { "are" }
+                ),
+                span,
+                format!("this call has {given} argument{}", plural(given)),
+            )
+            .with_help(format!(
+                "pass one value for each parameter: {name}({})",
+                parameters.join(", ")
+            )),
+        );
+    }
+
+    fn type_argument_count(&mut self, callee: &Callee, given: usize, span: Span) {
+        let wanted = callee.type_parameters.len();
+        let name = &callee.name;
+        let help = match wanted {
+            0 => format!("`{name}` is not generic: remove the `<...>`"),
+            _ => format!(
+                "write {wanted} type argument{}, or none and let them be inferred",
+                plural(wanted)
+            ),
+        };
+        self.report(
+            Diagnostic::error(
+                "E0044",
+                format!(
+                    "`{name}` takes {wanted} type argument{}, but {given} {} written",
+                    plural(wanted),
+                    if given == 1 { "is" } else { "are" }
+                ),
+                span,
+                format!("this call has {given} type argument{}", plural(given)),
+            )
+            .with_help(help),
+        );
+    }
+
+    /// E0046: a type argument of a call that nothing tells.
+    fn cannot_infer(&mut self, callee: &Callee, variable: SymbolId, span: Span) {
+        let parameter = self.name_of(variable).to_string();
+        let name = &callee.name;
+        self.report(
+            Diagnostic::error(
+                "E0046",
+                format!("the type `{parameter}` of `{name}` cannot be inferred here"),
+                span,
+                format!("no argument says what `{parameter}` is"),
+            )
+            .with_help(format!("write it: `{name}<...>(...)`")),
+        );
+    }
+}
+
+fn is_lambda(expression: &Expression) -> bool {
+    match &expression.kind {
+        ExpressionKind::Lambda { .. } => true,
+        ExpressionKind::Parenthesized(inner) => is_lambda(inner),
+        _ => false,
+    }
+}

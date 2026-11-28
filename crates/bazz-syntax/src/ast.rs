@@ -109,6 +109,10 @@ pub struct Function {
 /// parameters may leave it to inference, so `ty` is an `Option`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Parameter {
+    /// The span of the word `params`, on the last parameter of a function
+    /// that collects its remaining arguments into a List:
+    /// `function Sum(params xs: List<Int>)`.
+    pub params: Option<Span>,
     pub name: Span,
     pub ty: Option<Type>,
     pub span: Span,
@@ -264,7 +268,7 @@ pub enum StatementKind {
         iterable: Expression,
         body: Block,
     },
-    /// `return`, `return x` or `return 0, Error("...")`.
+    /// `return`, `return x` or `return 0, new Error("...")`.
     Return(Vec<Expression>),
     Break,
     Continue,

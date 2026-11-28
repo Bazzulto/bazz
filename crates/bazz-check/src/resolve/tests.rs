@@ -9,15 +9,17 @@ const OK: [&str; 0] = [];
 #[test]
 fn a_variable_is_visible_from_its_declaration_to_the_end_of_its_block() {
     assert_eq!(
-        script_codes("var a = 1\nif true {\n  var b = a\n  Print(b)\n}\nPrint(b)\n"),
+        script_codes(
+            "var a = 1\nif true {\n  var b = a\n  Console.WriteLine(b)\n}\nConsole.WriteLine(b)\n"
+        ),
         ["E0010"]
     );
     assert_eq!(
-        script_codes("for i in 0..3 { Print(i) }\nPrint(i)\n"),
+        script_codes("for i in 0..3 { Console.WriteLine(i) }\nConsole.WriteLine(i)\n"),
         ["E0010"]
     );
     assert_eq!(
-        script_codes("var xs = [1]\nfor i, x in xs { Print(i, x) }\n"),
+        script_codes("var xs = [1]\nfor i, x in xs { Console.WriteLine(\"{i} {x}\") }\n"),
         OK
     );
 }
@@ -96,7 +98,7 @@ fn underscore_declares_nothing_and_is_never_looked_up() {
         script_codes("var _, b = (1, 2)\n_ = b\nvar _, c = (3, 4)\n"),
         OK
     );
-    assert_eq!(script_codes("Print(_)\n"), ["E0010"]);
+    assert_eq!(script_codes("Console.WriteLine(_)\n"), ["E0010"]);
 }
 
 #[test]
@@ -118,23 +120,30 @@ fn a_function_sees_every_script_variable_and_the_script_sees_them_in_order() {
 
 #[test]
 fn members_after_a_value_are_left_for_phase_c() {
-    // `c.Anything` is not looked up here: only the type of `c` can say.
+    // `c.Anything` is not looked up by phase B: only the type of `c` can
+    // say. Phase C then finds no such member on an Int (E0010), no `this`
+    // outside a class (E0048), and no `y` on an Int (E0010).
+    let result = run(&[(
+        "main.bazz",
+        "var c = 1\nConsole.WriteLine(\"{c.Anything.Else()} {this.x} {F().y}\")\nfunction F() Int { return 1 }\n",
+    )]);
+    assert!(resolved(&result, 0, "Anything", 0).is_none());
     assert_eq!(
         script_codes(
-            "var c = 1\nPrint(c.Anything.Else(), this.x, F().y)\nfunction F() Int { return 1 }\n"
+            "var c = 1\nConsole.WriteLine(\"{c.Anything.Else()} {this.x} {F().y}\")\nfunction F() Int { return 1 }\n"
         ),
-        OK
+        ["E0010", "E0048", "E0010"]
     );
 }
 
 #[test]
 fn declarations_and_uses_land_in_the_side_table() {
-    let result = run(&[("main.bazz", "var count = 1\nPrint(count + 1)\n")]);
+    let result = run(&[("main.bazz", "var count = 1\nConsole.WriteLine(count + 1)\n")]);
     let declared = resolved(&result, 0, "count", 0).unwrap();
     let used = resolved(&result, 0, "count", 1).unwrap();
     assert_eq!(declared.site, used.site);
     assert!(matches!(
-        resolved(&result, 0, "Print", 0).unwrap().kind,
-        SymbolKind::BuiltinFunction
+        resolved(&result, 0, "Console", 0).unwrap().kind,
+        SymbolKind::BuiltinType
     ));
 }

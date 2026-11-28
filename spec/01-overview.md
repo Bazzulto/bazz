@@ -5,16 +5,16 @@ Here is a complete Bazz program:
 ```bazz
 function Divide(a: Int, b: Int) (Int, Error) {
   if b == 0 {
-    return 0, Error("division by zero")
+    return 0, new Error("division by zero")
   }
   return a / b, null
 }
 
 var q, err = Divide(10, 2)
 if err != null {
-  Print("failed: {err}")
+  Console.WriteLine("failed: {err}")
 } else {
-  Print("10 / 2 = {q}")
+  Console.WriteLine("10 / 2 = {q}")
 }
 ```
 

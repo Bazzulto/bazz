@@ -12,6 +12,10 @@ code: the interpreter, the virtual machine or the native code generator.
 **Backtracking.** Trying to read the code one way, and going back to try
 another if it does not fit. The parser does it for `<` after a name.
 
+**Bidirectional type checking.** Checking where a type can flow both ways: up
+from the parts of an expression, or down from the place it goes. It is how
+`[]` and the parameters of a lambda get their types.
+
 **Binding power.** A number per operator that says how tightly it holds its
 operands. Higher binds tighter: `*` has more than `+`.
 
@@ -36,6 +40,13 @@ a position and a hint.
 **Error recovery.** Carrying on after a mistake, so one error does not hide
 the others.
 
+**Expected type.** The type the place an expression goes to asks for: the
+written type of a `var`, the type of a parameter. The checker passes it down
+to the expression.
+
+**Flow narrowing.** A variable's type becoming narrower after a check: after
+`if nick != null`, a `String?` is a `String`.
+
 **Front end.** The lexer, parser and checker: the part that understands the
 program.
 
@@ -51,6 +62,9 @@ checker interns types.
 
 **Interpreter (tree-walking).** A program that runs another program by
 visiting its syntax tree node by node.
+
+**Invariance.** A generic type fits only with the same type arguments: a
+`List<Circle>` is not a `List<Shape>`.
 
 **Keyword.** A word reserved by the language, such as `if` or `class`. It
 cannot be used as a name.
@@ -114,6 +128,9 @@ a node, where a later stage writes what it found out.
 **Span.** A token's or node's position in the source file: where it starts
 and where it ends.
 
+**Substitution.** Replacing type parameters with types: `List<T>` with
+`T = Int` is `List<Int>`.
+
 **Symbol.** One thing a name can stand for: a class, a function, a field,
 a parameter, a local variable, a namespace.
 
@@ -131,6 +148,9 @@ is used.
 
 **Type inference.** Working out a type the programmer did not write, as in
 `var x = 5` (x is an `Int`).
+
+**Unification.** Lining up two types to find what their unknown parts must
+be. A generic call uses it to infer its type arguments.
 
 **Virtual machine (VM).** A loop that runs bytecode instructions one by one.
 

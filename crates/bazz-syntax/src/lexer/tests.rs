@@ -280,12 +280,12 @@ fn escapes_stay_in_the_text() {
 
 #[test]
 fn any_utf8_is_fine_inside_strings_and_comments() {
-    assert!(codes("Print(\"año ✓\") // ñandú").is_empty());
+    assert!(codes("Console.WriteLine(\"año ✓\") // ñandú").is_empty());
 }
 
 #[test]
 fn an_unknown_escape_is_e0003() {
-    let text = rendered("Print(\"\\q\")");
+    let text = rendered("Console.WriteLine(\"\\q\")");
     assert!(
         text.contains("error[E0003]: `\\q` is not a valid escape"),
         "{text}"
@@ -391,7 +391,10 @@ fn each_line_gets_a_semicolon() {
 
 #[test]
 fn the_last_line_needs_no_newline() {
-    assert_eq!(kinds("Print(1)").iter().rev().nth(1), Some(&SEMI));
+    assert_eq!(
+        kinds("Console.WriteLine(1)").iter().rev().nth(1),
+        Some(&SEMI)
+    );
 }
 
 #[test]
@@ -429,7 +432,7 @@ fn a_chain_on_the_next_line_continues() {
 
 #[test]
 fn else_on_its_own_line_continues_the_if() {
-    let source = "if ok {\n  Print(1)\n}\nelse {\n  Print(2)\n}\n";
+    let source = "if ok {\n  Console.WriteLine(1)\n}\nelse {\n  Console.WriteLine(2)\n}\n";
     let tokens = kinds(source);
     let before_else = tokens
         .iter()
@@ -470,7 +473,7 @@ fn types_can_end_a_line() {
 
 #[test]
 fn no_semicolons_inside_parentheses() {
-    let source = "Print(first,\n  second\n)\n";
+    let source = "Console.WriteLine(first,\n  second\n)\n";
     assert_eq!(
         kinds(source).iter().filter(|kind| **kind == SEMI).count(),
         1
@@ -487,7 +490,7 @@ fn no_semicolons_inside_parentheses() {
 #[test]
 fn a_block_inside_parentheses_gets_semicolons_again() {
     // The lambda body is a block: its statements end at their lines.
-    let source = "xs.ForEach(x => {\n  Print(x)\n  Print(x)\n})\n";
+    let source = "xs.ForEach(x => {\n  Console.WriteLine(x)\n  Console.WriteLine(x)\n})\n";
     assert_eq!(
         kinds(source).iter().filter(|kind| **kind == SEMI).count(),
         3

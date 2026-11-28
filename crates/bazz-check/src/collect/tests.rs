@@ -42,14 +42,14 @@ fn a_file_other_than_main_without_a_namespace_line_is_w0004() {
         ["W0004"]
     );
     assert!(rendered(&[("Tools/Helpers.bazz", "")]).contains("such as `namespace Tools`"));
-    assert_eq!(script_codes("Print(1)\n"), [] as [&str; 0]);
+    assert_eq!(script_codes("Console.WriteLine(1)\n"), [] as [&str; 0]);
 }
 
 #[test]
 fn a_statement_outside_main_is_e0025() {
     let files = [(
         "Shapes/Circle.bazz",
-        "namespace Shapes\n\nPrint(\"hi\")\nconst PI = 3.14\n",
+        "namespace Shapes\n\nConsole.WriteLine(\"hi\")\nconst PI = 3.14\n",
     )];
     assert_eq!(
         rendered(&files),
@@ -57,8 +57,8 @@ fn a_statement_outside_main_is_e0025() {
 error[E0025]: `Shapes/Circle.bazz` has a statement at the top level
  --> Shapes/Circle.bazz:3:1
   |
-3 | Print(\"hi\")
-  | ^^^^^^^^^^^ only main.bazz runs statements
+3 | Console.WriteLine(\"hi\")
+  | ^^^^^^^^^^^^^^^^^^^^^^^ only main.bazz runs statements
   |
   = help: move it into a function, or into main.bazz
 "
@@ -167,7 +167,10 @@ error[E0018]: `Point` has two constructors
 #[test]
 fn a_namespace_line_in_main_is_e0026() {
     assert_eq!(
-        rendered(&[("main.bazz", "namespace Bazzulto.App\n\nPrint(1)\n")]),
+        rendered(&[(
+            "main.bazz",
+            "namespace Bazzulto.App\n\nConsole.WriteLine(1)\n"
+        )]),
         "\
 error[E0026]: main.bazz cannot have a `namespace` line
  --> main.bazz:1:1

@@ -45,7 +45,7 @@ class Circle : Shape {
   }
 }
 
-Print(new Circle(1.5).Describe())   // circle with area 7.07
+Console.WriteLine(new Circle(1.5).Describe())  // circle with area 7.07
 ```
 
 Errors are values, not exceptions. A function that can fail says so in its
@@ -53,9 +53,9 @@ return type, and the compiler does not let you ignore the Error:
 
 ```bazz
 function ParsePort(text: String) (Int, Error) {
-  var n = ParseInt(text).Try()       // on error, return it to the caller
+  var n = Int.Parse(text).Try()      // on error, return it to the caller
   if n < 1 || n > 65535 {
-    return 0, Error("port {n} out of range")
+    return 0, new Error("port {n} out of range")
   }
   return n, null
 }

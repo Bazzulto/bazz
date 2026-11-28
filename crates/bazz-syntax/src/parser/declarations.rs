@@ -591,8 +591,13 @@ impl<'source> Parser<'source> {
         ) else {
             return Vec::new();
         };
-        self.comma_list(open, TokenKind::RightParen, |parser| {
+        let parameters = self.comma_list(open, TokenKind::RightParen, |parser| {
             let start = parser.peek().span;
+            // `params` is a contextual keyword: a modifier only when a
+            // parameter name follows it, so it stays a valid name.
+            let params = (parser.at_word("params")
+                && parser.peek_at(1).kind == TokenKind::Identifier)
+                .then(|| parser.advance().span);
             let name = parser.name("a parameter name");
             let ty = if parser.eat(TokenKind::Colon).is_some() {
                 parser.ty()
@@ -604,11 +609,29 @@ impl<'source> Parser<'source> {
                 parser.error_type()
             };
             Parameter {
+                params,
                 name,
                 ty: Some(ty),
                 span: parser.span_from(start),
             }
-        })
+        });
+        // `params` collects the arguments left over, so only the last
+        // parameter can have it, and so only one.
+        let last = parameters.len().saturating_sub(1);
+        for parameter in &parameters[..last] {
+            if let Some(span) = parameter.params {
+                self.error(
+                    Diagnostic::error(
+                        "E0053",
+                        "`params` does not apply to a parameter that is not the last",
+                        span,
+                        "`params` collects the arguments left over, after every other parameter",
+                    )
+                    .with_help("move this parameter to the end, or remove `params`"),
+                );
+            }
+        }
+        parameters
     }
 }
 

@@ -5,13 +5,15 @@ use crate::symbols::{SymbolKind, Visibility};
 use crate::tests::{resolved, run};
 
 #[test]
-fn the_built_ins_exist_as_values_and_types() {
+fn the_library_namespace_holds_the_built_in_types() {
     let program = run(&[("main.bazz", "")]).program;
-    for name in ["Print", "Panic", "Error", "ParseInt"] {
-        assert!(program.builtin_values.contains_key(name), "{name}");
+    for name in [
+        "Object", "Int", "Float", "Bool", "String", "Error", "List", "Type", "Console", "Runtime",
+    ] {
+        assert!(program.library.contains_key(name), "{name}");
     }
-    for name in ["Int", "Float", "Bool", "String", "Error", "List", "Type"] {
-        assert!(program.builtin_types.contains_key(name), "{name}");
+    for gone in ["Print", "Panic", "ParseInt"] {
+        assert!(!program.library.contains_key(gone), "{gone}");
     }
 }
 

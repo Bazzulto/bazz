@@ -5,20 +5,20 @@ var pi = 3.14159
 var ready = true
 var primes = [2, 3, 5, 7, 11]
 
-Print("Hello from {name}!")
-Print("year + 1 = {year + 1}")
-Print("pi * 2 = {pi * 2}")
-Print("ready? {ready}")
-Print("primes: {primes}, first = {primes[0]}")
-Print("inferred: {typeof name}, {typeof year}, {typeof pi}, {typeof primes}")
+Console.WriteLine("Hello from {name}!")
+Console.WriteLine("year + 1 = {year + 1}")
+Console.WriteLine("pi * 2 = {pi * 2}")
+Console.WriteLine("ready? {ready}")
+Console.WriteLine("primes: {primes}, first = {primes[0]}")
+Console.WriteLine("inferred: {typeof name}, {typeof year}, {typeof pi}, {typeof primes}")
 
 var count: Int          // explicit type, no value yet
 count = primes.Count()
-Print("count = {count}")
+Console.WriteLine("count = {count}")
 
 const MAX = 3
 for i in 0..MAX {       // half-open: 0, 1, 2
-  Print("i = {i}")
+  Console.WriteLine("i = {i}")
 }
 
 var total = 0
@@ -26,4 +26,4 @@ for p in primes {
   if p > 5 { break }
   total += p
 }
-Print("sum of primes up to 5 = {total}")
+Console.WriteLine("sum of primes up to 5 = {total}")

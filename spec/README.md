@@ -11,12 +11,13 @@ in [tests/golden/](../tests/golden/) show every feature in action.
 1. [Overview](01-overview.md): what Bazz is, its goals, and a first program.
 2. [Lexical structure](02-lexical-structure.md): tokens, names and the
    naming rule, comments, automatic semicolons, string interpolation.
-3. [Types and inference](03-types.md): the built-in types and how Bazz finds
-   the type of a variable.
+3. [Types and inference](03-types.md): the built-in types, `Object`, and
+   how Bazz finds the type of a variable.
 4. [Declarations](04-declarations.md): `var`, `const`, functions and their
    return types.
 5. [Statements and expressions](05-statements-and-expressions.md): control
-   flow, `defer`, operators, lambdas, lists and the built-in functions.
+   flow, `defer`, operators, lambdas, lists, and a first look at the
+   library.
 6. [Classes](06-classes.md): inheritance, abstract and override, interfaces,
    constructors, `readonly`, `static`.
 7. [Generics](07-generics.md): classes and functions with type parameters,
@@ -29,6 +30,9 @@ in [tests/golden/](../tests/golden/) show every feature in action.
 11. [Namespaces, imports and visibility](11-namespaces-and-visibility.md):
     how files fit together and who can see what.
 12. [Roadmap](12-roadmap.md): `new dynamic {}`, and what comes after v1.
+13. [The Bazzulto namespace](13-the-bazzulto-namespace.md): the library
+    every program has: `Object`, the built-in types, `Console`, `Runtime`
+    and `Error`, with their members.
 
 ## How this reference changes
 

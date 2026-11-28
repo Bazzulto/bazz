@@ -2,7 +2,7 @@
 
 ```bazz
 var port = ParsePort("oops").OrPanic("config broken")
-Print("never printed")
+Console.WriteLine("never printed")
 ```
 
 ```text
@@ -25,7 +25,7 @@ Bazz has two ways to fail, and they mean different things:
 
 These cause a panic:
 
-- calling `Panic(message)`;
+- calling `Runtime.Panic(message)`;
 - `.OrPanic(message)` on a result that holds an Error;
 - an Int overflow: a result that does not fit in 64 bits
   ([chapter 3](03-types.md#int));

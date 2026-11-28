@@ -229,8 +229,8 @@ error[E0054]: an import comes after other code
 #[test]
 fn a_scoped_import_may_come_anywhere_in_its_block() {
     assert_eq!(
-        tree("var x = 1\nfunction F() {\n  Print(1)\n  import A\n}"),
-        "(var x 1)\n(function F () (block (call Print 1) (import A)))"
+        tree("var x = 1\nfunction F() {\n  Console.WriteLine(1)\n  import A\n}"),
+        "(var x 1)\n(function F () (block (call (. Console WriteLine) 1) (import A)))"
     );
 }
 
@@ -370,5 +370,22 @@ warning[W0009]: `internal` on a method of an internal interface is redundant
     assert_eq!(
         codes("internal interface I {\n  internal function F()\n}"),
         vec!["W0009"]
+    );
+}
+
+#[test]
+fn params_marks_the_last_parameter_and_stays_a_valid_name() {
+    assert_eq!(
+        tree("function Sum(label: String, params xs: List<Int>) { }"),
+        "(function Sum (label:String params xs:List<Int>) (block))"
+    );
+    // `params` followed by `:` is a parameter called `params`.
+    assert_eq!(
+        tree("function F(params: Int) { }"),
+        "(function F (params:Int) (block))"
+    );
+    assert_eq!(
+        codes("function F(params xs: List<Int>, y: Int) { }"),
+        vec!["E0053"]
     );
 }

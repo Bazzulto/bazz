@@ -5,7 +5,7 @@ var name = "Bazzulto"       // String
 var year = 2026             // Int
 var pi = 3.14159            // Float
 var primes = [2, 3, 5, 7]   // List<Int>
-Print("{typeof name}, {typeof year}, {typeof pi}, {typeof primes}")
+Console.WriteLine("{typeof name}, {typeof year}, {typeof pi}, {typeof primes}")
 // String, Int, Float, List<Int>
 ```
 
@@ -28,7 +28,7 @@ inside one function never changes the types of another.
 | `Float` | numbers with a fraction, 64-bit IEEE 754 | `3.14`, `0.5` |
 | `Bool` | `true` or `false` | `ready` |
 | `String` | text, immutable | `"Hello"` |
-| `Error` | a failure with a message | `Error("division by zero")` |
+| `Error` | a failure with a message | `new Error("division by zero")` |
 | `List<T>` | an ordered list of `T` | `[1, 2, 3]` is `List<Int>` |
 | `(T, U, ...)` | a tuple, a fixed group of values | `("Ana", 31)` is `(String, Int)` |
 | `(T) => R` | a function from `T` to `R` | `(x: Int) => x * 2` is `(Int) => Int` |
@@ -37,7 +37,27 @@ inside one function never changes the types of another.
 
 On top of these come the classes you declare ([chapter 6](06-classes.md)),
 generic classes ([chapter 7](07-generics.md)) and anonymous types
-([chapter 8](08-anonymous-types-and-typeof.md)).
+([chapter 8](08-anonymous-types-and-typeof.md)). All of them, and the
+library's types, belong to the namespace `Bazzulto`
+([chapter 13](13-the-bazzulto-namespace.md)), which every file sees.
+
+## Object
+
+`Object` is the root of every type, as in C#. Every class derives from it,
+directly when it names no base class, and every other type converts to
+it: `Int`, `Float`, `Bool`, `String`, `List<T>`, tuples, anonymous objects
+and functions. So any value that is not null fits where an `Object` is
+expected, and an `Object?` takes `null` too:
+
+```bazz
+var things: List<Object> = [1, "two", (3, 4)]
+var maybe: Object? = null
+```
+
+Every type has `ToString()`, which gives the value as text:
+`42.ToString()` is `"42"`. It is what `Console.WriteLine`, interpolation
+and `String.Format` use to show a value. A class may override it
+([chapter 6](06-classes.md#printing-an-object)).
 
 ## Numbers
 
@@ -79,8 +99,8 @@ a `Float` is expected, and it becomes a Float. It never loses information.
 
 ```bazz
 var f: Float = 3
-Print(f)               // 3.0
-Print(7 / 2, 7.0 / 2)  // 3 3.5
+Console.WriteLine(f)                    // 3.0
+Console.WriteLine("{7 / 2} {7.0 / 2}")  // 3 3.5
 ```
 
 If either side of an operator is a Float, the result is a Float.
@@ -129,7 +149,7 @@ one without a check is error E0031:
 
 ```bazz
 var nick: String? = FindNick("ana")
-Print(nick.Length)           // error E0031: nick may be null
+Console.WriteLine(nick.Length)  // error E0031: nick may be null
 ```
 
 Check it first. After `if x != null`, inside the block, the compiler knows
@@ -137,7 +157,7 @@ Check it first. After `if x != null`, inside the block, the compiler knows
 
 ```bazz
 if nick != null {
-  Print(nick.Length)         // fine: here nick is a String
+  Console.WriteLine(nick.Length)  // fine: here nick is a String
 }
 ```
 
@@ -170,17 +190,17 @@ there when it succeeds:
 
 ```bazz
 function Divide(a: Int, b: Int) (Int, Error) {
-  if b == 0 { return 0, Error("division by zero") }
+  if b == 0 { return 0, new Error("division by zero") }
   return a / b, null
 }
 
 var q, err = Divide(10, 2)      // err is an Error?
 if err != null {
-  Print(err.Message)            // narrowed: err is an Error here
+  Console.WriteLine(err.Message)  // narrowed: err is an Error here
 }
 ```
 
-`Error("...")` itself gives a plain `Error`, which is never null. The value
+`new Error("...")` itself gives a plain `Error`, which is never null. The value
 next to the Error, `q` here, is usable only where `err` is known to be `null`
 ([chapter 9](09-errors.md#check-the-error-before-you-use-the-value)).
 
@@ -197,10 +217,52 @@ next to the Error, `q` here, is usable only where `err` is known to be `null`
 - An empty list, `[]`, has no elements to look at, so it takes its type from
   where it goes: `var xs: List<Int> = []`, or an argument passed to a
   parameter of type `List<String>`. With nothing to say the type, as in
-  `var xs = []`, it is a compile error: write the type.
+  `var xs = []`, it is error E0046: write the type.
+
+When nothing says the type, the compiler does not guess: `var xs = []`,
+`var nick = null`, a lambda parameter with nothing to take its type from,
+or a type argument no argument tells, is error E0046:
+
+```text
+error[E0046]: the type of `[]` cannot be inferred
+ --> main.bazz:1:13
+  |
+1 | var names = []
+  |             ^^ nothing here says what type this is
+  |
+  = help: write the type: `var xs: List<Int> = []`
+```
 
 Function parameters, function results and class fields are never inferred.
 You always write them. See [chapter 4](04-declarations.md).
+
+## When a value does not fit
+
+Every place that takes a value has a type: a variable with a written
+type, a parameter, the result of a function, a condition (always `Bool`).
+The value must fit it, by the rules of this chapter: a type fits itself,
+an `Int` fits a `Float`, `null` and a `T` fit a `T?`, and an object fits
+its base classes and its interfaces. A tuple fits a tuple whose elements
+it fits one by one.
+
+A generic type fits only with the same type arguments: a `List<Circle>` is
+not a `List<Shape>`, because code holding it as a `List<Shape>` could add
+a `Rect` to it. Write the wider type where the list is made, as in
+`var shapes: List<Shape> = [new Circle(1.5)]`.
+
+A value that does not fit is error E0043, unless one of the more precise
+errors applies: `null` in a type that is not nullable (E0030) and a Float
+where an Int is expected (E0032).
+
+```text
+error[E0043]: a String is used where an Int is expected
+ --> main.bazz:1:18
+  |
+1 | var count: Int = "ten"
+  |                  ^^^^^ `"ten"` is a String
+  |
+  = help: give `count` an Int, or declare it as a String
+```
 
 ## Equality
 
@@ -212,9 +274,9 @@ Class instances are the exception: they compare by identity. Two objects of
 a class are equal only if they are the same object.
 
 ```bazz
-Print((1, "a") == (1, "a"))                          // true: same values
-Print(new { x = 1, y = 2 } == new { x = 1, y = 2 })  // true: same values
-Print(new Point(1, 2) == new Point(1, 2))            // false: two objects
+Console.WriteLine((1, "a") == (1, "a"))                          // true: same values
+Console.WriteLine(new { x = 1, y = 2 } == new { x = 1, y = 2 })  // true: same values
+Console.WriteLine(new Point(1, 2) == new Point(1, 2))            // false: two objects
 ```
 
 Why the difference? An anonymous object or a tuple is just data, so two

@@ -45,8 +45,8 @@ pub fn lex(source: &str) -> (Vec<Token>, Vec<Diagnostic>) {
 /// string, and so on, the modes form a stack:
 ///
 /// ```text
-/// Print("a {f("b {x}")} c")
-///  code  ^string ^code ^string ^code
+/// Console.WriteLine("a {f("b {x}")} c")
+///  code              ^string ^code ^string ^code
 /// ```
 enum Mode {
     /// Ordinary code. `interpolation` is set when this code is the inside of

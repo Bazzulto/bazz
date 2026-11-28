@@ -60,9 +60,9 @@ class Rect : Shape {
 
 var shapes: List<Shape> = [new Circle(1.5), new Rect(2, 3.5), new Circle(0.5)]
 for s in shapes {
-  Print(s.Describe())
+  Console.WriteLine(s.Describe())
 }
 
 var big = Shape.Largest(shapes)
-Print("largest: {big.label}, a {typeof(big).Name}")
-Print("total area: {shapes.Map(s => s.Area()).Sum().Round(2)}")
+Console.WriteLine("largest: {big.label}, a {typeof(big).Name}")
+Console.WriteLine("total area: {shapes.Map(s => s.Area()).Sum().Round(2)}")

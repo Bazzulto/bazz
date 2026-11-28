@@ -20,7 +20,7 @@ use std::collections::HashMap;
 
 use bazz_syntax::span::Span;
 
-use crate::types::{TypeId, TypeTable};
+use crate::types::{Signature, TypeId, TypeTable};
 
 /// The position of a file in the list given to `check`.
 pub type FileId = usize;
@@ -73,9 +73,9 @@ pub enum SymbolKind {
     Variable,
     /// A parameter of a function, a constructor or a lambda.
     Parameter,
-    /// `Print`, `Panic`, `Error` and `ParseInt` (spec chapter 5).
-    BuiltinFunction,
-    /// `Int`, `Float`, `Bool`, `String`, `Error`, `List` and `Type`.
+    /// A type of the library namespace `Bazzulto`, such as `Int`, `List`,
+    /// `Error` or `Console` (spec chapter 13). Its members are in
+    /// `typecheck/library.rs`.
     BuiltinType,
 }
 
@@ -109,8 +109,9 @@ pub struct Namespace {
 pub struct Program {
     pub symbols: Vec<Symbol>,
     pub namespaces: Vec<Namespace>,
-    pub builtin_values: HashMap<&'static str, SymbolId>,
-    pub builtin_types: HashMap<&'static str, SymbolId>,
+    /// The declarations of `Bazzulto`, the library namespace every file
+    /// imports without writing it (spec chapter 11, lookup step 7).
+    pub library: HashMap<&'static str, SymbolId>,
     /// The answer of name resolution: the symbol of every name, keyed by
     /// the site of the name. Declarations are in it too, so the site of a
     /// declared name leads to its own symbol.
@@ -118,6 +119,13 @@ pub struct Program {
     pub types: TypeTable,
     /// The type of every type written in the source, keyed by its site.
     pub written_types: HashMap<Site, TypeId>,
+    /// The type of every expression, keyed by its site (phase C). See
+    /// docs/04-checker.md, "Type checking", for why a side table.
+    pub expression_types: HashMap<Site, TypeId>,
+    /// The type of every variable, parameter, field and constant (phase C).
+    pub symbol_types: HashMap<SymbolId, TypeId>,
+    /// The signature of every function and method (phase C).
+    pub signatures: HashMap<SymbolId, Signature>,
 }
 
 impl Program {
@@ -125,20 +133,17 @@ impl Program {
         let mut program = Program {
             symbols: Vec::new(),
             namespaces: Vec::new(),
-            builtin_values: HashMap::new(),
-            builtin_types: HashMap::new(),
+            library: HashMap::new(),
             resolutions: HashMap::new(),
             types: TypeTable::default(),
             written_types: HashMap::new(),
+            expression_types: HashMap::new(),
+            symbol_types: HashMap::new(),
+            signatures: HashMap::new(),
         };
-        for name in ["Print", "Panic", "Error", "ParseInt"] {
-            let id = program.add(builtin(name, SymbolKind::BuiltinFunction));
-            program.builtin_values.insert(name, id);
-        }
-        // `Error` is both: a function in `Error("...")`, a type in `: Error`.
-        for name in ["Int", "Float", "Bool", "String", "Error", "List", "Type"] {
+        for name in crate::typecheck::LIBRARY_TYPES {
             let id = program.add(builtin(name, SymbolKind::BuiltinType));
-            program.builtin_types.insert(name, id);
+            program.library.insert(name, id);
         }
         program
     }
@@ -219,6 +224,28 @@ impl Program {
         match &mut self.symbol_mut(id).kind {
             SymbolKind::Class(info) | SymbolKind::Interface(info) => Some(info),
             _ => None,
+        }
+    }
+
+    /// May code in `class` (if any) of namespace `from` see a declaration
+    /// with `visibility` held by `owner`? This is spec chapter 11,
+    /// "Visibility", in one place: name lookup asks it for symbols, and
+    /// the type checker for members and constructors.
+    pub fn is_visible(
+        &self,
+        visibility: Visibility,
+        owner: Option<SymbolId>,
+        class: Option<SymbolId>,
+        from: NamespaceId,
+    ) -> bool {
+        match visibility {
+            Visibility::Public => true,
+            Visibility::Internal => owner.and_then(|owner| self.namespace_of(owner)) == Some(from),
+            Visibility::Private => class.is_some() && owner == class,
+            Visibility::Protected => match (class, owner) {
+                (Some(class), Some(owner)) => self.derives_from(class, owner),
+                _ => false,
+            },
         }
     }
 

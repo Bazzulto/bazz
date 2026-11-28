@@ -99,7 +99,8 @@ A running Bazz program needs some help that is not in your code:
 
 - The **garbage collector** (GC) finds objects nobody can reach anymore and
   frees their memory, so you never free memory by hand.
-- The built-ins, such as `Print` and `ParseInt`.
+- The library that is not written in Bazz itself, such as
+  `Console.WriteLine` and `Int.Parse`.
 - The code that prints a panic message and stops the program.
 
 All of this is called the **runtime**.

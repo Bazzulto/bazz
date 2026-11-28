@@ -10,7 +10,7 @@ that answers it in practice.
 3. [The parser](03-parser.md): how tokens become a syntax tree, and how it
    recovers from mistakes.
 4. [The checker](04-checker.md): how names find their declarations across
-   files, namespaces and imports, and how types are represented.
+   files, namespaces and imports, and how types are worked out and checked.
 
 Pages for the next stages (interpreter, virtual machine) are added when
 each stage is built.

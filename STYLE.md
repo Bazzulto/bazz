@@ -211,11 +211,23 @@ checks them, so the compiler and the spec agree from the first day.
 | E0040 | an override that changes the visibility of the base method | [6](spec/06-classes.md) |
 | E0041 | a class or interface inherits from itself through its bases | [6](spec/06-classes.md) |
 | E0042 | a base that cannot be one there: a class after the first base, a class after an interface's `:`, or a type that is not a class or interface | [6](spec/06-classes.md) |
+| E0043 | a value whose type does not fit where it is used: a `var` with a type, an argument, a `return`, a condition | [3](spec/03-types.md) |
+| E0044 | a call with the wrong number of arguments, or a generic with the wrong number of type arguments | [4](spec/04-declarations.md) |
+| E0045 | an operator that does not apply to the types of its operands, or a range outside a `for` | [5](spec/05-statements-and-expressions.md) |
+| E0046 | a type that cannot be inferred: `[]`, `null`, a lambda parameter or a type argument with nothing to infer it from | [3](spec/03-types.md) |
+| E0047 | `new` of an abstract class, an interface or a built-in type | [6](spec/06-classes.md) |
+| E0048 | `this`, `base` or an instance member where there is no object, or a static member used through an object | [6](spec/06-classes.md) |
+| E0049 | an assignment to something that cannot change: a constant, a method, a property of the library, a character of a String | [5](spec/05-statements-and-expressions.md) |
 | E0050 | the code does not follow the grammar: something else was expected here | [5](spec/05-statements-and-expressions.md) |
 | E0051 | the `namespace` line comes after other code, or appears twice | [11](spec/11-namespaces-and-visibility.md) |
 | E0052 | the left side of an assignment is not a variable, a field, a list element or `_` | [5](spec/05-statements-and-expressions.md) |
 | E0053 | a modifier is repeated, or does not apply to the declaration | [6](spec/06-classes.md) |
 | E0054 | a top-level import comes after a declaration or a statement | [11](spec/11-namespaces-and-visibility.md) |
+| E0055 | `override` with no base method of that name and signature to replace | [6](spec/06-classes.md) |
+| E0056 | a method with the name of a base method, without `override` | [6](spec/06-classes.md) |
+| E0057 | a class that is not abstract leaves out an abstract method or a method of its interfaces | [6](spec/06-classes.md) |
+| E0058 | a method that implements an interface method with another visibility | [6](spec/06-classes.md) |
+| E0059 | a constructor that does not call `base(...)` when the base constructor needs arguments or can fail | [6](spec/06-classes.md) |
 | W0001 | a file's namespace does not match its folder | [11](spec/11-namespaces-and-visibility.md) |
 | W0002 | an import is never used | [11](spec/11-namespaces-and-visibility.md) |
 | W0003 | `internal` on a top-level declaration, where it is already the default | [11](spec/11-namespaces-and-visibility.md) |

@@ -12,7 +12,7 @@ class Point {
 }
 
 var p = new Point(3, 4)
-Print(p)                 // Point { x: 3, y: 4 }
+Console.WriteLine(p)     // Point { x: 3, y: 4 }
 ```
 
 A **class** describes a kind of object: the data it holds (its **fields**)
@@ -94,6 +94,22 @@ abstract class Shape {
 var big = Shape.Largest(shapes)
 ```
 
+Inside a static function there is no object, so `this`, and the fields
+and methods that belong to each object, do not exist there. Using one is
+error E0048, and so is reaching a static member through an object
+(`big.Largest(...)`) or an instance member through the class
+(`Shape.Area()`):
+
+```text
+error[E0048]: `radius` needs an object, and Unit is static
+ --> main.bazz:3:48
+  |
+3 |   public static function Unit() Float { return radius }
+  |                                                ^^^^^^ `radius` belongs to each object, and a static member has none
+  |
+  = help: pass the object as a parameter, or remove `static`
+```
+
 A `static readonly` field also belongs to the class. Its initializer runs
 the first time the field is used, and after that the field never changes.
 Use it for a value that is fixed but cannot be a `const`, because it is
@@ -103,7 +119,7 @@ computed:
 class Config {
   public static readonly DEFAULT_PATH: String = Home() + "/.config"
 }
-Print(Config.DEFAULT_PATH)   // the initializer runs here, once
+Console.WriteLine(Config.DEFAULT_PATH)  // the initializer runs here, once
 ```
 
 Why on first use? A program only pays for the fields it touches, and the
@@ -138,7 +154,7 @@ class File {
 
   public new(path: String) Error {
     if !Exists(path) {
-      return Error("no such file: {path}")
+      return new Error("no such file: {path}")
     }
     this.path = path
   }
@@ -153,7 +169,7 @@ With a fallible constructor, `new File(path)` gives a `(File, Error)`
 result, used like any other ([chapter 9](09-errors.md)). An infallible
 constructor gives the object directly.
 
-Inside a fallible constructor, `return Error(...)` stops the construction.
+Inside a fallible constructor, `return new Error(...)` stops the construction.
 The half-built object is thrown away and the garbage collector frees it, so
 nobody can ever see an object that failed to build. Reaching the end of the
 constructor means success.
@@ -201,8 +217,20 @@ error[E0041]: `Shape` inherits from itself: Shape -> Circle -> Shape
 ### Calling the base constructor
 
 `base(args)` runs the base class constructor. It can appear only inside a
-constructor. If the base constructor takes arguments, the derived
-constructor must call `base(...)`.
+constructor; `base.Method()` only inside a method or a constructor of a
+derived class (E0048 elsewhere). If the base constructor takes arguments,
+or can fail, the derived class must have a constructor that calls
+`base(...)`. Leaving it out is error E0059:
+
+```text
+error[E0059]: the constructor of `Circle` does not call `base(...)`
+ --> main.bazz:5:10
+  |
+5 |   public new() { }
+  |          ^^^ the constructor of Shape needs to run
+  |
+  = help: call it first thing in the constructor: `base(...)`
+```
 
 If the base constructor can fail, the derived constructor must be able to
 fail too, and must pass the failure on:
@@ -211,7 +239,7 @@ fail too, and must pass the failure on:
 class LoggedFile : File {
   public new(path: String) Error {
     base(path).Try()
-    Print("opened {path}")
+    Console.WriteLine("opened {path}")
   }
 }
 ```
@@ -235,13 +263,27 @@ class Circle : Shape {
 ```
 
 An `abstract` method has no body: it says "every derived class provides
-this". Only an `abstract class` may hold abstract methods, and you cannot
-create an instance of an abstract class.
+this". Only an `abstract class` may hold abstract methods (E0053
+elsewhere), and you cannot create an instance of an abstract class:
+`new Shape(...)` is error E0047.
+
+```text
+error[E0047]: `Shape` cannot be created with `new`
+ --> main.bazz:2:13
+  |
+2 | var s = new Shape()
+  |             ^^^^^ `Shape` is an abstract class
+  |
+  = help: create an instance of a class that derives from it or implements it
+```
 
 A derived class replaces a base method with `override`. The rules:
 
-- A non-abstract derived class must override every abstract method.
-- `override` must match a method of a base class, with the same signature.
+- A non-abstract derived class must override every abstract method
+  (E0057, below).
+- `override` must match a method of a base class, with the same signature:
+  the same parameter types and the same result, once the type arguments
+  of the base are filled in. Anything else is error E0055.
 - The base method must be visible to the derived class: `protected`,
   `internal` (in the same namespace) or `public`. A `private` method belongs
   to its class alone and cannot be overridden; trying is error E0036.
@@ -249,11 +291,31 @@ A derived class replaces a base method with `override`. The rules:
   `protected` method is overridden as `protected`, a `public` one as
   `public`. Changing it is error E0040: code that sees the base method must
   see the override the same way, wherever it calls it.
-- A method with the same name as a base method but no `override` is a
-  compile error. You never replace a method by accident.
-- `static` functions cannot be `abstract` or `override`.
+- A method with the same name as a base method it can see, but no
+  `override`, is error E0056. You never replace a method by accident.
+- `static` functions cannot be `abstract` or `override` (E0053).
 - An abstract method must be visible to derived classes, so it cannot be
-  `private`. `protected` is the usual choice.
+  `private` (E0053). `protected` is the usual choice.
+
+```text
+error[E0055]: `Area` does not match the signature of `Shape.Area`
+ --> main.bazz:5:28
+  |
+5 |   public override function Area() Int { return 1 }
+  |                            ^^^^ the parameters or the result differ
+  |
+  = help: write the same parameters and result as `Shape.Area`
+```
+
+```text
+error[E0056]: `Area` replaces `Shape.Area` without `override`
+ --> main.bazz:5:19
+  |
+5 |   public function Area() Float { return 1.0 }
+  |                   ^^^^ Shape already has a method `Area`
+  |
+  = help: write `override` to replace it, or give this method its own name
+```
 
 When `Describe` calls `Area()`, the version that runs is the one of the
 actual object: a Circle's `Area` for a Circle. This is called **dynamic
@@ -296,8 +358,20 @@ error[E0042]: `Shape2` is a class, but only the first base can be a class
   = help: put `Shape2` first, or name an interface here
 ```
 
-A class that does not implement every method of its interfaces is a compile
-error, unless it is abstract. You cannot create an instance of an interface.
+A class that does not implement every method of its interfaces, with the
+same signature, is error E0057, unless it is abstract; so is one that
+leaves out an abstract method it inherits. You cannot create an instance
+of an interface (E0047).
+
+```text
+error[E0057]: `Circle` does not implement `Shape.Area`
+ --> main.bazz:4:7
+  |
+4 | class Circle : Shape { }
+  |       ^^^^^^ Circle is not abstract, so nothing may be missing
+  |
+  = help: add the missing method to Circle, or make it `abstract class Circle`
+```
 
 ### Interfaces that extend interfaces
 
@@ -366,9 +440,19 @@ are error E0053.
 
 The method that implements an interface method has exactly its visibility:
 `public` for a public one, `internal` for an internal one. Anything else is
-a compile error, for the same reason an override keeps the visibility of
-the base method: code that sees the interface method must see the
+error E0058, for the same reason an override keeps the visibility of the
+base method: code that sees the interface method must see the
 implementation the same way.
+
+```text
+error[E0058]: `Describe` implements `Describable.Describe` with another visibility
+ --> main.bazz:5:12
+  |
+5 |   function Describe() String { return "circle" }
+  |            ^^^^^^^^ `Describable.Describe` is public
+  |
+  = help: make `Describe` public, like the interface method
+```
 
 ## Visibility of members
 
@@ -435,5 +519,30 @@ error[E0053]: `readonly` does not apply to a method
 
 ## Printing an object
 
-`Print(p)` shows `Point { x: 3, y: 4 }`. A class that declares
-`function ToString() String` controls this text itself.
+Every class derives from `Object`, the root of every type
+([chapter 3](03-types.md#object)), even when it names no base class. So
+every object has `ToString()`, which gives its text: `Point { x: 3, y: 4 }`
+by default. `Console.WriteLine(p)`, an interpolation `"{p}"` and
+`String.Format` all use it.
+
+A class chooses its own text by overriding it. It is an override like any
+other, so it says `override` (E0056 without it), keeps the signature
+`() String` (E0055) and stays `public` (E0040):
+
+```bazz
+class Point {
+  x: Int
+  y: Int
+
+  public new(x: Int, y: Int) {
+    this.x = x
+    this.y = y
+  }
+
+  public override function ToString() String {
+    return "({x}, {y})"
+  }
+}
+
+Console.WriteLine(new Point(3, 4))   // (3, 4)
+```

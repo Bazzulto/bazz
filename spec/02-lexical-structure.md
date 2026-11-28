@@ -48,7 +48,7 @@ error[E0006]: the name `año` contains `ñ`, which is not an ASCII letter
   = help: spell it with ASCII letters, for example `ano`, or choose another name
 ```
 
-Strings and comments may hold any UTF-8 text: `Print("año")` is fine.
+Strings and comments may hold any UTF-8 text: `Console.WriteLine("año")` is fine.
 
 The name `_` is special: assigning to it throws the value away on purpose.
 See [chapter 9](09-errors.md).
@@ -65,7 +65,8 @@ the library read as one.
 - classes and interfaces: `Shape`, `Describable`;
 - functions and methods: `Divide`, `Area`, `Describe`;
 - properties of library types: `.Length`, `.Message`, `typeof(x).Name`;
-- built-in functions: `Print`, `Panic`, `ParseInt`, `Error`;
+- the types and functions of the library: `Console.WriteLine`,
+  `Int.Parse`, `Runtime.Panic`, `Error`;
 - every segment of a namespace: `Bazzulto.Shapes`.
 
 **camelCase**, the first word lowercase (`radius`, `oddSquares`), for:
@@ -99,8 +100,8 @@ class Circle : Shape {
   }
 }
 
-var shapes = [new Circle(1.5)]           // local variable: camelCase
-Print(shapes.Map(s => s.Area()).Sum())   // built-ins and methods: PascalCase
+var shapes = [new Circle(1.5)]                      // local variable: camelCase
+Console.WriteLine(shapes.Map(s => s.Area()).Sum())  // built-ins and methods: PascalCase
 ```
 
 A name that breaks this rule is warning W0006. The program still runs, but
@@ -205,8 +206,8 @@ number: `-1` is the operator `-` applied to `1`.
 
 ```bazz
 var name = "Bazzulto"
-Print("Hello from {name}!")      // Hello from Bazzulto!
-Print("year + 1 = {year + 1}")   // year + 1 = 2027
+Console.WriteLine("Hello from {name}!")     // Hello from Bazzulto!
+Console.WriteLine("year + 1 = {year + 1}")  // year + 1 = 2027
 ```
 
 A string is text between double quotes. It must end on the same line it
@@ -234,8 +235,8 @@ matching `}`. Braces inside it are counted, and it may contain strings of its
 own:
 
 ```bazz
-Print("evens: {nums.Filter(n => n % 2 == 0)}")
-Print("{ana.name} is now {ana.age}")
+Console.WriteLine("evens: {nums.Filter(n => n % 2 == 0)}")
+Console.WriteLine("{ana.name} is now {ana.age}")
 ```
 
 An interpolation must close on the same line, and it cannot be empty.
@@ -295,10 +296,10 @@ var oddSquares = nums
   .Sum()
 
 if err != null {
-  Print("failed")
+  Console.WriteLine("failed")
 }
 else {                        // 'else' on its own line is fine
-  Print("ok")
+  Console.WriteLine("ok")
 }
 ```
 
@@ -306,8 +307,8 @@ else {                        // 'else' on its own line is fine
 var ok = width > 10
   && height > 10              // the line starts with '&&', so it continues
 
-Print(first,
-      second)                 // inside ( ), a line break is only layout
+var total = Sum(first,
+                second)      // inside ( ), a line break is only layout
 ```
 
 Because `>` can end a line, a comparison cannot be split right after `>`:

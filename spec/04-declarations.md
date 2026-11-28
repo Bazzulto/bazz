@@ -31,7 +31,7 @@ Reading it first is error E0013:
 
 ```bazz
 var limit: Int
-Print(limit)           // error: `limit` is read before it is assigned
+Console.WriteLine(limit)  // error: `limit` is read before it is assigned
 ```
 
 The compiler follows the flow of the program to check this. A variable
@@ -40,7 +40,7 @@ assigned in both branches of an `if`/`else` is assigned after it:
 ```bazz
 var label: String
 if big { label = "big" } else { label = "small" }
-Print(label)           // fine: both branches assign it
+Console.WriteLine(label)  // fine: both branches assign it
 ```
 
 This is called **definite assignment analysis**. It is why Bazz does not
@@ -103,10 +103,10 @@ different `x` than the one you meant is an easy mistake to make:
 ```bazz
 var x = 1
 if true {
-  var x = 2   // warning W0005: this `x` hides the `x` declared on line 1
-  Print(x)    // 2
+  var x = 2             // warning W0005: this `x` hides the `x` declared on line 1
+  Console.WriteLine(x)  // 2
 }
-Print(x)      // 1
+Console.WriteLine(x)  // 1
 ```
 
 The help line suggests a new name. The program still runs.
@@ -138,11 +138,21 @@ compiler looks for a name is described in
 
 ```bazz
 const MAX = 3
-for i in 0..MAX { Print("i = {i}") }
+for i in 0..MAX { Console.WriteLine("i = {i}") }
 ```
 
 A constant gets its value once, where it is declared, and never changes.
-Assigning to it later is a compile error. Their names are UPPER_CASE
+Assigning to it later is error E0049:
+
+```text
+error[E0049]: `MAX` cannot be assigned
+ --> main.bazz:2:1
+  |
+2 | MAX = 4
+  | ^^^ `MAX` is a constant, which never changes
+  |
+  = help: declare `MAX` with `var` if it has to change
+``` Their names are UPPER_CASE
 ([chapter 2](02-lexical-structure.md#naming)).
 
 A constant can live at the top level of a file, inside a class, or inside
@@ -156,7 +166,7 @@ function Retry(action: () => Error) Error {
   for i in 0..ATTEMPTS {
     err = action()
     if err == null { return null }
-    Print("attempt {i + 1} failed")
+    Console.WriteLine("attempt {i + 1} failed")
   }
   return err
 }
@@ -213,7 +223,7 @@ A function with several results returns them separated by commas:
 ```bazz
 function Divide(a: Int, b: Int) (Int, Error) {
   if b == 0 {
-    return 0, Error("division by zero")
+    return 0, new Error("division by zero")
   }
   return a / b, null
 }
@@ -223,8 +233,23 @@ The rules the compiler checks:
 
 - A function that returns something must return on every path. Reaching
   the closing `}` without a `return` is a compile error.
-- A function that returns nothing cannot `return` a value.
-- The returned value must fit the declared type.
+- A function that returns nothing cannot `return` a value, and one that
+  returns something cannot `return` without one (E0043).
+- The returned value must fit the declared type (E0043,
+  [chapter 3](03-types.md#when-a-value-does-not-fit)).
+
+A call passes one value for each parameter, and each value must fit its
+parameter. Another number of arguments is error E0044:
+
+```text
+error[E0044]: `Square` takes 1 argument, but 2 are given
+ --> main.bazz:2:12
+  |
+2 | var area = Square(2.0, 3.0)
+  |            ^^^^^^^^^^^^^^^^ this call has 2 arguments
+  |
+  = help: pass one value for each parameter: Square(Float)
+```
 
 The most common use of several results is `(T, Error)`, a value or a
 failure. It has [its own chapter](09-errors.md).
@@ -233,6 +258,38 @@ Bazz v1 has no **overloading**: two functions with the same name and
 different parameters. A namespace holds one declaration per name, so a
 second `function Divide`, whatever its parameters, is error E0018
 ([Scopes](#scopes)). Give each its own name: `Divide`, `DivideFloat`.
+
+### Any number of arguments: `params`
+
+Sometimes a function takes as many values as you care to pass. Mark its
+last parameter `params`, with a List type, and the call collects the
+arguments left over into that List:
+
+```bazz
+function Sum(params xs: List<Int>) Int {
+  return xs.Sum()
+}
+
+Console.WriteLine(Sum(1, 2, 3))   // 6
+Console.WriteLine(Sum())          // 0: xs is an empty List
+```
+
+The parameters before it take their arguments as usual, so
+`function Log(label: String, params values: List<Object>)` needs at least
+one argument, the label. Each argument left over must fit the element
+type of the List, here `Int` (E0043).
+
+The rules:
+
+- `params` goes on the last parameter only, so a function has one at most.
+  On any other parameter it is error E0053.
+- Its type is a `List`. Anything else is error E0043: there would be
+  nowhere to collect the arguments.
+- It works on functions, methods and constructors. A lambda has no
+  `params`.
+
+`params` is a word with a meaning only here, before a parameter name: a
+parameter or a variable may still be called `params`.
 
 ### Functions are values
 
@@ -243,7 +300,7 @@ Its type is written `(ParameterTypes) => ResultType`:
 function Twice(f: (Int) => Int, x: Int) Int {
   return f(f(x))
 }
-Print(Twice(x => x + 10, 1))   // 21
+Console.WriteLine(Twice(x => x + 10, 1))  // 21
 ```
 
 Parentheses around a single type only group it: `(Int)` is just `Int`, never

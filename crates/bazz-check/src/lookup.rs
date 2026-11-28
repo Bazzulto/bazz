@@ -14,8 +14,9 @@
 //! 4. the file's own namespace;
 //! 5. the global namespace, which every file sees without an import;
 //! 6. imports, of the file and of the enclosing blocks;
-//! 7. the built-ins, which are everywhere. A declaration with the name of
-//!    a built-in comes earlier, so it hides the built-in.
+//! 7. the library namespace `Bazzulto`, which every file imports without
+//!    writing it. Everything else comes earlier, so a declaration of your
+//!    own called `Console` hides the library's.
 //!
 //! In a type position (`var c: Circle`) only types count, so steps 2 and 3
 //! are skipped and a local variable never hides a class.
@@ -102,12 +103,9 @@ impl Walker<'_> {
         if !matches!(imported, Found::Missing | Found::Hidden(_)) {
             return imported;
         }
-        // 7. The built-ins.
-        let builtins = match want {
-            Want::Value => &self.context.program.builtin_values,
-            Want::Type => &self.context.program.builtin_types,
-        };
-        match builtins.get(name) {
+        // 7. The library namespace `Bazzulto`, imported implicitly. Its
+        // types are values too, for their static members: `Int.Parse`.
+        match self.context.program.library.get(name) {
             Some(&symbol) => Found::Symbol(symbol),
             None => hidden.unwrap_or(imported),
         }
@@ -125,7 +123,7 @@ impl Walker<'_> {
                     | SymbolKind::TypeParameter
                     | SymbolKind::BuiltinType
             ),
-            Want::Value => !matches!(kind, SymbolKind::TypeParameter | SymbolKind::BuiltinType),
+            Want::Value => !matches!(kind, SymbolKind::TypeParameter),
         }
     }
 
@@ -192,15 +190,7 @@ impl Walker<'_> {
     pub(crate) fn visible(&self, symbol: SymbolId) -> bool {
         let program = &self.context.program;
         let target = program.symbol(symbol);
-        match target.visibility {
-            Visibility::Public => true,
-            Visibility::Internal => program.namespace_of(symbol) == Some(self.namespace),
-            Visibility::Private => self.class.is_some() && target.parent == self.class,
-            Visibility::Protected => match (self.class, target.parent) {
-                (Some(class), Some(owner)) => program.derives_from(class, owner),
-                _ => false,
-            },
-        }
+        program.is_visible(target.visibility, target.parent, self.class, self.namespace)
     }
 
     /// A name after a namespace: `Geo.Square`, `Net.Stream`, or
@@ -389,35 +379,46 @@ impl Walker<'_> {
     /// and the result is stored in `Program::written_types` under the
     /// type's span, for phase C.
     ///
-    /// TODO(check): phase C reports a wrong number of type arguments, such
-    /// as `List<Int, Int>` or `Box` without its `<T>`. Here a missing
-    /// argument is `Unknown` and an extra one is kept.
+    /// Two rules of the spec are applied here, once for every type: the
+    /// Error of a result is nullable (`(Int, Error)` means `(Int, Error?)`,
+    /// and so does the `Error` result of a function type), and a generic
+    /// type needs exactly as many type arguments as it has parameters
+    /// (E0044).
     pub(crate) fn lower(&mut self, ty: &ast::Type) -> TypeId {
-        let lowered = match &ty.kind {
+        let id = match &ty.kind {
             TypeKind::Named { path, arguments } => {
                 let arguments: Vec<TypeId> = arguments
                     .iter()
                     .map(|argument| self.lower(argument))
                     .collect();
-                match self.type_name(path) {
-                    Some(symbol) => self.named_type(symbol, arguments),
+                let lowered = match self.type_name(path) {
+                    Some(symbol) => self.named_type(symbol, arguments, ty.span),
                     None => Type::Unknown,
-                }
+                };
+                self.context.program.types.intern(lowered)
             }
-            TypeKind::Nullable(inner) => Type::Nullable(self.lower(inner)),
+            TypeKind::Nullable(inner) => {
+                let inner = self.lower(inner);
+                self.context.program.types.nullable(inner)
+            }
             TypeKind::Tuple(elements) => {
-                Type::Tuple(elements.iter().map(|element| self.lower(element)).collect())
+                let elements = elements.iter().map(|element| self.lower(element)).collect();
+                let types = &mut self.context.program.types;
+                let tuple = types.intern(Type::Tuple(elements));
+                types.result(tuple)
             }
-            TypeKind::Function { parameters, result } => Type::Function {
-                parameters: parameters
+            TypeKind::Function { parameters, result } => {
+                let parameters = parameters
                     .iter()
                     .map(|parameter| self.lower(parameter))
-                    .collect(),
-                result: self.lower(result),
-            },
-            TypeKind::Error => Type::Unknown,
+                    .collect();
+                let result = self.lower(result);
+                let types = &mut self.context.program.types;
+                let result = types.result(result);
+                types.intern(Type::Function { parameters, result })
+            }
+            TypeKind::Error => self.context.program.types.intern(Type::Unknown),
         };
-        let id = self.context.program.types.intern(lowered);
         self.context
             .program
             .written_types
@@ -452,7 +453,24 @@ impl Walker<'_> {
         self.symbol_at(path.segments[at])
     }
 
-    fn named_type(&mut self, symbol: SymbolId, arguments: Vec<TypeId>) -> Type {
+    /// The type a resolved type name stands for, with its arguments.
+    fn named_type(&mut self, symbol: SymbolId, mut arguments: Vec<TypeId>, span: Span) -> Type {
+        let program = &self.context.program;
+        let target = program.symbol(symbol);
+        let parameters: Vec<String> = match &target.kind {
+            SymbolKind::Class(info) | SymbolKind::Interface(info) => info
+                .type_parameters
+                .iter()
+                .map(|&id| program.symbol(id).name.clone())
+                .collect(),
+            SymbolKind::BuiltinType if target.name == "List" => vec!["T".to_string()],
+            _ => Vec::new(),
+        };
+        if arguments.len() != parameters.len() {
+            self.type_argument_count(symbol, &parameters, arguments.len(), span);
+            let unknown = self.context.program.types.intern(Type::Unknown);
+            arguments.resize(parameters.len(), unknown);
+        }
         let target = self.context.program.symbol(symbol);
         match (&target.kind, target.name.as_str()) {
             (SymbolKind::Class(_), _) => Type::Class { symbol, arguments },
@@ -464,12 +482,52 @@ impl Walker<'_> {
             (SymbolKind::BuiltinType, "String") => Type::String,
             (SymbolKind::BuiltinType, "Error") => Type::Error,
             (SymbolKind::BuiltinType, "Type") => Type::Type,
-            (SymbolKind::BuiltinType, _) => match arguments.first() {
-                Some(&element) => Type::List(element),
-                None => Type::List(self.context.program.types.intern(Type::Unknown)),
-            },
+            (SymbolKind::BuiltinType, "Object") => Type::Object,
+            (SymbolKind::BuiltinType, "List") => Type::List(arguments[0]),
+            // `Console` and `Runtime` hold only static members.
+            (SymbolKind::BuiltinType, _) => Type::Class { symbol, arguments },
             _ => Type::Unknown,
         }
+    }
+
+    /// E0044: `List<Int, Int>`, or `Box` without its `<T>`.
+    fn type_argument_count(
+        &mut self,
+        symbol: SymbolId,
+        parameters: &[String],
+        written: usize,
+        span: Span,
+    ) {
+        let name = self.context.program.symbol(symbol).name.clone();
+        let wanted = parameters.len();
+        let (message, help) = match wanted {
+            0 => (
+                format!("`{name}` takes no type arguments"),
+                format!("write just `{name}`"),
+            ),
+            _ => (
+                format!(
+                    "`{name}` takes {wanted} type argument{}, and {written} {} written here",
+                    plural(wanted),
+                    if written == 1 { "is" } else { "are" }
+                ),
+                format!(
+                    "write one type for each parameter: `{name}<{}>`",
+                    parameters.join(", ")
+                ),
+            ),
+        };
+        let label = format!("this has {written} type argument{}", plural(written));
+        self.report(Diagnostic::error("E0044", message, span, label).with_help(help));
+    }
+}
+
+/// "s" after a count other than one: "1 argument", "2 arguments".
+pub(crate) fn plural(count: usize) -> &'static str {
+    if count == 1 {
+        ""
+    } else {
+        "s"
     }
 }
 

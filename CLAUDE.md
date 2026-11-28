@@ -13,11 +13,12 @@ aarch64-unknown-linux-musl and run inside Bazzulto).
   module plan is in `src/lib.rs`.
 - `crates/bazz-check/`: the checker, built in phases (plan in
   `src/lib.rs`): `collect.rs` and `naming.rs` (phase A), then `imports.rs`,
-  `hierarchy.rs`, `lookup.rs` and `resolve.rs` (phase B, names); types
-  and flow are next. docs/04-checker.md explains it.
+  `hierarchy.rs`, `lookup.rs` and `resolve.rs` (phase B, names), then
+  `typecheck.rs` with `typecheck/` (phase C, types); flow is next.
+  docs/04-checker.md explains it.
 - `crates/bazz-vm/`: interpreter, later bytecode VM and GC (empty, planned).
 - `crates/bazz-cli/`: the `bazz` binary; `tests/golden.rs` is the harness.
-- `spec/`: the language reference, 12 numbered chapters, index in
+- `spec/`: the language reference, 13 numbered chapters, index in
   `README.md`.
 - `tests/golden/`: `NN-name.bazz` + `.out` (+ `.err`); see `tests/README.md`.
 - `STYLE.md`: voice and tone, comments, diagnostics, the error code registry.
@@ -41,7 +42,7 @@ All four of the first commands must pass before a change is done.
   before the what, examples first, short sentences, active voice, English.
 - Bazz naming follows C# (spec/02-lexical-structure.md, "Naming"):
   PascalCase for classes, interfaces, functions, methods, library properties
-  and built-ins (`Print`, `ParseInt`, `.Map`, `.Length`); camelCase for local
+  and the library (`Console.WriteLine`, `Int.Parse`, `.Map`, `.Length`); camelCase for local
   variables, parameters and fields; UPPER_CASE for constants (`MAX_SIZE`).
   Every Bazz example must follow it. Class members default to private, so
   examples mark members `public` when code outside the class uses them.

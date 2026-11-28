@@ -31,15 +31,19 @@ fn read_or_empty(path: &Path) -> String {
 }
 
 /// The diagnostic codes the compiler reports today: the lexer, the parser,
-/// and phases A and B of the checker. A program whose `.err` holds only
+/// and phases A, B and C of the checker. A program whose `.err` holds only
 /// these can be checked now, before the interpreter exists.
 ///
-/// TODO(check): add the codes of each new phase here as it lands.
+/// TODO(check): add the codes of phase D (E0013 and the flow rules) when
+/// it lands.
 const IMPLEMENTED: &[&str] = &[
-    "E0001", "E0002", "E0003", "E0004", "E0005", "E0006", "E0007", "E0008", "E0010", "E0018",
-    "E0020", "E0021", "E0022", "E0023", "E0024", "E0025", "E0026", "E0038", "E0041", "E0042",
-    "E0050", "E0051", "E0052", "E0053", "E0054", "W0001", "W0002", "W0003", "W0004", "W0005",
-    "W0006", "W0007", "W0008", "W0009",
+    "E0001", "E0002", "E0003", "E0004", "E0005", "E0006", "E0007", "E0008", "E0010", "E0011",
+    "E0012", "E0014", "E0015", "E0016", "E0017", "E0018", "E0020", "E0021", "E0022", "E0023",
+    "E0024", "E0025", "E0026", "E0030", "E0031", "E0032", "E0033", "E0034", "E0035", "E0036",
+    "E0037", "E0038", "E0039", "E0040", "E0041", "E0042", "E0043", "E0044", "E0045", "E0046",
+    "E0047", "E0048", "E0049", "E0050", "E0051", "E0052", "E0053", "E0054", "E0055", "E0056",
+    "E0057", "E0058", "E0059", "W0001", "W0002", "W0003", "W0004", "W0005", "W0006", "W0007",
+    "W0008", "W0009",
 ];
 
 /// Runs `bazz <command> <file>` from inside tests/golden/, so diagnostics
@@ -89,20 +93,28 @@ fn every_golden_program_has_an_expected_stdout() {
     }
 }
 
-/// No false alarms: every diagnostic `bazz check` prints for a golden
-/// program must be one its `.err` expects. The checker is built in phases,
-/// so it may print fewer, never others. A program without `.err` must get
-/// none at all.
+/// `bazz check` prints, for every golden program, exactly the diagnostics
+/// of its `.err` whose codes are implemented, in the same order: no false
+/// alarm, and no implemented mistake missed. The checker is built in
+/// phases, so a code of a later phase is left out of the comparison. A
+/// program without `.err`, or whose `.err` is a panic, must get none.
 #[test]
-fn bazz_check_reports_only_expected_diagnostics() {
+fn bazz_check_reports_exactly_the_implemented_diagnostics() {
     let mut failures = Vec::new();
     for program in golden_programs() {
         let output = bazz("check", &program);
-        let expected = blocks(&read_or_empty(&program.with_extension("err")));
-        for block in blocks(&String::from_utf8_lossy(&output.stderr)) {
-            if !expected.contains(&block) {
-                failures.push(format!("{}: unexpected\n{block}", program.display()));
-            }
+        let expected: Vec<String> = blocks(&read_or_empty(&program.with_extension("err")))
+            .into_iter()
+            .filter(|block| code(block).is_some_and(|code| IMPLEMENTED.contains(&code)))
+            .collect();
+        let found = blocks(&String::from_utf8_lossy(&output.stderr));
+        if found != expected {
+            failures.push(format!(
+                "{}\n--- expected\n{}--- got\n{}",
+                program.display(),
+                expected.concat(),
+                found.concat()
+            ));
         }
     }
     assert!(failures.is_empty(), "\n{}", failures.join("\n"));

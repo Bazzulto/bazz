@@ -32,7 +32,7 @@ public class Circle : Shape {         // Shape is in Shape.bazz: same namespace
 import Bazzulto.Shapes
 
 var c = new Circle(1.5)
-Print(c.Describe())
+Console.WriteLine(c.Describe())
 ```
 
 A program bigger than one file needs two things: a way to group files, and
@@ -116,7 +116,7 @@ other file is error E0025:
 error[E0025]: `Shapes/Circle.bazz` has a statement at the top level
  --> Shapes/Circle.bazz:3:1
   |
-3 | Print("loaded")
+3 | Console.WriteLine("loaded")
   | ^^^^^^^^^^^^^^^ only main.bazz runs statements
   |
   = help: move it into a function, or into main.bazz
@@ -248,15 +248,21 @@ the first match:
 4. the file's own namespace;
 5. the global namespace;
 6. imports, including scoped imports in the enclosing blocks;
-7. the built-ins.
+7. the namespace `Bazzulto`, imported implicitly.
 
 The own namespace comes before imports, so an import can never change the
-meaning of a name your namespace already defines. The built-in functions
-(`Print`, `Panic`, `Error`, `ParseInt`) and types (`Int`, `String`, `List`
-and the others of [chapter 3](03-types.md)) are visible everywhere. They
-come last, so, as in C#, a declaration may have the same name as a
-built-in (`function Print`, `class String`): it hides the built-in where it
-is visible, because the closer scope wins. That is not an error.
+meaning of a name your namespace already defines.
+
+`Bazzulto` is the namespace of the library: `Int`, `String`, `List`,
+`Error`, `Console`, `Runtime` and the other types of
+[chapter 13](13-the-bazzulto-namespace.md). Every file imports it without
+writing it, as C# imports `System` for you, so its names are visible
+everywhere. Its sub-namespaces, such as `Bazzulto.IO` or `Bazzulto.Text`,
+are not: each needs an `import` like any other namespace. The implicit
+import is the last step, so, as in C#, a declaration may have the same
+name as a library type (`class Console`, `class Error`): it hides the
+library's where it is visible, because the closer scope wins. That is not
+an error.
 
 A match stops the search even when the code may not see it. If a class
 inherits a private member `count`, a bare `count` in that class is error

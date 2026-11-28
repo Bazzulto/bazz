@@ -27,7 +27,7 @@ class File {
   public new(path: String) Error {
     var i = disk.Find(path)
     if i < 0 {
-      return Error("no such file: {path}")
+      return new Error("no such file: {path}")
     }
     this.path = path
     this.data = disk.contents[i]
@@ -40,7 +40,7 @@ class File {
 class LoggedFile : File {
   public new(path: String) Error {
     base(path).Try()
-    Print("opened {path}")
+    Console.WriteLine("opened {path}")
   }
 }
 
@@ -51,15 +51,15 @@ function ReadAll(path: String) (String, Error) {
 
 var f, err = new File("/etc/motd")
 if err == null {
-  Print("{f.path}: {f.data} ({f.Size()} bytes)")
+  Console.WriteLine("{f.path}: {f.data} ({f.Size()} bytes)")
 }
 
 var g, err2 = new File("/nope")
-Print("open /nope -> {err2}")
+Console.WriteLine("open /nope -> {err2}")
 
 var notes = new LoggedFile("/home/user/notes.txt").OrPanic("cannot open notes")
 var lines = notes.data.Split("\n")
-Print("notes has {lines.Count()} lines, first: {lines.First()}")
+Console.WriteLine("notes has {lines.Count()} lines, first: {lines.First()}")
 
-Print(ReadAll("/etc/motd").OrElse("<empty>"))
-Print(ReadAll("/missing").OrElse("<empty>"))
+Console.WriteLine(ReadAll("/etc/motd").OrElse("<empty>"))
+Console.WriteLine(ReadAll("/missing").OrElse("<empty>"))

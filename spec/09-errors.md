@@ -3,16 +3,16 @@
 ```bazz
 function Divide(a: Int, b: Int) (Int, Error) {
   if b == 0 {
-    return 0, Error("division by zero")
+    return 0, new Error("division by zero")
   }
   return a / b, null
 }
 
 var q, err = Divide(10, 2)
 if err != null {
-  Print("failed: {err}")
+  Console.WriteLine("failed: {err}")
 } else {
-  Print("10 / 2 = {q}")
+  Console.WriteLine("10 / 2 = {q}")
 }
 ```
 
@@ -28,13 +28,26 @@ tools on top so handling errors stays short.
 
 ## Error
 
-`Error("message")` builds an Error. Its text is in `.Message`, and printing
-it, or putting it in a string, shows that text:
+`Error` is a class of the library ([chapter 13](13-the-bazzulto-namespace.md)),
+so `new Error("message")` builds one. Its text is in `.Message`, and
+printing it, or putting it in a string, shows that text:
 
 ```bazz
-var e = Error("division by zero")
-Print(e.Message)       // division by zero
-Print("failed: {e}")   // failed: division by zero
+var e = new Error("division by zero")
+Console.WriteLine(e.Message)      // division by zero
+Console.WriteLine("failed: {e}")  // failed: division by zero
+```
+
+When the message is known where you write it, interpolation builds it:
+`new Error("port {n} out of range")`. When the message comes from a
+template, `Error.Format(template, args...)` fills its numbered placeholders
+the way `String.Format` does
+([chapter 5](05-statements-and-expressions.md#formatting)) and builds the
+Error:
+
+```bazz
+var e = Error.Format("port \{0} out of range", 99999)
+Console.WriteLine(e.Message)        // port 99999 out of range
 ```
 
 ## The (T, Error) result
@@ -50,10 +63,10 @@ result is checked with `err != null` ([chapter 3](03-types.md#errors-and-null)).
 You can take a result apart, or keep it whole:
 
 ```bazz
-var q, err = Divide(10, 2)    // take it apart: q is Int, err is Error?
-var r = Divide(7, 2)          // keep it whole: r is (Int, Error)
-Print("raw result: {r}")      // raw result: (3, null)
-var v, e = r                  // and take it apart later
+var q, err = Divide(10, 2)            // take it apart: q is Int, err is Error?
+var r = Divide(7, 2)                  // keep it whole: r is (Int, Error)
+Console.WriteLine("raw result: {r}")  // raw result: (3, null)
+var v, e = r                          // and take it apart later
 ```
 
 ### Check the Error before you use the value
@@ -65,11 +78,11 @@ to be `null`. Using it anywhere else is error E0037:
 
 ```bazz
 var q, err = Divide(1, 0)
-Print(q)                           // error E0037: err has not been checked
+Console.WriteLine(q)               // error E0037: err has not been checked
 if err != null {
-  Print("failed: {err.Message}")   // err is an Error here, never null
+  Console.WriteLine("failed: {err.Message}")  // err is an Error here, never null
 } else {
-  Print(q)                         // fine: here err is null
+  Console.WriteLine(q)             // fine: here err is null
 }
 ```
 
@@ -106,15 +119,15 @@ and tell its caller. `.Try()` does exactly that:
 
 ```bazz
 function ParsePort(text: String) (Int, Error) {
-  var n = ParseInt(text).Try()
+  var n = Int.Parse(text).Try()
   if n < 1 || n > 65535 {
-    return 0, Error("port {n} out of range")
+    return 0, new Error("port {n} out of range")
   }
   return n, null
 }
 ```
 
-`ParseInt(text).Try()` gives the Int when there is no error. When there is
+`Int.Parse(text).Try()` gives the Int when there is no error. When there is
 one, it makes `ParsePort` return right away, with that Error as its Error
 result.
 
@@ -140,7 +153,7 @@ simpler:
 ```bazz
 var m = Divide(1, 0).OrElse(-1)            // the value, or -1 on error
 var k = Divide(4, 2).OrPanic("bad input")  // the value, or a panic
-var r = Divide(1, 0).MapError(e => Error("calc: " + e.Message))
+var r = Divide(1, 0).MapError(e => new Error("calc: " + e.Message))
 ```
 
 | Method | On success | On error |
@@ -153,8 +166,8 @@ var r = Divide(1, 0).MapError(e => Error("calc: " + e.Message))
 
 ```bazz
 var _, wrapped = Connect("bazzulto.local", "0")
-  .MapError(e => Error("connect failed: " + e.Message))
-Print(wrapped)          // connect failed: port 0 out of range
+  .MapError(e => new Error("connect failed: " + e.Message))
+Console.WriteLine(wrapped)  // connect failed: port 0 out of range
 ```
 
 Use `OrPanic` only when an error would mean a bug in your program, such as a

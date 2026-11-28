@@ -7,19 +7,22 @@ use crate::tests::{codes, declared_on, messages, rendered, resolved, run, script
 #[test]
 fn an_undefined_name_reads_like_the_golden_example() {
     assert_eq!(
-        rendered(&[("main.bazz", "Print(undefinedThing)\n")]),
+        rendered(&[("main.bazz", "Console.WriteLine(undefinedThing)\n")]),
         "\
 error[E0010]: `undefinedThing` is not defined
- --> main.bazz:1:7
+ --> main.bazz:1:19
   |
-1 | Print(undefinedThing)
-  |       ^^^^^^^^^^^^^^ no variable, function or class has this name here
+1 | Console.WriteLine(undefinedThing)
+  |                   ^^^^^^^^^^^^^^ no variable, function or class has this name here
   |
   = help: check the spelling, or declare it before this line: `var undefinedThing = ...`
 "
     );
     assert_eq!(script_codes("var x: Missing\n"), ["E0010"]);
-    assert_eq!(script_codes("Print(later)\nvar later = 1\n"), ["E0010"]);
+    assert_eq!(
+        script_codes("Console.WriteLine(later)\nvar later = 1\n"),
+        ["E0010"]
+    );
 }
 
 #[test]
@@ -56,15 +59,21 @@ fn the_own_namespace_wins_over_an_import() {
 }
 
 #[test]
-fn built_ins_are_visible_everywhere_but_can_be_declared_over() {
+fn the_library_namespace_is_visible_everywhere_but_can_be_declared_over() {
     assert_eq!(
-        script_codes("Print(ParseInt(\"1\"), Error(\"x\"))\nPanic(\"stop\")\n"),
+        script_codes("var n = Int.Parse(\"1\").OrElse(0)\nConsole.WriteLine(new Error(\"x\"))\nRuntime.Panic(\"stop\")\n"),
         [] as [&str; 0]
     );
-    let result = run(&[("main.bazz", "function Print(x: Int) { }\nPrint(1)\n")]);
+    // A class of your own called `Console` comes before the implicit
+    // import of `Bazzulto`, so it hides the library's.
+    let result = run(&[(
+        "main.bazz",
+        "class Console {\n  public static function WriteLine(x: Int) { }\n}\nConsole.WriteLine(1)\n",
+    )]);
+    assert!(result.diagnostics.is_empty());
     assert!(matches!(
-        resolved(&result, 0, "Print", 1).unwrap().kind,
-        SymbolKind::Function
+        resolved(&result, 0, "Console", 1).unwrap().kind,
+        SymbolKind::Class(_)
     ));
 }
 
@@ -83,7 +92,7 @@ fn a_type_position_only_sees_types() {
         ["W0006", "E0010"]
     );
     assert_eq!(
-        script_codes("var e: Error = Error(\"x\")\nvar xs: List<String>\n"),
+        script_codes("var e: Error = new Error(\"x\")\nvar xs: List<String>\n"),
         [] as [&str; 0]
     );
 }
@@ -160,9 +169,18 @@ fn members_are_visible_as_chapter_11_says() {
         messages(&[STORE, ("Shop/Stall.bazz", source)])
     };
     // `protected` follows inheritance, even into another namespace.
-    assert_eq!(derived("Print(label, owner)"), [] as [&str; 0]);
-    assert_eq!(derived("Print(items)"), ["`items` is private to Inventory"]);
-    assert_eq!(derived("Print(count)"), ["`count` is internal to Store"]);
+    assert_eq!(
+        derived("Console.WriteLine(\"{label} {owner}\")"),
+        [] as [&str; 0]
+    );
+    assert_eq!(
+        derived("Console.WriteLine(items)"),
+        ["`items` is private to Inventory"]
+    );
+    assert_eq!(
+        derived("Console.WriteLine(count)"),
+        ["`count` is internal to Store"]
+    );
 }
 
 #[test]
@@ -235,10 +253,12 @@ fn a_qualifier_two_imports_share_is_ambiguous_and_a_local_wins_over_it() {
         messages(&[("main.bazz", main), libraries[0], libraries[1]]),
         ["`Net` is ambiguous"]
     );
-    let shadowed = "import A.Net\n\nvar Net = 1\nPrint(Net.Open)\n";
+    // The local `Net` wins, so `.Open` is a member of an Int, which phase
+    // C does not find (E0010), and the import is unused.
+    let shadowed = "import A.Net\n\nvar Net = 1\nConsole.WriteLine(Net.Open)\n";
     assert_eq!(
         codes(&[("main.bazz", shadowed), libraries[0]]),
-        ["W0002", "W0006"]
+        ["W0002", "W0006", "E0010"]
     );
 }
 

@@ -12,7 +12,7 @@ fn every_keyword_round_trips() {
 
 #[test]
 fn names_and_contextual_keywords_are_not_keywords() {
-    for word in ["variable", "Var", "as", "where", "dynamic", "Print"] {
+    for word in ["variable", "Var", "as", "where", "dynamic", "Console"] {
         assert_eq!(Keyword::from_identifier(word), None, "{word}");
     }
 }

@@ -317,11 +317,13 @@ impl<'source> Parser<'source> {
             TokenKind::LeftParen => return self.parenthesized(),
             TokenKind::LeftBracket => {
                 let open = self.advance();
-                ExpressionKind::List(self.comma_list(
-                    open,
-                    TokenKind::RightBracket,
-                    Parser::expression,
-                ))
+                let items = self.comma_list(open, TokenKind::RightBracket, Parser::expression);
+                // The span covers the whole list, `[` to `]`, so a
+                // diagnostic about the list underlines all of it.
+                return Expression {
+                    kind: ExpressionKind::List(items),
+                    span: self.span_from(token.span),
+                };
             }
             TokenKind::Keyword(Keyword::New) => return self.new_expression(),
             _ => {
@@ -420,6 +422,7 @@ impl<'source> Parser<'source> {
         let parameters = if self.at(TokenKind::Identifier) {
             let name = self.advance().span;
             vec![Parameter {
+                params: None,
                 name,
                 ty: None,
                 span: name,
@@ -431,6 +434,7 @@ impl<'source> Parser<'source> {
                 let name = parser.name("a parameter name");
                 let ty = parser.eat(TokenKind::Colon).map(|_| parser.ty());
                 Parameter {
+                    params: None,
                     name,
                     ty,
                     span: parser.span_from(start),

@@ -2,7 +2,8 @@
 
 A **statement** does something: declares a variable, loops, returns. An
 **expression** computes a value: `year + 1`, `Divide(10, 2)`, `n => n * 2`.
-This chapter covers both, then the built-in functions and methods.
+This chapter covers both, then the methods of lists and Strings and a
+first look at the library.
 
 ## Blocks and control flow
 
@@ -13,7 +14,7 @@ parentheses.
 if p > 5 {
   break
 } else if p == 5 {
-  Print("five")
+  Console.WriteLine("five")
 } else {
   total += p
 }
@@ -23,20 +24,20 @@ Why braces and not indentation? Because a multi-line lambda or a long
 `.Filter(...).Map(...)` chain stays unambiguous with braces, and copying code
 between places cannot change what it means.
 
-A condition must be a `Bool`. `if count { ... }` with an Int is a compile
-error: write `if count > 0`.
+A condition must be a `Bool`. `if count { ... }` with an Int is error
+E0043: write `if count > 0`.
 
 ### Loops
 
 ```bazz
 while i < 10 { i += 1 }
 
-for p in primes { Print(p) }        // every element of a list
+for p in primes { Console.WriteLine(p) }  // every element of a list
 
-for i in 0..3 { Print(i) }          // 0, 1, 2
+for i in 0..3 { Console.WriteLine(i) }  // 0, 1, 2
 
 for i, name in names {              // the position and the element
-  Print("{i}: {name}")              // 0: Ana, 1: Bob, ...
+  Console.WriteLine("{i}: {name}")  // 0: Ana, 1: Bob, ...
 }
 ```
 
@@ -47,7 +48,9 @@ positions.
 With two names, `for i, x in xs`, the first name gets the position of the
 element, starting at 0, and the second the element itself. This form works
 on lists. A range has no positions apart from its own numbers, so
-`for i, x in 0..10` is a compile error: write `for x in 0..10`.
+`for i, x in 0..10` is error E0043: write `for x in 0..10`. A range
+exists only to count the rounds of a `for`; anywhere else, `a..b` is
+error E0045.
 
 `break` leaves the loop. `continue` jumps to the next round. Both are compile
 errors outside a loop.
@@ -104,7 +107,7 @@ The rules:
   Here `target` is closed before `source`, the opposite of how they were
   opened.
 - The arguments of a deferred call are evaluated when the `defer` statement
-  runs, not when the call runs. `defer Print(count)` prints the value
+  runs, not when the call runs. `defer Console.WriteLine(count)` prints the value
   `count` had at the `defer` line.
 - Deferred calls do not run on a [panic](10-panics.md). A panic aborts the
   program without unwinding, and there is no `recover`.
@@ -119,7 +122,7 @@ function PrintAll(paths: List<String>) Error {
   for path in paths {
     var file = new File(path).Try()
     defer file.Close()       // runs when PrintAll returns, not after each round
-    Print(file.Read())
+    Console.WriteLine(file.Read())
   }
   return null
 }
@@ -173,6 +176,28 @@ Operators of different rows still mix: `a < b == c < d` is
 `&&` and `||` stop early: in `a && b`, `b` is not evaluated when `a` is
 false.
 
+Each operator works on some types only:
+
+- `+`, `-`, `*`, `/` and `%` on numbers; if either side is a Float, the
+  result is a Float ([chapter 3](03-types.md#converting-between-numbers)).
+  `+` also joins two Strings;
+- `<`, `<=`, `>` and `>=` on numbers;
+- `==` and `!=` on two values where one fits the other's type
+  ([chapter 3](03-types.md#equality));
+- `!`, `&&` and `||` on Bools; `-x` on a number; `typeof` on any value.
+
+An operator on other types is error E0045:
+
+```text
+error[E0045]: `+` does not apply to a String and an Int
+ --> main.bazz:1:13
+  |
+1 | var label = "total: " + 3
+  |             ^^^^^^^^^^^^^ a String + an Int
+  |
+  = help: `+` adds two numbers or joins two Strings; to put a value in a String, write `"{x}"`
+```
+
 ## Lambdas
 
 A **lambda** is a function without a name, written where it is used.
@@ -180,7 +205,7 @@ A **lambda** is a function without a name, written where it is used.
 ```bazz
 var double = (x: Int) => x * 2
 var add = (a: Int, b: Int) => a + b
-Print(nums.Filter(n => n % 2 == 0))     // [2, 4, 6, 8, 10]
+Console.WriteLine(nums.Filter(n => n % 2 == 0))  // [2, 4, 6, 8, 10]
 ```
 
 - One parameter needs no parentheses: `n => n * 2`.
@@ -207,7 +232,7 @@ function MakeCounter() () => Int {
   }
 }
 var next = MakeCounter()
-Print(next(), next(), next())   // 1 2 3
+Console.WriteLine("{next()} {next()} {next()}")   // 1 2 3
 ```
 
 The lambda in `MakeCounter` keeps using `n` after `MakeCounter` returned.
@@ -218,7 +243,7 @@ written. Each call to `MakeCounter` makes a new `n`.
 
 ```bazz
 var primes = [2, 3, 5, 7, 11]
-Print(primes[0])          // 2
+Console.WriteLine(primes[0])  // 2
 primes.Add(13)
 ```
 
@@ -276,7 +301,7 @@ var loud = words
 `"Bazz"[1]` is `"a"`. The index counts characters, not bytes, so
 `"año"[2]` is `"o"`, and it starts at 0, as for lists. An index outside the
 String is a [panic](10-panics.md). Reading is all an index does on a
-String: `name[0] = "b"` is a compile error, because Strings are immutable
+String: `name[0] = "b"` is error E0049, because Strings are immutable
 ([chapter 3](03-types.md#strings-are-immutable)). Interpolation (`"Hi {name}"`) is described in
 [chapter 2](02-lexical-structure.md#string-interpolation).
 
@@ -286,21 +311,59 @@ String: `name[0] = "b"` is a compile error, because Strings are immutable
 `3.14159.Round(2)` is `3.14`. `ToInt()` turns a Float into an Int; it is
 the only way to go from Float to Int ([chapter 3](03-types.md#converting-between-numbers)).
 
-## Built-in functions
+## The library
 
-These are visible everywhere, without an import. A declaration of your own
-with the same name hides one where it is visible, as in C#
-([chapter 11](11-namespaces-and-visibility.md#how-a-name-is-found)):
+Bazz has no loose global functions. Everything the language gives you
+lives in a type of the namespace `Bazzulto`, which every file imports
+without writing it, as C# imports `System` for you. So the things you need
+first are static functions of a few classes:
 
-| Function | What it does |
-|----------|--------------|
-| `Print(a, b, ...)` | prints its arguments separated by spaces, then a newline |
-| `Panic(message)` | stops the program; see [chapter 10](10-panics.md) |
-| `Error(message)` | builds an Error; see [chapter 9](09-errors.md) |
-| `ParseInt(text)` | reads an Int from a String; returns `(Int, Error)` |
+| Call | What it does |
+|------|--------------|
+| `Console.WriteLine(value)` | prints the value, then a newline |
+| `Console.Write(value)` | prints the value, with no newline |
+| `Runtime.Panic(message)` | stops the program; see [chapter 10](10-panics.md) |
+| `Int.Parse(text)` | reads an Int from a String; returns `(Int, Error)` |
+| `new Error(message)` | builds an Error; see [chapter 9](09-errors.md) |
 
-`Print` shows a class instance as `Point { x: 3, y: 4 }`. A class can choose
-its own text by declaring `function ToString() String`.
+```bazz
+var n, err = Int.Parse("42")
+if err != null {
+  Runtime.Panic("not a number")
+}
+Console.WriteLine("n + 1 = {n + 1}")
+```
+
+A declaration of your own with the same name, such as a class `Console`,
+hides the library's where it is visible, because the implicit import is
+the last place a name is looked for
+([chapter 11](11-namespaces-and-visibility.md#how-a-name-is-found)).
+[Chapter 13](13-the-bazzulto-namespace.md) lists everything `Bazzulto`
+declares.
+
+`Console.WriteLine` shows a value through its `ToString()`: a class
+instance as `Point { x: 3, y: 4 }`, unless the class overrides `ToString`
+([chapter 6](06-classes.md#printing-an-object)).
+
+### Formatting
+
+`String.Format(template, args...)` builds a String from a template with
+numbered placeholders, `{0}`, `{1}` and so on, each replaced by the
+argument at that position, converted with its own `ToString()`. A String
+has the same method itself: `template.Format(args...)`.
+
+In a string literal, `{` starts an interpolation
+([chapter 2](02-lexical-structure.md#string-interpolation)), so a literal
+template escapes its braces: `\{0}`. A template read while the program
+runs, from a file or from the user, writes `{0}` plainly.
+
+```bazz
+var line = String.Format("\{0} has \{1} items", "cart", 3)   // cart has 3 items
+var same = "\{0} has \{1} items".Format("cart", 3)
+```
+
+For a message known where it is written, interpolation is shorter:
+`"{name} has {count} items"`.
 
 ## Commas separate, they never end
 

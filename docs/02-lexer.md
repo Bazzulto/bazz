@@ -9,7 +9,7 @@ The lexer is also called a *scanner* or *tokenizer*. They are the same thing.
 ## An example
 
 ```bazz
-if count >= 10 { Print("big") }   // say it
+if count >= 10 { Console.WriteLine("big") }  // say it
 ```
 
 becomes:
@@ -21,15 +21,17 @@ becomes:
 | 3              | `>=`      | `GreaterEqual`            |
 | 4              | `10`      | `Integer`                 |
 | 5              | `{`       | `LeftBrace`               |
-| 6              | `Print`   | `Identifier`              |
-| 7              | `(`       | `LeftParen`               |
-| 8              | `"`       | `StringStart`             |
-| 9              | `big`     | `StringText`              |
-| 10             | `"`       | `StringEnd`               |
-| 11             | `)`       | `RightParen`              |
-| 12             | `}`       | `RightBrace`              |
-| 13             |           | `Semicolon` (automatic)   |
-| 14             |           | `EndOfFile`               |
+| 6              | `Console` | `Identifier`              |
+| 7              | `.`       | `Dot`                     |
+| 8              | `WriteLine` | `Identifier`            |
+| 9              | `(`       | `LeftParen`               |
+| 10             | `"`       | `StringStart`             |
+| 11             | `big`     | `StringText`              |
+| 12             | `"`       | `StringEnd`               |
+| 13             | `)`       | `RightParen`              |
+| 14             | `}`       | `RightBrace`              |
+| 15             |           | `Semicolon` (automatic)   |
+| 16             |           | `EndOfFile`               |
 
 Notice what is gone: the spaces and the `// say it` comment. The parser never
 sees them.

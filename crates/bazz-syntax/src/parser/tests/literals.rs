@@ -7,8 +7,8 @@ use super::*;
 #[test]
 fn literals() {
     assert_eq!(
-        tree("Print(42, 0xFF, 0b1010, 1_000, 3.5, true, false, null, this)"),
-        "(call Print 42 255 10 1000 3.5 true false null this)"
+        tree("Console.WriteLine(42, 0xFF, 0b1010, 1_000, 3.5, true, false, null, this)"),
+        "(call (. Console WriteLine) 42 255 10 1000 3.5 true false null this)"
     );
 }
 
@@ -109,5 +109,5 @@ fn an_interpolation_can_hold_a_string_and_a_lambda() {
 
 #[test]
 fn an_empty_interpolation_is_reported_only_by_the_lexer() {
-    assert_eq!(codes(r#"Print("{}")"#), vec!["E0005"]);
+    assert_eq!(codes(r#"Console.WriteLine("{}")"#), vec!["E0005"]);
 }

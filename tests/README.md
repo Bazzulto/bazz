@@ -54,17 +54,18 @@ runs them all is marked `#[ignore]`; `cargo test -- --ignored` runs it
 anyway. Three tests do run today:
 
 1. every `.bazz` has its `.out`;
-2. `bazz check` prints, for each program, only diagnostics its `.err`
-   expects: the compiler is built in phases, so it may find fewer, never
-   others; a program without `.err` must get none;
-3. a program that prints nothing and whose `.err` holds only codes the
-   compiler already reports (the list `IMPLEMENTED` in the harness; today
-   that is `10-literal-errors`) runs, and its stderr must be exactly the
-   `.err`.
+2. `bazz check` prints, for each program, exactly the diagnostics of its
+   `.err` whose codes the compiler already reports (the list `IMPLEMENTED`
+   in the harness): the compiler is built in phases, so a code of a later
+   phase is left out of the comparison; a program without `.err` must get
+   none;
+3. a program that prints nothing and whose `.err` holds only implemented
+   codes (today `09-type-checks` and `10-literal-errors`) runs, and its
+   stderr must be exactly the `.err`.
 
 ## Writing the expected output
 
 Never write `.out` and `.err` by guessing. Get them from a run you trust,
 then read every line. For a new diagnostic, render it with
 `Diagnostic::render` so the layout is exact. Mind the last line: a program
-that ends with `Print` ends its output with a newline.
+that ends with `Console.WriteLine` ends its output with a newline.

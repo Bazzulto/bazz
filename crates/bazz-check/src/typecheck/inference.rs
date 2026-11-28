@@ -1,0 +1,210 @@
+//! The expressions whose type can come from where they go: list literals,
+//! `[]`, anonymous objects and lambdas (spec chapters 3, 5 and 8).
+//!
+//! Entry points: `Checker::list`, `Checker::anonymous`, `Checker::lambda`,
+//! and `Checker::cannot_infer_value` (E0046).
+//!
+//! These are where the expected type of bidirectional checking does its
+//! work: `[]` has no element to look at, and `n => n * 2` does not say
+//! what `n` is, so both take what the place they go to expects. When
+//! nothing expects anything, there is nothing to infer from: E0046.
+
+use bazz_syntax::ast::{Expression, LambdaBody, ObjectField, Parameter};
+use bazz_syntax::diagnostic::Diagnostic;
+use bazz_syntax::span::Span;
+
+use crate::lookup::plural;
+use crate::types::{Type, TypeId};
+
+use super::report::Place;
+use super::{Checker, Frame};
+
+impl Checker<'_> {
+    /// `[a, b, c]` takes the type of its elements; `[]` the type it is
+    /// expected to have (spec chapter 3, "How inference works").
+    pub(crate) fn list(
+        &mut self,
+        items: &[Expression],
+        expected: Option<TypeId>,
+        span: Span,
+    ) -> TypeId {
+        let expected_element = expected
+            .map(|ty| self.context.program.types.non_null(ty))
+            .and_then(|ty| match self.get(ty) {
+                Type::List(element) if self.get(element) != Type::Unknown => Some(element),
+                _ => None,
+            });
+        let element = match (expected_element, items.first()) {
+            (Some(element), _) => element,
+            (None, Some(first)) => {
+                let ty = self.expression(first, None);
+                if self.get(ty) == Type::Null {
+                    self.cannot_infer_value(
+                        first.span,
+                        "this list",
+                        "write the type: `var xs: List<String?> = [null, ...]`",
+                    );
+                    self.common.unknown
+                } else if self.no_value(ty, first) {
+                    self.common.unknown
+                } else {
+                    ty
+                }
+            }
+            (None, None) => {
+                self.cannot_infer_value(span, "`[]`", "write the type: `var xs: List<Int> = []`");
+                self.common.unknown
+            }
+        };
+        let skip = usize::from(expected_element.is_none());
+        for item in items.iter().skip(skip) {
+            let ty = self.expression(item, Some(element));
+            self.expect(ty, element, item, Place::Element);
+        }
+        self.intern(Type::List(element))
+    }
+
+    /// E0046 for a value with nothing to say its type: `[]`, `null`.
+    pub(crate) fn cannot_infer_value(&mut self, span: Span, what: &str, help: &str) {
+        self.report(
+            Diagnostic::error(
+                "E0046",
+                format!("the type of {what} cannot be inferred"),
+                span,
+                "nothing here says what type this is",
+            )
+            .with_help(help),
+        );
+    }
+
+    /// `new { name = "Ana", age = 30 }`: a type with these fields, in this
+    /// order (spec chapter 8).
+    pub(crate) fn anonymous(&mut self, fields: &[ObjectField]) -> TypeId {
+        let mut typed = Vec::new();
+        for field in fields {
+            let ty = self.expression(&field.value, None);
+            let name = self.text(field.name).to_string();
+            if self.get(ty) == Type::Null {
+                self.cannot_infer_value(field.value.span, &format!("`{name}`"), "an anonymous object cannot hold a bare `null`; use a class with a nullable field");
+            }
+            self.no_value(ty, &field.value);
+            typed.push((name, ty));
+        }
+        self.intern(Type::Anonymous(typed))
+    }
+
+    /// A lambda. Its parameters take their types from where it is used,
+    /// when they are not written; its result from its body, when it is not
+    /// written (spec chapter 5, "Lambdas").
+    pub(crate) fn lambda(
+        &mut self,
+        parameters: &[Parameter],
+        result: Option<&bazz_syntax::ast::Type>,
+        body: &LambdaBody,
+        expected: Option<TypeId>,
+        span: Span,
+    ) -> TypeId {
+        let expected = expected.map(|ty| self.context.program.types.non_null(ty));
+        let (hints, expected_result) = match expected.map(|ty| self.get(ty)) {
+            Some(Type::Function {
+                parameters: hints,
+                result,
+            }) if hints.len() == parameters.len() => {
+                (hints.into_iter().map(Some).collect(), Some(result))
+            }
+            Some(Type::Function {
+                parameters: hints, ..
+            }) => {
+                let (wanted, given) = (hints.len(), parameters.len());
+                self.report(
+                    Diagnostic::error(
+                        "E0044",
+                        format!(
+                            "this lambda takes {given} parameter{}, but {wanted} {} expected here",
+                            plural(given),
+                            if wanted == 1 { "is" } else { "are" }
+                        ),
+                        span,
+                        format!(
+                            "a function with {wanted} parameter{} goes here",
+                            plural(wanted)
+                        ),
+                    )
+                    .with_help(format!("write {wanted} parameter{}", plural(wanted))),
+                );
+                // Nothing else about it can be checked against what was
+                // expected, so its parameters stay unknown, quietly.
+                let unknown = self.common.unknown;
+                for parameter in parameters {
+                    self.set_symbol_type(parameter.name, unknown);
+                }
+                let known = std::mem::take(&mut self.known);
+                self.frames.push(Frame::new("this lambda".into(), None));
+                match body {
+                    LambdaBody::Expression(body) => {
+                        self.expression(body, None);
+                    }
+                    LambdaBody::Block(block) => self.block(block),
+                }
+                self.frames.pop();
+                self.known = known;
+                return unknown;
+            }
+            _ => (vec![None; parameters.len()], None),
+        };
+        let mut types = Vec::new();
+        for (parameter, hint) in parameters.iter().zip(hints) {
+            let hint = hint.filter(|&hint| self.get(hint) != Type::Unknown);
+            let ty = match (&parameter.ty, hint) {
+                (Some(written), _) => self.written(written),
+                (None, Some(hint)) => hint,
+                (None, None) => {
+                    let name = self.text(parameter.name);
+                    self.cannot_infer_value(
+                        parameter.name,
+                        &format!("`{name}`"),
+                        &format!("write it: `({name}: Int) => ...`"),
+                    );
+                    self.common.unknown
+                }
+            };
+            self.set_symbol_type(parameter.name, ty);
+            types.push(ty);
+        }
+        let declared = match result {
+            Some(written) => {
+                let written = self.written(written);
+                Some(self.context.program.types.result(written))
+            }
+            None => expected_result.filter(|&ty| self.get(ty) != Type::Unknown),
+        };
+        // A check for null outside says nothing inside: the lambda may run
+        // later, when the variable has changed.
+        let known = std::mem::take(&mut self.known);
+        let result = match body {
+            LambdaBody::Expression(body) => {
+                self.frames.push(Frame::new("this lambda".into(), declared));
+                let ty = self.expression(body, declared);
+                self.frames.pop();
+                match declared {
+                    Some(declared) if self.get(declared) != Type::Nothing => {
+                        self.expect(ty, declared, body, Place::Return);
+                        declared
+                    }
+                    _ => ty,
+                }
+            }
+            LambdaBody::Block(block) => {
+                self.frames.push(Frame::new("this lambda".into(), declared));
+                self.block(block);
+                let frame = self.frames.pop().expect("the lambda's frame");
+                declared.or(frame.returned).unwrap_or(self.common.nothing)
+            }
+        };
+        self.known = known;
+        self.intern(Type::Function {
+            parameters: types,
+            result,
+        })
+    }
+}

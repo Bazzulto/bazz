@@ -391,10 +391,10 @@ parser counts brackets, so a `}` inside a skipped `{ ... }` does not stop it
 early. Here is a file with three mistakes:
 
 ```bazz
-var a = 1 2        // two values with nothing between them
-Print(a b)         // a missing comma
-var c = * 3        // no value before *
-var d = 4          // fine
+var a = 1 2             // two values with nothing between them
+Console.WriteLine(a b)  // a missing comma
+var c = * 3             // no value before *
+var d = 4               // fine
 ```
 
 The parser reports exactly three errors, one per line, and `var d = 4` is

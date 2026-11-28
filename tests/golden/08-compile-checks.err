@@ -23,10 +23,10 @@ error[E0012]: the Error from Divide(...) is discarded
    = help: handle it, use .Try(), or write `_ = Divide(10, 0)`
 
 error[E0013]: `limit` is read before it is assigned
-  --> 08-compile-checks.bazz:24:7
+  --> 08-compile-checks.bazz:24:19
    |
-24 | Print(limit)                      // read before assignment
-   |       ^^^^^ `limit` has no value yet
+24 | Console.WriteLine(limit)          // read before assignment
+   |                   ^^^^^ `limit` has no value yet
    |
    = help: assign it first, for example `limit = 0`, or declare it with a value: `var limit = 0`
 
@@ -55,9 +55,9 @@ error[E0017]: `new dynamic {}` is not available yet
    = help: use `new { ... }` and list every field up front
 
 error[E0010]: `undefinedThing` is not defined
-  --> 08-compile-checks.bazz:33:7
+  --> 08-compile-checks.bazz:33:19
    |
-33 | Print(undefinedThing)             // undefined name
-   |       ^^^^^^^^^^^^^^ no variable, function or class has this name here
+33 | Console.WriteLine(undefinedThing) // undefined name
+   |                   ^^^^^^^^^^^^^^ no variable, function or class has this name here
    |
    = help: check the spelling, or declare it before this line: `var undefinedThing = ...`

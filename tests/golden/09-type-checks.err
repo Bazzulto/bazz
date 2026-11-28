@@ -23,12 +23,12 @@ error[E0030]: `null` cannot be stored in a `String`
    = help: if it may be empty, declare it nullable: `var name: String? = null`
 
 error[E0031]: `nick` may be null here
-  --> 09-type-checks.bazz:26:7
+  --> 09-type-checks.bazz:26:19
    |
-26 | Print(nick.Length)                 // nick may be null
-   |       ^^^^ `nick` is a String?
+26 | Console.WriteLine(nick.Length)     // nick may be null
+   |                   ^^^^ `nick` is a String?
    |
-   = help: check it first: `if nick != null { Print(nick.Length) }`
+   = help: check it first: `if nick != null { Console.WriteLine(nick.Length) }`
 
 error[E0032]: a Float is used where an Int is expected
   --> 09-type-checks.bazz:29:18
@@ -41,8 +41,8 @@ error[E0032]: a Float is used where an Int is expected
 error[E0033]: the value of `START` is not known at compile time
   --> 09-type-checks.bazz:31:15
    |
-31 | const START = ParseInt("1").OrElse(0)   // runs only at run time
-   |               ^^^^^^^^^^^^^^^^^^^^^^^ this runs only while the program runs
+31 | const START = Int.Parse("1").OrElse(0)  // runs only at run time
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^ this runs only while the program runs
    |
    = help: use literals and other constants, or a `static readonly` field in a class for a computed value
 
@@ -76,7 +76,7 @@ error[E0039]: the static field `hits` is not readonly
 43 |   static hits: Int = 0             // static, but not readonly
    |          ^^^^ a static field must be `readonly`
    |
-   = help: make it `static readonly`, or keep the count in an object and pass the object around
+   = help: make it `static readonly`, or keep the value in an object and pass the object around
 
 error[E0038]: `Shape` is a class, but a constraint must be an interface
   --> 09-type-checks.bazz:46:47
@@ -87,12 +87,12 @@ error[E0038]: `Shape` is a class, but a constraint must be an interface
    = help: declare an interface with the methods you need, implement it in Shape, and name it here
 
 error[E0037]: `parsed` is used before `err` is checked
-  --> 09-type-checks.bazz:51:7
+  --> 09-type-checks.bazz:51:19
    |
-51 | Print(parsed)                      // err has not been checked
-   |       ^^^^^^ `parsed` means nothing if ParseInt failed
+51 | Console.WriteLine(parsed)          // err has not been checked
+   |                   ^^^^^^ `parsed` means nothing if Int.Parse failed
    |
-   = help: check first: `if err == null { Print(parsed) }`, or take the value with `ParseInt("12").OrElse(0)`
+   = help: check first: `if err == null { Console.WriteLine(parsed) }`, or take the value with `Int.Parse("12").OrElse(0)`
 
 error[E0024]: `protected` does not apply to a top-level function
   --> 09-type-checks.bazz:53:1
