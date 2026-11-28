@@ -1,0 +1,207 @@
+# How Bazz talks
+
+Bazz is a language for learning. Most people who read its docs, its source
+code or its error messages are learning something at that moment. This guide
+keeps every text, in every place, written for them.
+
+It has three parts: the [voice of the docs](#the-docs-voice), [code
+comments](#code-comments) and [compiler diagnostics](#diagnostics). The last
+part also holds the [registry of error codes](#the-code-registry).
+
+## The docs voice
+
+Write as a patient friend who knows the subject and remembers not knowing it.
+
+The rules, each with an example:
+
+**Talk to the reader as "you".**
+
+- Do: "You declare a variable with `var`."
+- Don't: "Variables are declared by the programmer using `var`."
+
+**Give the why before the what.** A rule without a reason is hard to remember.
+
+- Do: "Bazz has no exceptions, so you can always see where a function can
+  fail: it returns an `Error`."
+- Don't: "Bazz does not support exceptions. Functions return `Error`."
+
+**Show an example before the abstraction.**
+
+- Do: start with `var year = 2026`, then say "the type comes from the value".
+- Don't: start with "a declaration binds an identifier to an inferred type".
+
+**Keep sentences short. Use the active voice.**
+
+- Do: "The lexer inserts a semicolon at the end of the line."
+- Don't: "A semicolon, which is inserted by the lexer when certain conditions
+  that are described below are met, terminates the statement."
+
+**Define a term the first time you use it.** If a word is jargon, explain it
+in the same sentence or the next one.
+
+- Do: "The lexer produces tokens: the smallest pieces that mean something,
+  like a name or a `{`."
+- Don't: "The lexer produces tokens." (and nothing more)
+
+**Say what is not done yet.** Write "Not implemented yet:" when the compiler
+lags behind the spec. A reader who trusts the docs should never be surprised
+by the compiler.
+
+**The spec is normative: it states decisions, never open questions.
+Undecided points go to the owner, not into the spec.** If a topic is not
+decided, leave it out of the spec and raise it in an issue.
+
+Everything is in English.
+
+## Code comments
+
+The source of `bazz` is meant to be read and learned from. Comments here are
+didactic: they teach, like the notes in the margin of a good textbook. This
+is a deliberate choice, and it is why this repo has more comments than most.
+
+- **Every file starts with its role.** One `//!` sentence, then the entry
+  points, then where to read more. See `crates/bazz-syntax/src/span.rs`.
+- **A non-trivial function gets a short paragraph.** Say what problem it
+  solves and what the reader should notice.
+- **Explain why, never restate what.**
+  - Do: `// Copy tabs from the line so the carets line up under the code.`
+  - Don't: `// loop over the characters`
+- **Teach a concept the first time it appears in a file**: what a span is,
+  what an automatic semicolon is. Later, refer back instead of repeating.
+- **Name the rejected alternative** when a choice is not obvious: "Why bytes
+  and not characters? ..."
+- **Mark unfinished work with `TODO(area):`** and say what the next step is,
+  so the next person can start without asking.
+
+## Diagnostics
+
+A diagnostic is any message the compiler prints about your program: an error
+or a warning. It is the part of Bazz people read most, usually when they are
+stuck. Write each one as if you were sitting next to the person.
+
+### The format
+
+```text
+error[E0012]: the Error from Divide(...) is discarded
+  --> main.bazz:21:1
+   |
+21 | Divide(10, 0)
+   | ^^^^^^^^^^^^^ this returns (Int, Error)
+   |
+   = help: handle it, use .Try(), or write `_ = Divide(10, 0)`
+```
+
+Every diagnostic has four parts:
+
+1. **The headline**: `error` or `warning`, a stable code in brackets, and
+   what happened.
+2. **Where**: `file:line:column`. Editors and terminals can jump there.
+3. **The snippet**: the line itself, with carets (`^`) under the exact code
+   and a short label after them.
+4. **The help line**: how to fix it.
+
+`Diagnostic::render` in `crates/bazz-syntax/src/diagnostic.rs` produces this
+layout. Do not build diagnostic text by hand anywhere else.
+
+### Writing the message
+
+- **Use plain words.** "is read before it is assigned", not "definite
+  assignment violation".
+- **Name the construct the person wrote**, in their spelling: `limit`,
+  `Divide(...)`, `var mystery`. Put code in backticks.
+- **Never blame.** Describe the code, not the person. "`limit` is read
+  before it is assigned", not "you forgot to assign `limit`" and never
+  "illegal" or "invalid program".
+- **Start lowercase, end without a period.** The headline is one sentence.
+- **Keep the label short** and about the underlined code: "this returns
+  (Int, Error)".
+
+### Writing the help line
+
+- **Give a concrete fix**, ideally code the person can copy:
+  "write `var mystery: Int` or `var mystery = ...`".
+- **Offer the real options** when there are several, most common first.
+- **Skip the help line** only when there is truly nothing useful to say.
+  That should be rare.
+
+### Errors and warnings
+
+An **error** means the program is wrong and does not run. A **warning**
+means the program runs, but something looks like a mistake (an unused
+import, a namespace that does not match its folder). Warnings never stop a
+program.
+
+### Stable error codes
+
+Every diagnostic has a code: `E` and four digits for errors, `W` and four
+digits for warnings. A code is a promise:
+
+- **It never changes meaning.** If a check changes so much that the old text
+  no longer fits, it gets a new code.
+- **It is never reused.** A retired code stays in the table, marked retired.
+- **It is searchable.** Someone can paste `E0012` into a search box and find
+  this page, a forum thread or an issue.
+
+Codes are handed out in order. The gaps between the first groups below only
+keep them tidy; they mean nothing.
+
+### Registering a new code
+
+1. Add a row to the table below with the next free number, a one-line
+   meaning and the spec chapter it enforces.
+2. Write the diagnostic with `Diagnostic::error` or `Diagnostic::warning`,
+   using that code, a message, a label and a help line that follow this guide.
+3. Add a test that triggers it: a golden test in `tests/golden/` with a
+   `.err` file, or a unit test next to the check.
+4. If the code enforces a rule of the language, name it in the spec chapter.
+
+All four go in the same change.
+
+### The code registry
+
+These are the codes defined so far. They are defined before the compiler
+checks them, so the compiler and the spec agree from the first day.
+
+| Code  | Meaning | Spec |
+|-------|---------|------|
+| E0001 | a character that cannot start any token | [2](spec/02-lexical-structure.md) |
+| E0002 | a string is not closed on the same line | [2](spec/02-lexical-structure.md) |
+| E0003 | an unknown escape sequence in a string, such as `\q` | [2](spec/02-lexical-structure.md) |
+| E0004 | a `/* */` comment is not closed | [2](spec/02-lexical-structure.md) |
+| E0005 | a string interpolation `{...}` is empty or not closed | [2](spec/02-lexical-structure.md) |
+| E0006 | a non-ASCII letter in a name, such as `año` | [2](spec/02-lexical-structure.md) |
+| E0007 | a malformed number: a prefix with no digits, a digit outside the base, or a `_` at the end or inside the prefix | [2](spec/02-lexical-structure.md) |
+| E0008 | an integer literal above the Int maximum, in any base | [2](spec/02-lexical-structure.md) |
+| E0010 | a name is not defined where it is used | [4](spec/04-declarations.md) |
+| E0011 | `var x` has neither a type nor a value | [4](spec/04-declarations.md) |
+| E0012 | the Error of a call is discarded | [9](spec/09-errors.md) |
+| E0013 | a variable is read before it is assigned | [4](spec/04-declarations.md) |
+| E0014 | a readonly field is assigned outside its constructor | [6](spec/06-classes.md) |
+| E0015 | `.Try()` in a function whose last result is not Error | [9](spec/09-errors.md) |
+| E0016 | a field is added to an anonymous type after creation | [8](spec/08-anonymous-types-and-typeof.md) |
+| E0017 | `new dynamic {}` is used, but it is not available yet | [12](spec/12-roadmap.md) |
+| E0020 | an import names a namespace that does not exist | [11](spec/11-namespaces-and-visibility.md) |
+| E0021 | a name exists but is not visible here (private, protected or internal) | [11](spec/11-namespaces-and-visibility.md) |
+| E0022 | a name is ambiguous: two imports bring it in | [11](spec/11-namespaces-and-visibility.md) |
+| E0023 | namespaces import each other in a cycle | [11](spec/11-namespaces-and-visibility.md) |
+| E0024 | `protected` on a top-level declaration | [11](spec/11-namespaces-and-visibility.md) |
+| E0030 | `null` where the type is not nullable | [3](spec/03-types.md) |
+| E0031 | a member of a nullable value used without a null check | [3](spec/03-types.md) |
+| E0032 | a Float used where an Int is expected | [3](spec/03-types.md) |
+| E0033 | a `const` whose value is not known at compile time | [4](spec/04-declarations.md) |
+| E0034 | a type argument that does not meet its `where` constraint | [7](spec/07-generics.md) |
+| E0035 | a member used on a type parameter whose constraints do not provide it | [7](spec/07-generics.md) |
+| E0036 | `override` of a base method the derived class cannot see | [6](spec/06-classes.md) |
+| E0037 | a value of a result used before its Error is checked | [9](spec/09-errors.md) |
+| E0038 | a class named as a generic constraint; constraints are interfaces | [7](spec/07-generics.md) |
+| E0039 | a `static` field that is not `readonly` | [6](spec/06-classes.md) |
+| E0040 | an override that changes the visibility of the base method | [6](spec/06-classes.md) |
+| W0001 | a file's namespace does not match its folder | [11](spec/11-namespaces-and-visibility.md) |
+| W0002 | an import is never used | [11](spec/11-namespaces-and-visibility.md) |
+| W0003 | `internal` on a top-level declaration, where it is already the default | [11](spec/11-namespaces-and-visibility.md) |
+| W0004 | a file other than `main.bazz` has no `namespace` line | [11](spec/11-namespaces-and-visibility.md) |
+| W0005 | a local variable or parameter hides a variable of an outer scope | [4](spec/04-declarations.md) |
+| W0006 | a name that does not follow the naming rule, including namespace segments and anonymous-object fields | [2](spec/02-lexical-structure.md) |
+
+A panic is not a diagnostic and has no code: it happens while the program
+runs, not before. See [chapter 10](spec/10-panics.md).

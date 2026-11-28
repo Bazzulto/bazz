@@ -1,0 +1,198 @@
+# 4. Declarations
+
+A declaration introduces a name: a variable, a constant, a function, a class.
+This chapter covers the first three. Classes have
+[their own chapter](06-classes.md).
+
+## Variables: `var`
+
+Bazz has one way to declare a variable: `var`. It comes in three forms.
+
+```bazz
+var year = 2026        // 1. with a value: the type is inferred (Int)
+var count: Int         // 2. with a type, no value yet
+var ratio: Float = 1   // 3. with both: the value must fit the type
+```
+
+The fourth combination, neither a type nor a value, is error E0011:
+
+```bazz
+var mystery            // error: Bazz cannot tell what type this is
+```
+
+Why only one keyword? Languages with `let`, `var`, `val` and `auto` make you
+choose before you have written anything. In Bazz, `var` always means "a new
+variable", and the type comes from the value or from what you wrote.
+
+### Assign before you read
+
+A variable declared without a value must be assigned before it is read.
+Reading it first is error E0013:
+
+```bazz
+var limit: Int
+Print(limit)           // error: `limit` is read before it is assigned
+```
+
+The compiler follows the flow of the program to check this. A variable
+assigned in both branches of an `if`/`else` is assigned after it:
+
+```bazz
+var label: String
+if big { label = "big" } else { label = "small" }
+Print(label)           // fine: both branches assign it
+```
+
+This is called **definite assignment analysis**. It is why Bazz does not
+need default values such as `0` or `null` for every variable: a variable you
+read always holds a value you gave it.
+
+### Several variables from one value
+
+A function can return several values (see below), and so can a tuple. You
+take them apart with one `var` and several names:
+
+```bazz
+var q, err = Divide(10, 2)
+var _, wrapped = Connect("host", "0").MapError(...)   // `_` skips a value
+```
+
+This is called **destructuring**. The number of names must match the number
+of values. The types come from the value, so you cannot write them here.
+
+### Scopes
+
+A variable is visible from its declaration to the end of the block `{ ... }`
+that holds it. Declaring the same name twice in one block is an error.
+A nested block may declare a name that already exists outside it; inside the
+block, the new one hides the outer one. This is called **shadowing**. It is
+allowed, but it is warning W0005, because reading `x` and getting a
+different `x` than the one you meant is an easy mistake to make:
+
+```bazz
+var x = 1
+if true {
+  var x = 2   // warning W0005: this `x` hides the `x` declared on line 1
+  Print(x)    // 2
+}
+Print(x)      // 1
+```
+
+The help line suggests a new name. The program still runs.
+
+The same warning fires for every name that hides a variable from an outer
+scope:
+
+- a local variable in a nested block, as above;
+- a local variable or a parameter of a function that has the same name as a
+  top-level variable of `main.bazz`, which functions can see;
+- a lambda parameter with the same name as a variable around the lambda.
+
+It never fires for a parameter with the same name as a field. That is the
+usual way to write a constructor, and `this.` tells the two apart:
+
+```bazz
+public new(label: String) {
+  this.label = label   // no warning: `label` the parameter, `this.label` the field
+}
+```
+
+### Names that do not exist
+
+Using a name that is not declared anywhere visible is error E0010. Where the
+compiler looks for a name is described in
+[chapter 11](11-namespaces-and-visibility.md#how-a-name-is-found).
+
+## Constants: `const`
+
+```bazz
+const MAX = 3
+for i in 0..MAX { Print("i = {i}") }
+```
+
+A constant gets its value once, where it is declared, and never changes.
+Assigning to it later is a compile error. Constants can live at the top level
+of a file or inside a class. Their names are UPPER_CASE
+([chapter 2](02-lexical-structure.md#naming)).
+
+The value of a constant must be known at compile time. That means it is
+built only from literals, other constants and operators:
+
+```bazz
+const KB = 1024
+const MAX_SIZE = 64 * KB          // fine: constants and operators
+const GREETING = "hello" + "!"    // fine
+const START = Now()               // error E0033: Now() runs only at run time
+```
+
+Why so strict? Because the compiler can then put the value straight into the
+code, and a reader knows the value without running anything. For a value
+that is fixed but must be computed while the program runs, use a
+`static readonly` field in a class ([chapter 6](06-classes.md#static)).
+
+Why `const` when you have `var`? Because a reader who sees `const` knows the
+value never changes, without reading the rest of the program.
+
+## Functions
+
+```bazz
+function Square(x: Float) Float {
+  return x * x
+}
+```
+
+A function starts with `function`, then its name, then its parameters in
+parentheses, each with a type. The **return type comes after the parameter
+list, with no colon**, as in Go. You read it left to right: "function Square
+takes x, a Float, and gives a Float".
+
+The return type has three shapes:
+
+```bazz
+function Log(msg: String) { ... }                     // returns nothing
+function Area() Float { ... }                         // one value
+function Divide(a: Int, b: Int) (Int, Error) { ... }  // several values
+```
+
+A function with several results returns them separated by commas:
+
+```bazz
+function Divide(a: Int, b: Int) (Int, Error) {
+  if b == 0 {
+    return 0, Error("division by zero")
+  }
+  return a / b, null
+}
+```
+
+The rules the compiler checks:
+
+- A function that returns something must return on every path. Reaching
+  the closing `}` without a `return` is a compile error.
+- A function that returns nothing cannot `return` a value.
+- The returned value must fit the declared type.
+
+The most common use of several results is `(T, Error)`, a value or a
+failure. It has [its own chapter](09-errors.md).
+
+### Functions are values
+
+A function can be stored in a variable, passed as an argument and returned.
+Its type is written `(ParameterTypes) => ResultType`:
+
+```bazz
+function Twice(f: (Int) => Int, x: Int) Int {
+  return f(f(x))
+}
+Print(Twice(x => x + 10, 1))   // 21
+```
+
+Lambdas, the short way to write a function inline, are in
+[chapter 5](05-statements-and-expressions.md#lambdas).
+
+## Where declarations go
+
+`main.bazz` may mix declarations and statements at the top level: its
+statements run from top to bottom. Every other file holds only declarations:
+classes, interfaces, functions and constants. See
+[chapter 11](11-namespaces-and-visibility.md).

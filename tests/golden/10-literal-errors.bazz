@@ -1,0 +1,8 @@
+// Broken on purpose: names and numbers the lexer and parser reject.
+var año = 2026
+var mask = 0x
+var flags = 0b102
+var big = 1000_
+var huge = 0x8000_0000_0000_0000
+var fine = 0x_FF + 1__000 + 0b_1010   // valid separators
+var lowest = -9223372036854775808     // valid: the smallest Int

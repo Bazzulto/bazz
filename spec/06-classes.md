@@ -1,0 +1,301 @@
+# 6. Classes
+
+```bazz
+class Point {
+  x: Int
+  y: Int
+
+  public new(x: Int, y: Int) {
+    this.x = x
+    this.y = y
+  }
+}
+
+var p = new Point(3, 4)
+Print(p)                 // Point { x: 3, y: 4 }
+```
+
+A **class** describes a kind of object: the data it holds (its **fields**)
+and what it can do (its **methods**). `new Point(3, 4)` makes one object of
+that class, an **instance**, and runs its **constructor** `new(...)`.
+
+This chapter uses one example throughout, the shapes from
+[tests/golden/02-classes.bazz](../tests/golden/02-classes.bazz).
+
+A member is private to its class unless you say otherwise, so the examples
+mark members `public` where code outside the class uses them, like the
+constructor above. [Visibility](#visibility-of-members) is explained at the
+end of the chapter.
+
+## Fields
+
+```bazz
+class Rect {
+  readonly w: Float
+  readonly h: Float
+  label: String = "rect"
+}
+```
+
+A field always has a type. It may have an initial value. Fields are not
+inferred, for the same reason function signatures are not: you should be
+able to read a class without reading its code.
+
+Inside the class, you can use a field by its name alone (`w * h`) or with
+`this.` (`this.w`). `this` is the object the method was called on. It exists
+only inside methods and constructors.
+
+### readonly
+
+A `readonly` field can be assigned only in the constructor of its class.
+After the object is built, it never changes. Assigning it anywhere else is
+error E0014:
+
+```bazz
+class Config {
+  readonly path: String
+  new(path: String) { this.path = path }   // fine: in the constructor
+
+  function Move(to: String) {
+    path = to                              // error E0014
+  }
+}
+```
+
+Why have it? An object whose fields cannot change is easier to reason
+about: once you have checked it, it stays checked.
+
+## Methods
+
+```bazz
+function Area() Float {
+  return w * h
+}
+```
+
+A method is a function declared inside a class. You call it on an instance:
+`rect.Area()`. Inside the class, other methods are called by name alone:
+`Area()`.
+
+### static
+
+A `static` function belongs to the class, not to an instance. It has no
+`this`. You call it on the class name:
+
+```bazz
+abstract class Shape {
+  public static function Largest(list: List<Shape>) Shape { ... }
+}
+var big = Shape.Largest(shapes)
+```
+
+A `static readonly` field also belongs to the class. Its initializer runs
+the first time the field is used, and after that the field never changes.
+Use it for a value that is fixed but cannot be a `const`, because it is
+computed:
+
+```bazz
+class Config {
+  public static readonly DEFAULT_PATH: String = Home() + "/.config"
+}
+Print(Config.DEFAULT_PATH)   // the initializer runs here, once
+```
+
+Why on first use? A program only pays for the fields it touches, and the
+order of initialization follows the order of use, which you can see in the
+code.
+
+A static field must be `readonly`. A `static` field that can change is error
+E0039: a value shared by the whole program that anyone can change is hard to
+follow, and v1 has no need for one. Keep changing state in an object and
+pass the object where it is needed.
+
+### Constants
+
+A class may hold `const` declarations: `const SIDES = 4`. They work like
+[top-level constants](04-declarations.md#constants-const): the value must be
+known at compile time.
+
+## Constructors
+
+The constructor is written `new(...)`, with no `function` keyword and no
+name. A class has at most one. If a class declares none and its base class
+needs no arguments, `new Point()` builds it with only its initial values.
+
+### Constructors that can fail
+
+Some objects cannot always be built: a `File` for a path that does not
+exist, for example. A constructor declared `new(...) Error` may fail:
+
+```bazz
+class File {
+  public readonly path: String
+
+  public new(path: String) Error {
+    if !Exists(path) {
+      return Error("no such file: {path}")
+    }
+    this.path = path
+  }
+}
+
+var f, err = new File("/etc/motd")             // (File, Error)
+var g = new File("/etc/motd").Try()            // or propagate it
+var h = new File("/nope").OrPanic("no file")   // or panic
+```
+
+With a fallible constructor, `new File(path)` gives a `(File, Error)`
+result, used like any other ([chapter 9](09-errors.md)). An infallible
+constructor gives the object directly.
+
+Inside a fallible constructor, `return Error(...)` stops the construction.
+The half-built object is thrown away and the garbage collector frees it, so
+nobody can ever see an object that failed to build. Reaching the end of the
+constructor means success.
+
+Why not a factory function such as `File.Open(path)`? It would work, but
+then `new File(...)` and `File.Open(...)` would be two ways to build the same
+thing, and you would have to know which one to use. Here there is one way,
+and the type tells you whether it can fail.
+
+## Inheritance
+
+```bazz
+class Circle : Shape {
+  readonly radius: Float
+
+  public new(radius: Float) {
+    base("circle")
+    this.radius = radius
+  }
+}
+```
+
+`class Circle : Shape` makes Circle a **derived class** of the **base
+class** Shape. A Circle has every field and method of a Shape, and can be
+used wherever a Shape is expected:
+
+```bazz
+var shapes: List<Shape> = [new Circle(1.5), new Rect(2, 3.5)]
+```
+
+Bazz has **single inheritance**: a class has at most one base class. This
+keeps it always clear where a method comes from. Inheritance cycles are a
+compile error.
+
+### Calling the base constructor
+
+`base(args)` runs the base class constructor. It can appear only inside a
+constructor. If the base constructor takes arguments, the derived
+constructor must call `base(...)`.
+
+If the base constructor can fail, the derived constructor must be able to
+fail too, and must pass the failure on:
+
+```bazz
+class LoggedFile : File {
+  public new(path: String) Error {
+    base(path).Try()
+    Print("opened {path}")
+  }
+}
+```
+
+### abstract and override
+
+```bazz
+abstract class Shape {
+  public abstract function Area() Float
+
+  public function Describe() String {
+    return "{label} with area {Area().Round(2)}"
+  }
+}
+
+class Circle : Shape {
+  public override function Area() Float {
+    return 3.14159 * radius * radius
+  }
+}
+```
+
+An `abstract` method has no body: it says "every derived class provides
+this". Only an `abstract class` may hold abstract methods, and you cannot
+create an instance of an abstract class.
+
+A derived class replaces a base method with `override`. The rules:
+
+- A non-abstract derived class must override every abstract method.
+- `override` must match a method of a base class, with the same signature.
+- The base method must be visible to the derived class: `protected`,
+  `internal` (in the same namespace) or `public`. A `private` method belongs
+  to its class alone and cannot be overridden; trying is error E0036.
+- The override keeps exactly the visibility of the base method. A
+  `protected` method is overridden as `protected`, a `public` one as
+  `public`. Changing it is error E0040: code that sees the base method must
+  see the override the same way, wherever it calls it.
+- A method with the same name as a base method but no `override` is a
+  compile error. You never replace a method by accident.
+- `static` functions cannot be `abstract` or `override`.
+- An abstract method must be visible to derived classes, so it cannot be
+  `private`. `protected` is the usual choice.
+
+When `Describe` calls `Area()`, the version that runs is the one of the
+actual object: a Circle's `Area` for a Circle. This is called **dynamic
+dispatch**.
+
+`base.Method()` calls the base class version from an override:
+
+```bazz
+public override function Describe() String {
+  return base.Describe() + " ({w} x {h})"
+}
+```
+
+## Interfaces
+
+```bazz
+interface Describable {
+  function Describe() String
+}
+
+abstract class Shape : Describable {
+  public function Describe() String { ... }
+}
+```
+
+An **interface** is a list of method signatures with no bodies and no
+fields. A class that lists it promises to have those methods. A class has at
+most one base class but may implement many interfaces. The base class comes
+first: `class Circle : Shape, Describable, Drawable`.
+
+Interface methods are public, so the method that implements one must be
+`public` too ([chapter 11](11-namespaces-and-visibility.md)). A class that
+does not implement every method of its interfaces is a compile error, unless
+it is abstract. You cannot create an instance of an interface.
+
+## Visibility of members
+
+A class member without a modifier is **private** to its class: not even a
+derived class can see it. Mark it `protected` to open it to derived classes,
+`internal` to open it to its namespace, or `public` to open it to everyone.
+The details are in [chapter 11](11-namespaces-and-visibility.md#visibility).
+
+```bazz
+public abstract class Shape {
+  protected readonly label: String           // Shape and its derived classes
+  protected abstract function Area() Float   // derived classes provide it
+
+  public function Describe() String {
+    return "{label} with area {Area().Round(2)}"
+  }
+}
+```
+
+`protected` follows inheritance, not namespaces: a class in another
+namespace that derives from `Shape` sees `label` and can override `Area`.
+
+## Printing an object
+
+`Print(p)` shows `Point { x: 3, y: 4 }`. A class that declares
+`function ToString() String` controls this text itself.

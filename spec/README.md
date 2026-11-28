@@ -1,0 +1,41 @@
+# The Bazz language reference
+
+This is the reference for Bazz as it stands today: what the language is, not
+what the compiler can do yet. It is normative: it states decisions, never
+open questions. A topic that is not decided yet is simply not here.
+
+Start with the overview. Each chapter builds on the ones before it, so
+reading them in order works well. If you only want to see code, the programs
+in [tests/golden/](../tests/golden/) show every feature in action.
+
+1. [Overview](01-overview.md): what Bazz is, its goals, and a first program.
+2. [Lexical structure](02-lexical-structure.md): tokens, names and the
+   naming rule, comments, automatic semicolons, string interpolation.
+3. [Types and inference](03-types.md): the built-in types and how Bazz finds
+   the type of a variable.
+4. [Declarations](04-declarations.md): `var`, `const`, functions and their
+   return types.
+5. [Statements and expressions](05-statements-and-expressions.md): control
+   flow, `defer`, operators, lambdas, lists and the built-in functions.
+6. [Classes](06-classes.md): inheritance, abstract and override, interfaces,
+   constructors, `readonly`, `static`.
+7. [Generics](07-generics.md): classes and functions with type parameters,
+   and constraints with `where`.
+8. [Anonymous types and typeof](08-anonymous-types-and-typeof.md): objects
+   without a class, and looking at types while the program runs.
+9. [Errors as values](09-errors.md): `Error`, the `(T, Error)` result,
+   `.Try()`, `OrElse`, `OrPanic`, `MapError`.
+10. [Panics](10-panics.md): what happens when a bug stops the program.
+11. [Namespaces, imports and visibility](11-namespaces-and-visibility.md):
+    how files fit together and who can see what.
+12. [Roadmap](12-roadmap.md): `new dynamic {}`, and what comes after v1.
+
+## How this reference changes
+
+The spec, the tests and the compiler change together. A change to the
+language updates its chapter, adds or updates a golden test, and changes the
+code, all in one pull request. See [CONTRIBUTING.md](../CONTRIBUTING.md).
+
+The words "must", "cannot" and "is a compile error" are rules: a program that
+breaks them does not run. Error codes such as `E0012` are listed in
+[STYLE.md](../STYLE.md#the-code-registry).

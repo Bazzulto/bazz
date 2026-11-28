@@ -1,0 +1,39 @@
+error[E0006]: the name `año` contains `ñ`, which is not an ASCII letter
+ --> 10-literal-errors.bazz:2:6
+  |
+2 | var año = 2026
+  |      ^ names use only A-Z, a-z, 0-9 and _
+  |
+  = help: spell it with ASCII letters, for example `ano`, or pick another word such as `year`
+
+error[E0007]: the number `0x` has no digits after its prefix
+ --> 10-literal-errors.bazz:3:12
+  |
+3 | var mask = 0x
+  |            ^^ a hexadecimal number needs at least one digit
+  |
+  = help: write the digits, for example `0xFF`
+
+error[E0007]: `2` is not a binary digit
+ --> 10-literal-errors.bazz:4:17
+  |
+4 | var flags = 0b102
+  |                 ^ binary numbers use only 0 and 1
+  |
+  = help: fix the digits, or write the number in decimal without `0b`
+
+error[E0007]: the number `1000_` ends with `_`
+ --> 10-literal-errors.bazz:5:15
+  |
+5 | var big = 1000_
+  |               ^ `_` may not end a number
+  |
+  = help: remove it: `1000`
+
+error[E0008]: `0x8000_0000_0000_0000` is too large for an Int
+ --> 10-literal-errors.bazz:6:12
+  |
+6 | var huge = 0x8000_0000_0000_0000
+  |            ^^^^^^^^^^^^^^^^^^^^^ the largest Int is 0x7FFF_FFFF_FFFF_FFFF (9223372036854775807)
+  |
+  = help: use a smaller number; an Int is 64-bit and signed

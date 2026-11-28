@@ -1,0 +1,11 @@
+42 5
+evens:   [2, 4, 6, 8, 10]
+squares: [1, 4, 9, 16, 25, 36, 49, 64, 81, 100]
+total:   55
+sum of odd squares: 165
+big: 9
+big: 10
+first > 4: 5, count > 4: 6
+twice +10: 21
+counter: 1 2 3
+KERNEL, SCHEDULER, BTRFS

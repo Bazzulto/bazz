@@ -1,0 +1,33 @@
+// Broken on purpose: Bazz rejects this before it runs.
+function Divide(a: Int, b: Int) (Int, Error) {
+  if b == 0 { return 0, Error("division by zero") }
+  return a / b, null
+}
+
+class Config {
+  readonly path: String
+
+  new(path: String) { this.path = path }
+
+  function Move(to: String) {
+    path = to                     // readonly reassignment
+  }
+}
+
+function Half(n: Int) Int {
+  return Divide(n, 2).Try()       // Half does not return an Error
+}
+
+Divide(10, 0)                     // Error result discarded
+
+var limit: Int
+Print(limit)                      // read before assignment
+
+var mystery                       // no type and no value
+
+var user = new { name = "Ana" }
+user.email = "ana@bazz.os"        // anonymous types are fixed
+
+var bag = new dynamic {}          // roadmap, not available yet
+
+Print(undefinedThing)             // undefined name

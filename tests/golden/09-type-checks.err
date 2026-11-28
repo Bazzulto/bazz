@@ -1,0 +1,119 @@
+error[E0035]: `Double` is not available on `T`
+  --> 09-type-checks.bazz:13:12
+   |
+13 |   return x.Double()                // T has no constraint
+   |            ^^^^^^ `T` has no constraint that provides `Double`
+   |
+   = help: add `where T : I` to Twice, where `I` is an interface that declares `Double()`
+
+error[E0036]: `Secret` overrides a method that Square cannot see
+  --> 09-type-checks.bazz:21:28
+   |
+21 |   public override function Secret() Int { return 2 }   // private in Shape
+   |                            ^^^^^^ `Shape.Secret` is private to Shape
+   |
+   = help: make `Secret` protected in Shape, or drop `override` and give this method its own name
+
+error[E0030]: `null` cannot be stored in a `String`
+  --> 09-type-checks.bazz:24:20
+   |
+24 | var name: String = null            // String is never null
+   |                    ^^^^ `name` is a String, which is never null
+   |
+   = help: if it may be empty, declare it nullable: `var name: String? = null`
+
+error[E0031]: `nick` may be null here
+  --> 09-type-checks.bazz:26:7
+   |
+26 | Print(nick.Length)                 // nick may be null
+   |       ^^^^ `nick` is a String?
+   |
+   = help: check it first: `if nick != null { Print(nick.Length) }`
+
+error[E0032]: a Float is used where an Int is expected
+  --> 09-type-checks.bazz:29:18
+   |
+29 | var count: Int = ratio             // Float where an Int is expected
+   |                  ^^^^^ `ratio` is a Float
+   |
+   = help: convert it on purpose with `ratio.ToInt()`, or declare `count` as a Float
+
+error[E0033]: the value of `START` is not known at compile time
+  --> 09-type-checks.bazz:31:15
+   |
+31 | const START = ParseInt("1").OrElse(0)   // runs only at run time
+   |               ^^^^^^^^^^^^^^^^^^^^^^^ this runs only while the program runs
+   |
+   = help: use literals and other constants, or a `static readonly` field in a class for a computed value
+
+error[E0034]: `String` does not implement `HasArea`
+  --> 09-type-checks.bazz:33:14
+   |
+33 | var bigger = Larger("a", "b")      // String does not implement HasArea
+   |              ^^^^^^^^^^^^^^^^ here `T` is String
+   |
+   = help: Larger needs `T : HasArea`: pass values whose class implements HasArea
+
+warning[W0005]: `total` hides the variable declared on line 35
+  --> 09-type-checks.bazz:37:7
+   |
+37 |   var total = 1                    // hides the outer total
+   |       ^^^^^ this is a new `total`
+   |
+   = help: give it its own name, such as `innerTotal`, or assign the outer one: `total = 1`
+
+warning[W0006]: the function `parse_port` does not follow the naming rule
+  --> 09-type-checks.bazz:40:10
+   |
+40 | function parse_port(text: String) Int { return 0 }   // not PascalCase
+   |          ^^^^^^^^^^ functions use PascalCase
+   |
+   = help: rename it to `ParsePort`
+
+error[E0039]: the static field `hits` is not readonly
+  --> 09-type-checks.bazz:43:10
+   |
+43 |   static hits: Int = 0             // static, but not readonly
+   |          ^^^^ a static field must be `readonly`
+   |
+   = help: make it `static readonly`, or keep the count in an object and pass the object around
+
+error[E0038]: `Shape` is a class, but a constraint must be an interface
+  --> 09-type-checks.bazz:46:47
+   |
+46 | function First<T>(items: List<T>) T where T : Shape {   // a class as a constraint
+   |                                               ^^^^^ `where` takes an interface
+   |
+   = help: declare an interface with the methods you need, implement it in Shape, and name it here
+
+error[E0037]: `parsed` is used before `err` is checked
+  --> 09-type-checks.bazz:51:7
+   |
+51 | Print(parsed)                      // err has not been checked
+   |       ^^^^^^ `parsed` means nothing if ParseInt failed
+   |
+   = help: check first: `if err == null { Print(parsed) }`, or take the value with `ParseInt("12").OrElse(0)`
+
+error[E0024]: `protected` does not apply to a top-level function
+  --> 09-type-checks.bazz:53:1
+   |
+53 | protected function Helper() { }    // protected at the top level
+   | ^^^^^^^^^ there is no class to derive from here
+   |
+   = help: remove `protected`: `Helper` is already visible to its whole namespace
+
+error[E0040]: the override of `Sound` changes its visibility
+  --> 09-type-checks.bazz:60:3
+   |
+60 |   public override function Sound() String { return "woof" }   // was protected
+   |   ^^^^^^ `Animal.Sound` is protected
+   |
+   = help: keep the same visibility: `protected override function Sound() String`
+
+warning[W0006]: the field `Name` does not follow the naming rule
+  --> 09-type-checks.bazz:63:18
+   |
+63 | var spot = new { Name = "Spot" }   // anonymous fields are camelCase
+   |                  ^^^^ fields of anonymous objects use camelCase
+   |
+   = help: rename it to `name`

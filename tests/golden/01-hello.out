@@ -1,0 +1,11 @@
+Hello from Bazzulto!
+year + 1 = 2027
+pi * 2 = 6.28318
+ready? true
+primes: [2, 3, 5, 7, 11], first = 2
+inferred: String, Int, Float, List<Int>
+count = 5
+i = 0
+i = 1
+i = 2
+sum of primes up to 5 = 10

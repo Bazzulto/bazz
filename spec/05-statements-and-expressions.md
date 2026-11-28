@@ -1,0 +1,199 @@
+# 5. Statements and expressions
+
+A **statement** does something: declares a variable, loops, returns. An
+**expression** computes a value: `year + 1`, `Divide(10, 2)`, `n => n * 2`.
+This chapter covers both, then the built-in functions and methods.
+
+## Blocks and control flow
+
+Blocks are always in braces, even for one statement. Conditions need no
+parentheses.
+
+```bazz
+if p > 5 {
+  break
+} else if p == 5 {
+  Print("five")
+} else {
+  total += p
+}
+```
+
+Why braces and not indentation? Because a multi-line lambda or a long
+`.Filter(...).Map(...)` chain stays unambiguous with braces, and copying code
+between places cannot change what it means.
+
+A condition must be a `Bool`. `if count { ... }` with an Int is a compile
+error: write `if count > 0`.
+
+### Loops
+
+```bazz
+while i < 10 { i += 1 }
+
+for p in primes { Print(p) }        // every element of a list
+
+for i in 0..3 { Print(i) }          // 0, 1, 2
+```
+
+`a..b` is a **half-open range**: it starts at `a` and stops before `b`. So
+`0..n` runs exactly `n` times, which is what you want when you count list
+positions.
+
+`break` leaves the loop. `continue` jumps to the next round. Both are compile
+errors outside a loop.
+
+### Assignment
+
+```bazz
+total = 0
+total += p      // also -=, *=, /=
+_ = Divide(5, 0)
+```
+
+Assignment is a statement, not an expression: `if (x = 5)` does not exist.
+Assigning to `_` evaluates the right side and throws the result away on
+purpose; see [chapter 9](09-errors.md#discarding-an-error-on-purpose).
+
+## defer
+
+`defer` schedules a call to run when the current function returns. It works
+as in Go, so cleanup sits right next to the code that needs it:
+
+```bazz
+function Copy(from: String, to: String) Error {
+  var source = new File(from).Try()
+  defer source.Close()
+  var target = new File(to).Try()
+  defer target.Close()
+  // ... copy; every return below closes both files
+  return null
+}
+```
+
+The rules:
+
+- A deferred call runs on every return from the function, including a
+  return made by `.Try()`.
+- Deferred calls run in reverse order: the last one deferred runs first.
+  Here `target` is closed before `source`, the opposite of how they were
+  opened.
+- The arguments of a deferred call are evaluated when the `defer` statement
+  runs, not when the call runs. `defer Print(count)` prints the value
+  `count` had at the `defer` line.
+- Deferred calls do not run on a [panic](10-panics.md). A panic aborts the
+  program without unwinding, and there is no `recover`.
+
+## Operators
+
+From the loosest to the tightest binding:
+
+| Operators | Meaning |
+|-----------|---------|
+| `\|\|` | or |
+| `&&` | and |
+| `==` `!=` | equal, not equal |
+| `<` `<=` `>` `>=` | comparison |
+| `..` | range |
+| `+` `-` | add, subtract; `+` also joins Strings |
+| `*` `/` `%` | multiply, divide, remainder |
+| `!` `-` `typeof` | not, negate, type of (prefix) |
+| `.m` `(args)` `[i]` | member, call, index (postfix) |
+
+So `a + b * c` is `a + (b * c)`, and `x > 1 && x < 10` needs no parentheses.
+
+`&&` and `||` stop early: in `a && b`, `b` is not evaluated when `a` is
+false.
+
+## Lambdas
+
+A **lambda** is a function without a name, written where it is used.
+
+```bazz
+var double = (x: Int) => x * 2
+var add = (a: Int, b: Int) => a + b
+Print(nums.Filter(n => n % 2 == 0))     // [2, 4, 6, 8, 10]
+```
+
+- One parameter needs no parentheses: `n => n * 2`.
+- Several, or none, need them: `(a, b) => a + b`, `() => 42`.
+- Parameter types are inferred from where the lambda is used. Write them
+  when there is nothing to infer from, as in `var double = (x: Int) => ...`.
+- The body is one expression, or a block with `return`:
+
+```bazz
+function MakeCounter() () => Int {
+  var n = 0
+  return () => {
+    n += 1
+    return n
+  }
+}
+var next = MakeCounter()
+Print(next(), next(), next())   // 1 2 3
+```
+
+The lambda in `MakeCounter` keeps using `n` after `MakeCounter` returned.
+This is a **closure**: a function that captures variables from where it was
+written. Each call to `MakeCounter` makes a new `n`.
+
+## Lists
+
+```bazz
+var primes = [2, 3, 5, 7, 11]
+Print(primes[0])          // 2
+primes.Add(13)
+```
+
+Indexes start at 0. An index outside the list is a [panic](10-panics.md).
+Lists have these methods, most of which take a lambda:
+
+| Method | Result |
+|--------|--------|
+| `Map(f)` | a new list with `f` applied to each element |
+| `Filter(f)` | a new list with the elements where `f` is true |
+| `Reduce(initial, f)` | one value, folded from left to right |
+| `Sum()` | the sum of a list of numbers |
+| `Count()`, `Count(f)` | the number of elements, or of those where `f` is true |
+| `First()`, `First(f)` | the first element, or the first where `f` is true; a [panic](10-panics.md) if there is none |
+| `FirstOrNull()`, `FirstOrNull(f)` | the same, but `null` if there is none; the result is a `T?` |
+| `ForEach(f)` | calls `f` on each element |
+| `Add(x)` | appends `x` |
+| `Join(separator)` | a String of the elements |
+| `Contains(x)` | whether `x` is in the list |
+| `Length` | the number of elements (a property, no parentheses) |
+
+Chains read top to bottom, one step per line:
+
+```bazz
+var loud = words
+  .Filter(w => w.Length > 4)
+  .Map(w => w.Upper())
+  .Join(", ")
+```
+
+## Strings
+
+`Length`, `Upper()`, `Lower()`, `Split(separator)`, `Contains(text)`, and
+`+` to join two Strings. Interpolation (`"Hi {name}"`) is described in
+[chapter 2](02-lexical-structure.md#string-interpolation).
+
+## Numbers
+
+`Round(digits)` rounds a number to that many decimal places:
+`3.14159.Round(2)` is `3.14`. `ToInt()` turns a Float into an Int; it is
+the only way to go from Float to Int ([chapter 3](03-types.md#converting-between-numbers)).
+
+## Built-in functions
+
+These are visible everywhere, without an import:
+
+| Function | What it does |
+|----------|--------------|
+| `Print(a, b, ...)` | prints its arguments separated by spaces, then a newline |
+| `Panic(message)` | stops the program; see [chapter 10](10-panics.md) |
+| `Error(message)` | builds an Error; see [chapter 9](09-errors.md) |
+| `ParseInt(text)` | reads an Int from a String; returns `(Int, Error)` |
+
+`Print` shows a class instance as `Point { x: 3, y: 4 }`. A class can choose
+its own text by declaring `function ToString() String`.

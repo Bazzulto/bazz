@@ -1,0 +1,74 @@
+# Contributing to Bazz
+
+Thank you for helping. Bazz is a learning project, so questions, small fixes
+and "this was confusing" reports are as welcome as code.
+
+## Build and test
+
+You need Rust through [rustup](https://rustup.rs). The toolchain is pinned in
+`rust-toolchain.toml`, so rustup picks the right version for you.
+
+```bash
+cargo build
+cargo test
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+```
+
+CI runs the last three on every pull request. Run them before you push, and
+your pull request will not bounce.
+
+To run one crate's tests: `cargo test -p bazz-syntax`.
+
+## Add a golden test
+
+A golden test is a Bazz program plus its exact expected output. They live in
+[tests/golden/](tests/golden/), and [tests/README.md](tests/README.md)
+explains the format. To add one:
+
+1. Write `tests/golden/NN-name.bazz`, with the next free number.
+2. Write `NN-name.out` with the exact stdout. It may be empty.
+3. If the program must fail, write `NN-name.err` with the exact stderr:
+   the diagnostics, or the panic message.
+4. Run `cargo test`. The harness checks that every program has its `.out`.
+
+Until the interpreter exists, the test that runs the programs is ignored.
+You can still run it to see where things stand:
+`cargo test -- --ignored`.
+
+## Spec, tests and code change together
+
+A change to the language is three changes in one pull request:
+
+- the **spec** chapter in [spec/](spec/README.md) that describes the rule;
+- a **test** that shows it: a golden test, a unit test, or both;
+- the **code** that implements it, with comments that explain why.
+
+A new diagnostic also needs a row in the code registry in
+[STYLE.md](STYLE.md#the-code-registry). Docs and messages follow STYLE.md.
+
+The spec is normative: it states decisions, never open questions. If
+something is not decided, open an issue instead of writing it in the spec.
+
+## Commits
+
+- **Atomic**: one logical change per commit. A commit that fixes a bug and
+  renames a module is two commits.
+- **One sentence**: the message is a single sentence in English that says
+  what the commit does. Nothing after it.
+- **No trailers**: no `Co-Authored-By`, no "Generated with", no session
+  links, no sign-offs of any kind.
+
+Good: `Add the Span type with line and column lookup.`
+
+## Issues and RFCs
+
+- **Bugs and small improvements**: open an issue. Say what you did, what you
+  expected and what happened. A short `.bazz` file is the best bug report.
+- **Language changes**: open an issue labelled `rfc` first. Describe the
+  problem, show code before and after, and list the alternatives you
+  considered. Once the owner accepts it, the spec, tests and code change
+  together, as above.
+
+Bazz is part of the [Bazzulto organization](https://github.com/Bazzulto) on
+GitHub.

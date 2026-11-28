@@ -1,0 +1,65 @@
+// A constructor that can fail: new File(p) returns (File, Error).
+class Disk {
+  names: List<String>
+  public contents: List<String>
+
+  public new() {
+    this.names = ["/etc/motd", "/home/user/notes.txt"]
+    this.contents = ["Welcome to Bazzulto", "buy milk\nfix scheduler"]
+  }
+
+  public function Find(path: String) Int {
+    var i = 0
+    for n in names {
+      if n == path { return i }
+      i += 1
+    }
+    return -1
+  }
+}
+
+var disk = new Disk()   // a fake in-memory filesystem
+
+class File {
+  public readonly path: String
+  public readonly data: String
+
+  public new(path: String) Error {
+    var i = disk.Find(path)
+    if i < 0 {
+      return Error("no such file: {path}")
+    }
+    this.path = path
+    this.data = disk.contents[i]
+  }
+
+  public function Size() Int { return data.Length }
+}
+
+// The base constructor can fail, so this one must too.
+class LoggedFile : File {
+  public new(path: String) Error {
+    base(path).Try()
+    Print("opened {path}")
+  }
+}
+
+function ReadAll(path: String) (String, Error) {
+  var file = new File(path).Try()
+  return file.data, null
+}
+
+var f, err = new File("/etc/motd")
+if err == null {
+  Print("{f.path}: {f.data} ({f.Size()} bytes)")
+}
+
+var g, err2 = new File("/nope")
+Print("open /nope -> {err2}")
+
+var notes = new LoggedFile("/home/user/notes.txt").OrPanic("cannot open notes")
+var lines = notes.data.Split("\n")
+Print("notes has {lines.Count()} lines, first: {lines.First()}")
+
+Print(ReadAll("/etc/motd").OrElse("<empty>"))
+Print(ReadAll("/missing").OrElse("<empty>"))

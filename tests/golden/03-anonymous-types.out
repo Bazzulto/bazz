@@ -1,0 +1,13 @@
+{ name: "Ana", age: 30 }
+{ name: String, age: Int }
+same type? true
+fields: ["name", "age"]
+Ana is now 31
+Point { x: 3, y: 4 }
+Point
+Point fields: ["x", "y"]
+("Ana", 31) (String, Int)
+Int Float String List<Int> null
+- { name: String, age: Int }
+- Point
+- (String, Int)

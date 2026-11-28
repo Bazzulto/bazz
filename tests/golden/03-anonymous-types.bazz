@@ -1,0 +1,35 @@
+// Anonymous static types: the shape is fixed when created.
+var ana = new { name = "Ana", age = 30 }
+var bob = new { name = "Bob", age = 41 }
+
+Print(ana)
+Print(typeof ana)
+Print("same type? {typeof(ana) == typeof(bob)}")
+Print("fields: {typeof(ana).Fields}")
+
+ana.age = ana.age + 1          // existing fields can change
+Print("{ana.name} is now {ana.age}")
+// ana.email = "a@b.c"         // compile error: anonymous types are fixed
+
+class Point {
+  x: Int
+  y: Int
+
+  public new(x: Int, y: Int) {
+    this.x = x
+    this.y = y
+  }
+}
+
+var p = new Point(3, 4)
+Print(p)
+Print(typeof p)
+Print("Point fields: {typeof(p).Fields}")
+
+var pair = (ana.name, ana.age)  // tuples are values too
+Print(pair, typeof pair)
+Print(typeof 42, typeof 1.5, typeof "hi", typeof [1, 2], typeof null)
+
+for t in [typeof ana, typeof p, typeof pair] {
+  Print("- {t.Name}")
+}

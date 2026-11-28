@@ -1,0 +1,63 @@
+error[E0014]: the readonly field `path` is assigned outside the constructor
+  --> 08-compile-checks.bazz:13:5
+   |
+13 |     path = to                     // readonly reassignment
+   |     ^^^^ `path` is readonly
+   |
+   = help: set `path` in the constructor of Config, or remove `readonly` if it has to change later
+
+error[E0015]: `.Try()` is used in a function that does not return an Error
+  --> 08-compile-checks.bazz:18:23
+   |
+18 |   return Divide(n, 2).Try()       // Half does not return an Error
+   |                       ^^^^^ Half returns Int, so there is no Error to pass back
+   |
+   = help: make Half return (Int, Error), or handle the Error here with .OrElse(...) or .OrPanic(...)
+
+error[E0012]: the Error from Divide(...) is discarded
+  --> 08-compile-checks.bazz:21:1
+   |
+21 | Divide(10, 0)                     // Error result discarded
+   | ^^^^^^^^^^^^^ this returns (Int, Error)
+   |
+   = help: handle it, use .Try(), or write `_ = Divide(10, 0)`
+
+error[E0013]: `limit` is read before it is assigned
+  --> 08-compile-checks.bazz:24:7
+   |
+24 | Print(limit)                      // read before assignment
+   |       ^^^^^ `limit` has no value yet
+   |
+   = help: assign it first, for example `limit = 0`, or declare it with a value: `var limit = 0`
+
+error[E0011]: `var mystery` has neither a type nor a value
+  --> 08-compile-checks.bazz:26:5
+   |
+26 | var mystery                       // no type and no value
+   |     ^^^^^^^ Bazz cannot tell what type this is
+   |
+   = help: write `var mystery: Int` or `var mystery = ...`
+
+error[E0016]: cannot add the field `email` to an anonymous type
+  --> 08-compile-checks.bazz:29:6
+   |
+29 | user.email = "ana@bazz.os"        // anonymous types are fixed
+   |      ^^^^^ { name: String } has no field `email`
+   |
+   = help: list every field when you create the object: `new { name = ..., email = ... }`
+
+error[E0017]: `new dynamic {}` is not available yet
+  --> 08-compile-checks.bazz:31:11
+   |
+31 | var bag = new dynamic {}          // roadmap, not available yet
+   |           ^^^^^^^^^^^^^^ dynamic objects are on the roadmap
+   |
+   = help: use `new { ... }` and list every field up front
+
+error[E0010]: `undefinedThing` is not defined
+  --> 08-compile-checks.bazz:33:7
+   |
+33 | Print(undefinedThing)             // undefined name
+   |       ^^^^^^^^^^^^^^ no variable, function or class has this name here
+   |
+   = help: check the spelling, or declare it before this line: `var undefinedThing = ...`

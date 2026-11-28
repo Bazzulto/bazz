@@ -1,0 +1,229 @@
+# 11. Namespaces, imports and visibility
+
+```text
+main.bazz
+Shapes/Shape.bazz      namespace Bazzulto.Shapes
+Shapes/Circle.bazz     namespace Bazzulto.Shapes
+Geometry/Math.bazz     namespace Bazzulto.Geometry
+```
+
+```bazz
+// Shapes/Circle.bazz
+namespace Bazzulto.Shapes
+
+import Bazzulto.Geometry.{PI, Square}
+
+public class Circle : Shape {         // Shape is in Shape.bazz: same namespace
+  readonly radius: Float
+
+  public new(radius: Float) {
+    base("circle")
+    this.radius = radius
+  }
+
+  public override function Area() Float {
+    return PI * Square(radius)
+  }
+}
+```
+
+```bazz
+// main.bazz
+import Bazzulto.Shapes
+
+var c = new Circle(1.5)
+Print(c.Describe())
+```
+
+A program bigger than one file needs two things: a way to group files, and
+a way to decide what each group shows to the others. In Bazz, a
+**namespace** groups files, **imports** bring names from other namespaces,
+and **visibility** modifiers decide who can see what.
+
+## Namespaces
+
+Every file except `main.bazz` starts with a `namespace` line, and has only
+one. Every file with the same namespace is part of the same group: they see
+each other's declarations without any import, as if they were one big file.
+
+What you import is a namespace, never a file. You can move a class to
+another file of the same namespace and nobody who uses it notices.
+
+A file other than `main.bazz` with no `namespace` line belongs to the global
+namespace and gets warning W0004.
+
+### The folder rule
+
+The folder of a file, read as dotted segments, should be the end of its
+namespace. `Shapes/Circle.bazz` fits `Shapes` or `Bazzulto.Shapes`;
+`Net/Tcp/Socket.bazz` fits `Bazzulto.Net.Tcp`. A file at the root of the
+project fits any namespace.
+
+A mismatch is warning W0001, not an error:
+
+```text
+warning[W0001]: namespace Bazzulto.Utils does not match the folder `Misc/`
+ --> Misc/Tools.bazz:1:1
+  |
+1 | namespace Bazzulto.Utils
+  | ^^^^^^^^^^^^^^^^^^^^^^^^ this file is in the folder `Misc/`
+  |
+  = help: move the file to `Utils/`, or change the namespace to end in `Misc`
+```
+
+Why a warning? The rule helps people find a file from its namespace, but it
+is a convention for readers, not something the compiler needs.
+
+### main.bazz
+
+The program starts in `main.bazz`. It needs no `namespace` line, and its
+top-level statements run from top to bottom. Other files hold only
+declarations. Top-level declarations in `main.bazz` belong to the script and
+take no visibility modifier.
+
+## Imports
+
+There are three forms, plus a shortcut for one name:
+
+```bazz
+import Bazzulto.Shapes                 // whole: every public name of the namespace
+import Bazzulto.Geometry as Geo        // alias: Geo.Square, Geo.PI
+import Bazzulto.Geometry.{PI, Square}  // selective: only these names
+import Bazzulto.Net.Stream as NetStream  // one name, renamed
+```
+
+- **Whole**: `import A.B` brings in every public name of `A.B`, so you can
+  write `Circle`. You may also qualify: `B.Circle` or `A.B.Circle`.
+- **Alias**: `import A.B as N` brings in nothing unqualified; you write
+  `N.Circle`. The `as` is required.
+- **Selective**: `import A.B.{X, Y}` brings in only `X` and `Y`. A selective
+  import cannot be aliased.
+- **One name**: `import A.B.X` brings in only `X`; `import A.B.X as Z`
+  brings it in as `Z`.
+
+An import that names a namespace that does not exist is error E0020. An
+import that nothing uses is warning W0002.
+
+### Scoped imports
+
+An import may appear inside a function or a block. It is visible only in
+that block, from that line on:
+
+```bazz
+function Backup(path: String) String {
+  import Bazzulto.Files                 // only inside Backup
+  var f = Open(path)
+  return f.Read()
+}
+// Open("x") here is an error: the import above belongs to Backup.
+```
+
+Why? A name you need in one place should not crowd every other place. A
+scoped import keeps it where it is used, and it is also an easy way to avoid
+a name collision in the rest of the file.
+
+### Ambiguous names
+
+If two imports bring in the same name and you use it bare, the compiler
+cannot know which one you mean. That is error E0022:
+
+```bazz
+import Bazzulto.Net
+import Bazzulto.Files
+
+var s = new Stream("x")   // error E0022: Net and Files both have Stream
+```
+
+It is an error only where the ambiguous name is used. Fix it by qualifying
+the name (`new Net.Stream("x")`) or by importing one of them under another
+name (`import Bazzulto.Files.Stream as FileStream`).
+
+### No import cycles
+
+Two namespaces that import each other, directly or through others, form a
+cycle. That is error E0023, and the message shows the whole path:
+`Bazzulto.Shapes -> Bazzulto.Geometry -> Bazzulto.Shapes`.
+
+Why? Without cycles, namespaces have a clear order: each one can be
+understood, checked and initialized after the ones it imports. Usually the
+fix is to move the shared declarations to a third namespace that both
+import.
+
+## How a name is found
+
+When you write a bare name, the compiler looks in this order and stops at
+the first match:
+
+1. local variables and parameters, innermost block first;
+2. members of the current class;
+3. top-level variables of `main.bazz`, when the code is there;
+4. the file's own namespace;
+5. imports, including scoped imports in the enclosing blocks.
+
+The own namespace comes before imports, so an import can never change the
+meaning of a name your namespace already defines. The built-in functions
+(`Print`, `Panic`, `Error`, `ParseInt`) are visible everywhere.
+
+## Visibility
+
+Four modifiers decide who can see a declaration, from the narrowest to the
+widest:
+
+| Modifier | Who can see it |
+|----------|----------------|
+| `private` | only its class |
+| `protected` | its class and every class derived from it, in any namespace |
+| `internal` | every file of its namespace |
+| `public` | everyone, including other namespaces that import it |
+
+What you get without a modifier depends on where the declaration is:
+
+| Where | No modifier | `internal` | `public` |
+|-------|-------------|------------|----------|
+| Top level: class, interface, function, const | the whole namespace | the same as no modifier (warning W0003: redundant) | importers too |
+| Class member: field, method, constructor, const | private: this class only | the whole namespace | importers too |
+
+On a class member, `protected` opens it to the class and its derived
+classes. It does not exist at the top level.
+
+```bazz
+namespace Bazzulto.Store
+
+public class Inventory {
+  items: List<String>             // private to Inventory
+  protected label: String         // Inventory and classes derived from it
+  internal count: Int             // the whole Bazzulto.Store namespace
+  public readonly owner: String   // everyone who imports Bazzulto.Store
+}
+
+function Report(inv: Inventory) String {   // the whole namespace, not importers
+  return "{inv.owner} has {inv.count} items"
+}
+```
+
+Why these defaults? At the top level, the unit you import is a namespace,
+so a declaration is shared with its namespace unless you publish it. Inside a
+class, a member is an implementation detail until you decide otherwise: you
+open things on purpose, never by accident.
+
+The rules that follow from this:
+
+- `private` on a class member means the same as no modifier.
+- `private` at the top level is a compile error: top-level declarations
+  always belong to their namespace.
+- `protected` at the top level is error E0024: there is no class to derive
+  from, so it has no meaning there.
+- A private member is not visible to derived classes. A protected one is,
+  even when the derived class lives in another namespace: `protected`
+  follows inheritance, not namespaces.
+- To `override` a method, the derived class must see it. A private method
+  cannot be overridden (error E0036); a protected, public, or same-namespace
+  internal one can.
+- Interface methods are public, so a method that implements one must be
+  `public`.
+- Code in `main.bazz` is outside every class and namespace, so it sees only
+  public members.
+
+Using a name that exists but is not visible here is error E0021. The
+message says why: "`count` is internal to Bazzulto.Store", "`items` is
+private to Inventory", "`label` is protected in Inventory".

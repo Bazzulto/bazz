@@ -1,0 +1,41 @@
+// Lambdas and list pipelines
+var nums = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+
+var double = (x: Int) => x * 2
+var add = (a: Int, b: Int) => a + b
+Print(double(21), add(2, 3))
+
+Print("evens:   {nums.Filter(n => n % 2 == 0)}")
+Print("squares: {nums.Map(n => n * n)}")
+Print("total:   {nums.Reduce(0, (acc, n) => acc + n)}")
+
+var oddSquares = nums
+  .Filter(n => n % 2 == 1)
+  .Map(n => n * n)
+  .Sum()
+Print("sum of odd squares: {oddSquares}")
+
+nums.Filter(n => n > 8).ForEach(n => Print("big: {n}"))
+Print("first > 4: {nums.First(n => n > 4)}, count > 4: {nums.Count(n => n > 4)}")
+
+function Twice(f: (Int) => Int, x: Int) Int {
+  return f(f(x))
+}
+Print("twice +10: {Twice(x => x + 10, 1)}")
+
+function MakeCounter() () => Int {
+  var n = 0
+  return () => {
+    n += 1
+    return n
+  }
+}
+var next = MakeCounter()
+Print("counter:", next(), next(), next())
+
+var words = ["kernel", "scheduler", "vdso", "btrfs", "musl"]
+var loud = words
+  .Filter(w => w.Length > 4)
+  .Map(w => w.Upper())
+  .Join(", ")
+Print(loud)

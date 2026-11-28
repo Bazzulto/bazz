@@ -1,0 +1,63 @@
+// Broken on purpose: nullable types, numbers, constants, generics,
+// visibility and naming. Bazz rejects this before it runs.
+interface HasArea {
+  function Area() Float
+}
+
+function Larger<T>(a: T, b: T) T where T : HasArea {
+  if a.Area() >= b.Area() { return a }
+  return b
+}
+
+function Twice<T>(x: T) T {
+  return x.Double()                // T has no constraint
+}
+
+class Shape {
+  function Secret() Int { return 1 }
+}
+
+class Square : Shape {
+  public override function Secret() Int { return 2 }   // private in Shape
+}
+
+var name: String = null            // String is never null
+var nick: String? = null
+Print(nick.Length)                 // nick may be null
+
+var ratio = 2.5
+var count: Int = ratio             // Float where an Int is expected
+
+const START = ParseInt("1").OrElse(0)   // runs only at run time
+
+var bigger = Larger("a", "b")      // String does not implement HasArea
+
+var total = 0
+if true {
+  var total = 1                    // hides the outer total
+}
+
+function parse_port(text: String) Int { return 0 }   // not PascalCase
+
+class Counter {
+  static hits: Int = 0             // static, but not readonly
+}
+
+function First<T>(items: List<T>) T where T : Shape {   // a class as a constraint
+  return items[0]
+}
+
+var parsed, err = ParseInt("12")
+Print(parsed)                      // err has not been checked
+
+protected function Helper() { }    // protected at the top level
+
+class Animal {
+  protected function Sound() String { return "..." }
+}
+
+class Dog : Animal {
+  public override function Sound() String { return "woof" }   // was protected
+}
+
+var spot = new { Name = "Spot" }   // anonymous fields are camelCase

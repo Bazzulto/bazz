@@ -1,0 +1,2 @@
+panic: config broken: invalid integer "oops"
+  --> 05-try-orelse-orpanic.bazz:28:19

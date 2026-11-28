@@ -1,0 +1,178 @@
+# 7. Generics
+
+```bazz
+class Box<T> {
+  value: T
+
+  public new(value: T) {
+    this.value = value
+  }
+
+  public function Get() T {
+    return value
+  }
+}
+
+var number = new Box<Int>(42)
+var word = new Box<String>("hello")
+Print(number.Get() + 1)        // 43
+Print(word.Get().Upper())      // HELLO
+```
+
+`Box` is written once, but it works for any type. The `T` in `Box<T>` is a
+**type parameter**: a placeholder for a type. `Box<Int>` fills it with `Int`,
+and `Box<String>` with `String`. A class or function with type parameters is
+called **generic**.
+
+Why not one `Box` that holds anything? Because then the compiler would not
+know what comes out of it. With generics, `number.Get()` is an `Int` and
+`word.Get()` is a `String`, so `number.Get().Upper()` is caught before the
+program runs.
+
+You have already used one generic type: `List<T>`, the built-in list. A
+`List<Int>` holds Ints, a `List<Shape>` holds Shapes.
+
+## Generic classes
+
+A class lists its type parameters after its name, in angle brackets. Inside
+the class, a type parameter is used like any other type: for fields,
+parameters, results and local variables.
+
+When you create an instance, you write the type arguments:
+`new Box<Int>(42)`. A class may have several type parameters, separated by
+commas: `class Pair<TFirst, TSecond>`.
+
+`typeof` shows the type arguments: `typeof number` is `Box<Int>`.
+
+## Generic functions and methods
+
+A function lists its type parameters after its name, before the
+parameters:
+
+```bazz
+function Swap<T>(pair: (T, T)) (T, T) {
+  var a, b = pair
+  return b, a
+}
+
+Print(Swap((1, 2)))            // (2, 1)
+Print(Swap<String>(("a", "b")))  // ("b", "a")
+```
+
+When you call a generic function, the compiler usually works out the type
+arguments from the arguments: in `Swap((1, 2))`, `T` is `Int`. This is the
+same local inference as for `var` ([chapter 3](03-types.md#how-inference-works)).
+You can always write them yourself, as in `Swap<String>(...)`.
+
+A method can have type parameters of its own, written the same way.
+
+## Constraints: where
+
+Inside a generic function, the compiler only lets you do what works for
+every possible `T`. You can store a `T`, pass it on, return it, and compare
+two of them with `==` and `!=`. You cannot call a method on it, because not
+every type has that method. Doing so is error E0035.
+
+`==` on a `T` uses the equality of the actual type
+([chapter 3](03-types.md#equality)): by value for numbers, Strings,
+anonymous objects and tuples, by identity for class instances. So
+`Contains(list, x)` written once with `==` does the right thing for every
+`T`.
+
+A **constraint** says what `T` must be able to do. It names an interface,
+after the signature, with `where`. A constraint is always an interface:
+naming a class there is error E0038. An interface says exactly which methods
+`T` must have, and nothing about how it is built, so any class can meet it.
+
+```bazz
+interface HasArea {
+  function Area() Float
+}
+
+function Larger<T>(a: T, b: T) T where T : HasArea {
+  if a.Area() >= b.Area() {
+    return a
+  }
+  return b
+}
+
+// Circle is declared as `class Circle : Shape, HasArea`.
+var big = Larger(new Circle(1.0), new Circle(2.0))   // big is a Circle
+```
+
+Because of `where T : HasArea`, every `T` has `Area()`, so `a.Area()` is
+allowed. And because `Larger` is generic, the result is a `Circle`, not just
+a `HasArea`: you keep the exact type you passed in.
+
+A type argument that does not implement the interface is error E0034:
+
+```bazz
+Larger("a", "b")      // error E0034: String does not implement HasArea
+```
+
+Several constraints on one type parameter are separated by commas. Each type
+parameter gets its own `where`:
+
+```bazz
+function Show<T>(item: T) String where T : HasArea, Describable {
+  return "{item.Describe()}: {item.Area()}"
+}
+
+function Pick<TKey, TValue>(key: TKey, value: TValue) String where TKey : Describable where TValue : HasArea {
+  return "{key.Describe()} = {value.Area()}"
+}
+```
+
+The whole signature, `where` included, stays on one line: a newline after
+`)` would end the statement ([automatic semicolons](02-lexical-structure.md#automatic-semicolons)).
+
+This is the C# style. Constraints are checked where the generic is used, so
+an error points at your call, not inside the generic code.
+
+## Generic interfaces
+
+An interface can have type parameters too. The classic one compares a value
+with another of the same type:
+
+```bazz
+interface Comparable<T> {
+  function CompareTo(other: T) Int   // < 0, 0 or > 0
+}
+
+function Max<T>(a: T, b: T) T where T : Comparable<T> {
+  if a.CompareTo(b) >= 0 {
+    return a
+  }
+  return b
+}
+
+class Version : Comparable<Version> {
+  major: Int
+
+  public new(major: Int) {
+    this.major = major
+  }
+
+  public function CompareTo(other: Version) Int {
+    return major - other.major
+  }
+}
+
+var newest = Max(new Version(2), new Version(3))   // a Version
+```
+
+`where T : Comparable<T>` reads "T can be compared with another T". A class
+implements a generic interface by naming it with its type argument:
+`class Version : Comparable<Version>`.
+
+## Type parameters and null
+
+A type parameter can be made nullable like any type: `T?` is "a `T`, or
+`null`" ([chapter 3](03-types.md#null-and-nullable-types)). That is how
+`FirstOrNull()` on a `List<T>` returns a `T?`.
+
+## Naming
+
+Type parameters are types, so they use PascalCase. A single parameter is
+usually `T`. With several, give each a name that starts with `T` and says
+what it is: `TKey`, `TValue`.

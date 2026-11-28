@@ -1,0 +1,275 @@
+# 2. Lexical structure
+
+Before the compiler can understand `var year = 2026`, it cuts the text into
+**tokens**: the smallest pieces that mean something. That line has four:
+the keyword `var`, the name `year`, the operator `=` and the number `2026`.
+The part of the compiler that does this is the **lexer**. This chapter is
+the lexer's contract.
+
+Source files are UTF-8 text with the extension `.bazz`.
+
+## Whitespace and comments
+
+Spaces, tabs and carriage returns only separate tokens. Newlines matter: they
+can end a statement (see [automatic semicolons](#automatic-semicolons)).
+
+There are two kinds of comment:
+
+```bazz
+// A line comment runs to the end of the line.
+
+/* A block comment can span
+   several lines. */
+```
+
+Block comments do not nest. A `/*` without its `*/` is error E0004. A block
+comment that contains a newline counts as a newline for automatic semicolons.
+
+## Names
+
+A name (an identifier) starts with a letter or `_`, followed by letters,
+digits or `_`: `year`, `Circle`, `_`, `MAX_SIZE`, `port2`.
+
+Names are ASCII only. A letter is `A` to `Z` or `a` to `z`, and a digit is
+`0` to `9`. Why? Two names that look the same on screen should always be the
+same name. With Unicode, `é` can be one character or two (`e` plus an
+accent), and Latin `a` and Cyrillic `а` look identical. ASCII rules that out,
+and every keyboard can type every name.
+
+A non-ASCII letter in a name, such as `año`, is error E0006:
+
+```text
+error[E0006]: the name `año` contains `ñ`, which is not an ASCII letter
+ --> main.bazz:1:6
+  |
+1 | var año = 2026
+  |      ^ names use only A-Z, a-z, 0-9 and _
+  |
+  = help: spell it with ASCII letters, for example `ano`, or pick another word such as `year`
+```
+
+Strings and comments may hold any UTF-8 text: `Print("año")` is fine.
+
+The name `_` is special: assigning to it throws the value away on purpose.
+See [chapter 9](09-errors.md).
+
+## Naming
+
+Bazz names things the way C# does. Why? One look at a name tells you what
+kind of thing it is: `Area()` is a method you call, `radius` is a value you
+hold. And because the built-in library follows the same rule, your code and
+the library read as one.
+
+**PascalCase**, every word capitalized (`Circle`, `ParsePort`), for:
+
+- classes and interfaces: `Shape`, `Describable`;
+- functions and methods: `Divide`, `Area`, `Describe`;
+- properties of library types: `.Length`, `.Message`, `typeof(x).Name`;
+- built-in functions: `Print`, `Panic`, `ParseInt`, `Error`;
+- every segment of a namespace: `Bazzulto.Shapes`.
+
+**camelCase**, the first word lowercase (`radius`, `oddSquares`), for:
+
+- local variables: `total`, `oddSquares`;
+- parameters: `text`, `port`;
+- fields: `radius`, `label`;
+- the fields of anonymous objects: `new { name = "Ana", age = 30 }`.
+
+**UPPER_CASE**, capital letters with `_` between words, for constants:
+`const MAX_SIZE = 10`, `public const PI = 3.14159`. A constant stands out
+from the variables around it, so you know at a glance that it never changes.
+
+Type parameters are types, so they use PascalCase too: `T`, `TKey`.
+
+```bazz
+class Circle : Shape {
+  readonly radius: Float                   // field: camelCase
+
+  public override function Area() Float {   // method: PascalCase
+    return 3.14159 * radius * radius
+  }
+}
+
+var shapes = [new Circle(1.5)]           // local variable: camelCase
+Print(shapes.Map(s => s.Area()).Sum())   // built-ins and methods: PascalCase
+```
+
+A name that breaks this rule is warning W0006. The program still runs, but
+the warning tells you the name to use instead:
+
+```text
+warning[W0006]: the function `parse_port` does not follow the naming rule
+ --> main.bazz:1:10
+  |
+1 | function parse_port(text: String) (Int, Error) {
+  |          ^^^^^^^^^^ functions use PascalCase
+  |
+  = help: rename it to `ParsePort`
+```
+
+## Keywords
+
+These words are reserved. You cannot use them as names:
+
+```text
+abstract  base      break     class     const     continue  defer
+else      false     for       function  if        import    in
+interface internal  namespace new       null      override  private
+protected public    readonly  return    static    this      true
+typeof    var       while
+```
+
+Three more words are **contextual keywords**: `as` (in `import A.B as C`),
+`where` (in a generic constraint, `where T : Comparable<T>`, see
+[chapter 7](07-generics.md)) and `dynamic` (in `new dynamic {}`). They only
+mean something in that one place, so you can still use them as names
+elsewhere.
+
+## Numbers
+
+```bazz
+var year = 2026          // Int
+var pi = 3.14159         // Float
+var mask = 0xFF          // Int, written in hexadecimal: 255
+var flags = 0b1010       // Int, written in binary: 10
+var big = 1_000_000      // Int: the _ only helps you read it
+```
+
+An integer is written in one of three bases:
+
+| Form | Base | Digits | Example |
+|------|------|--------|---------|
+| plain | 10 | `0`-`9` | `2026` |
+| `0x` | 16 | `0`-`9`, `a`-`f`, `A`-`F` | `0xFF` |
+| `0b` | 2 | `0`, `1` | `0b1010` |
+
+An underscore `_` groups digits so a long number is easier to read:
+`1_000_000`, `0xFF_FF`. It does not change the value. As in C#, it may
+appear anywhere after the prefix and between digits, even several in a row:
+`1__000`, `0x_FF` and `0b_1010` are all valid. It may not end a number
+(`1000_`) or split the prefix (`0_x10`).
+
+A prefix with no digits (`0x`), a digit that does not belong to the base
+(`0b2`), or a misplaced `_` is error E0007.
+
+An integer literal must fit in `Int`, a 64-bit signed integer
+([chapter 3](03-types.md#int)). The largest is `9223372036854775807`, in
+any base: `0x7FFF_FFFF_FFFF_FFFF`. A literal above it, decimal or hex, is
+error E0008.
+
+There is one special case. The smallest Int, `-9223372036854775808`, is one
+further from zero than the largest, so `9223372036854775808` on its own does
+not fit. Written right after a unary minus, as `-9223372036854775808`, it is
+accepted and means the smallest Int.
+
+A decimal integer is a run of decimal digits. A float has digits on both sides of
+the dot: `3.5` is a float, but `3.` and `.5` are not. This is what keeps
+`0..3` a range: the dot after `0` is not followed by a digit, so `0` stays an
+integer and `..` is the range operator.
+
+A float is always written in base 10. A minus sign is not part of the
+number: `-1` is the operator `-` applied to `1`.
+
+## Strings
+
+```bazz
+var name = "Bazzulto"
+Print("Hello from {name}!")      // Hello from Bazzulto!
+Print("year + 1 = {year + 1}")   // year + 1 = 2027
+```
+
+A string is text between double quotes. It must end on the same line it
+starts: Bazz has no multi-line strings. A string that reaches the end of the
+line is error E0002. Use `\n` for a line break inside a string.
+
+### Escape sequences
+
+| Write | To get |
+|-------|--------|
+| `\n`  | a newline |
+| `\t`  | a tab |
+| `\"`  | a double quote |
+| `\\`  | a backslash |
+| `\{`  | a literal `{` |
+| `\}`  | a literal `}` |
+
+Any other backslash sequence is error E0003.
+
+### String interpolation
+
+Inside a string, `{` starts an **interpolation**: an expression whose value
+is turned into text and put in its place. The interpolation ends at the
+matching `}`. Braces inside it are counted, and it may contain strings of its
+own:
+
+```bazz
+Print("evens: {nums.Filter(n => n % 2 == 0)}")
+Print("{ana.name} is now {ana.age}")
+```
+
+An interpolation must close on the same line, and it cannot be empty.
+Both are error E0005. To write a literal brace, escape it: `"\{"`.
+
+## Operators and punctuation
+
+```text
++  -  *  /  %          arithmetic
+== != < <= > >=        comparison
+&& || !                logic
+=  += -= *= /=         assignment
+=>                     lambda arrow
+..                     half-open range
+.  ,  :  ;             member access, separator, type annotation, statement end
+( ) [ ] { }            brackets
+```
+
+The lexer always takes the longest operator it can: `==` is one token, not
+two `=`.
+
+Any other character outside a string or comment is error E0001.
+
+## Automatic semicolons
+
+You almost never type `;`. Like Go, the lexer inserts it for you. Here is
+why: Bazz uses newlines to end statements, but the parser should not have to
+think about newlines. So the lexer turns the right newlines into `;`, and the
+parser only ever sees semicolons.
+
+**The rule.** At a newline, the lexer inserts `;` if the last token on the
+line can end a statement. These tokens can:
+
+- a name, a number or a string;
+- the keywords `return`, `break`, `continue`, `true`, `false`, `null`, `this`;
+- a closing `)`, `]` or `}`.
+
+**The exception.** No `;` is inserted if the next line starts with `.`, `)`,
+`]` or `else`. That is what lets a chain or an `else` continue on the next
+line:
+
+```bazz
+var oddSquares = nums
+  .Filter(n => n % 2 == 1)    // the line starts with '.', so it continues
+  .Map(n => n * n)
+  .Sum()
+
+if err != null {
+  Print("failed")
+}
+else {                        // 'else' on its own line is fine
+  Print("ok")
+}
+```
+
+A line that ends with an operator or a comma also continues, because those
+tokens cannot end a statement:
+
+```bazz
+var total = first +
+  second
+```
+
+You may still write `;` to put two statements on one line:
+`var a = 1; var b = 2`.
+
+When an automatic semicolon is where the parser did not expect one, the
+error calls it "end of line", not `';'`, because that is what you see.

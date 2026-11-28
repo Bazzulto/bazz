@@ -1,0 +1,68 @@
+// Classes, single inheritance, abstract + override,
+// interfaces, readonly fields and static functions.
+interface Describable {
+  function Describe() String
+}
+
+abstract class Shape : Describable {
+  public readonly label: String
+
+  protected new(label: String) {
+    this.label = label
+  }
+
+  public abstract function Area() Float
+
+  public function Describe() String {
+    return "{label} with area {Area().Round(2)}"
+  }
+
+  public static function Largest(list: List<Shape>) Shape {
+    var best = list[0]
+    for s in list {
+      if s.Area() > best.Area() { best = s }
+    }
+    return best
+  }
+}
+
+class Circle : Shape {
+  readonly radius: Float
+
+  public new(radius: Float) {
+    base("circle")
+    this.radius = radius
+  }
+
+  public override function Area() Float {
+    return 3.14159 * radius * radius
+  }
+}
+
+class Rect : Shape {
+  readonly w: Float
+  readonly h: Float
+
+  public new(w: Float, h: Float) {
+    base("rect")
+    this.w = w
+    this.h = h
+  }
+
+  public override function Area() Float {
+    return w * h
+  }
+
+  public override function Describe() String {
+    return base.Describe() + " ({w} x {h})"
+  }
+}
+
+var shapes: List<Shape> = [new Circle(1.5), new Rect(2, 3.5), new Circle(0.5)]
+for s in shapes {
+  Print(s.Describe())
+}
+
+var big = Shape.Largest(shapes)
+Print("largest: {big.label}, a {typeof(big).Name}")
+Print("total area: {shapes.Map(s => s.Area()).Sum().Round(2)}")
