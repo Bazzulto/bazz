@@ -45,6 +45,7 @@ All four of the first commands must pass before a change is done.
   `Diagnostic::render`. Every new code gets a row in the STYLE.md registry
   and a test. Codes never change meaning and are never reused.
 - Spec, tests and code change together, in the same change.
+- Diagrams in docs and spec are Mermaid, never text art (STYLE.md, Diagrams).
 - The spec is normative: it states decisions, never open questions.
   Undecided points go to the owner, not into the spec.
 - The lexer is built step by step by the owner: do not write ahead of the

@@ -103,6 +103,7 @@ crates/
   bazz-vm/       the interpreter, later the virtual machine (not started)
   bazz-cli/      the `bazz` command and the golden test harness
 spec/            the language reference, one chapter per topic
+docs/            how the compiler works, explained stage by stage
 tests/golden/    example programs with their exact expected output
 STYLE.md         the voice of docs, comments and error messages; error codes
 CONTRIBUTING.md  how to build, test and send a change
@@ -110,6 +111,7 @@ CONTRIBUTING.md  how to build, test and send a change
 
 ## Learn more
 
+- [How the compiler works](docs/README.md): the pipeline and each stage, for newcomers
 - [The language reference](spec/README.md)
 - [The style guide](STYLE.md), including the registry of error codes
 - [Contributing](CONTRIBUTING.md)

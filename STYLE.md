@@ -53,6 +53,16 @@ decided, leave it out of the spec and raise it in an issue.
 
 Everything is in English.
 
+## Diagrams
+
+Draw diagrams in Mermaid (` ```mermaid ` blocks), never as text art: GitHub
+renders them, and they stay editable. Use `flowchart` for a pipeline or a
+decision, `sequenceDiagram` for calls between stages, and `stateDiagram-v2`
+for modes and lifecycles. Keep one idea per diagram, about a dozen boxes at
+most, and label every box with a real name from the code or the spec.
+A source-code comment is the one exception: rustdoc does not render Mermaid,
+so a small text sketch there is fine.
+
 ## Code comments
 
 The source of `bazz` is meant to be read and learned from. Comments here are
