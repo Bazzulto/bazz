@@ -45,7 +45,7 @@ error[E0006]: the name `año` contains `ñ`, which is not an ASCII letter
 1 | var año = 2026
   |      ^ names use only A-Z, a-z, 0-9 and _
   |
-  = help: spell it with ASCII letters, for example `ano`, or pick another word such as `year`
+  = help: spell it with ASCII letters, for example `ano`, or choose another name
 ```
 
 Strings and comments may hold any UTF-8 text: `Print("año")` is fine.
@@ -240,11 +240,19 @@ line can end a statement. These tokens can:
 
 - a name, a number or a string;
 - the keywords `return`, `break`, `continue`, `true`, `false`, `null`, `this`;
-- a closing `)`, `]` or `}`.
+- a closing `)`, `]` or `}`;
+- `>` or `?`, because a type can end a line: `var xs: List<Int>`,
+  `var name: String?`.
 
-**The exception.** No `;` is inserted if the next line starts with `.`, `)`,
-`]` or `else`. That is what lets a chain or an `else` continue on the next
-line:
+The end of the file counts as a newline, so the last line gets its `;` even
+when the file does not end with a line break.
+
+**The exceptions.** No `;` is inserted when the next line starts with `.`,
+`)`, `]`, `else`, or a binary operator (`+ - * / % == != < <= > >= && || ..`).
+And no `;` is ever inserted inside `( )` or `[ ]`, where a line break is only
+layout; a `{ }` block inside them, such as the body of a lambda, gets its
+semicolons again. That is what lets a chain, an `else`, a long condition or a
+long argument list continue on the next line:
 
 ```bazz
 var oddSquares = nums
@@ -259,6 +267,18 @@ else {                        // 'else' on its own line is fine
   Print("ok")
 }
 ```
+
+```bazz
+var ok = width > 10
+  && height > 10              // the line starts with '&&', so it continues
+
+Print(first,
+      second)                 // inside ( ), a line break is only layout
+```
+
+Because `>` can end a line, a comparison cannot be split right after `>`:
+`var ok = a >` followed by `b` on the next line gets a `;` after `>`. Break the
+line before the operator, or put the comparison in parentheses.
 
 A line that ends with an operator or a comma also continues, because those
 tokens cannot end a statement:

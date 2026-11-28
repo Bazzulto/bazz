@@ -224,9 +224,7 @@ warning[W0002]: the import of Bazzulto.Utils is never used
             span_of(source, "ñ"),
             "names use only A-Z, a-z, 0-9 and _",
         )
-        .with_help(
-            "spell it with ASCII letters, for example `ano`, or pick another word such as `year`",
-        );
+        .with_help("spell it with ASCII letters, for example `ano`, or choose another name");
 
         let expected = "\
 error[E0006]: the name `año` contains `ñ`, which is not an ASCII letter
@@ -235,7 +233,7 @@ error[E0006]: the name `año` contains `ñ`, which is not an ASCII letter
 1 | var año = 2026
   |      ^ names use only A-Z, a-z, 0-9 and _
   |
-  = help: spell it with ASCII letters, for example `ano`, or pick another word such as `year`
+  = help: spell it with ASCII letters, for example `ano`, or choose another name
 ";
         assert_eq!(diagnostic.render("main.bazz", source), expected);
     }

@@ -4,7 +4,7 @@ error[E0006]: the name `año` contains `ñ`, which is not an ASCII letter
 2 | var año = 2026
   |      ^ names use only A-Z, a-z, 0-9 and _
   |
-  = help: spell it with ASCII letters, for example `ano`, or pick another word such as `year`
+  = help: spell it with ASCII letters, for example `ano`, or choose another name
 
 error[E0007]: the number `0x` has no digits after its prefix
  --> 10-literal-errors.bazz:3:12
