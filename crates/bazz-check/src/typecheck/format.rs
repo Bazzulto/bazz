@@ -9,7 +9,7 @@
 //! placeholders, and `{2}` with two arguments is E0069 before the program
 //! runs, and so is a brace that is neither a placeholder nor `{{` or `}}`.
 //! A template read while the program runs is checked then: the same
-//! mistakes are a panic.
+//! mistakes throw a `FormatError`.
 
 use bazz_syntax::ast::{Expression, ExpressionKind, StringPart};
 use bazz_syntax::diagnostic::Diagnostic;

@@ -271,6 +271,11 @@ error[E0044]: `Square` takes 1 argument, but 2 are given
 The most common use of several results is `(T, Error)`, a value or a
 failure. It has [its own chapter](09-errors.md).
 
+A function that can throw an exception says so after its result, or after
+its parameters when it has none: `function Read(path: String) String
+throws`, `function Save() throws`. Exceptions and the rules about
+`throws` are in [chapter 10](10-exceptions.md).
+
 ### Overloading
 
 ```bazz
@@ -432,6 +437,11 @@ var onDone: ((Int) => Int)? = null     // a function, or null
 var maybe: (Int) => Int?               // a function that returns an Int?
 var steps: List<((Int) => Int)>        // the same as List<(Int) => Int>
 ```
+
+A function that can throw has a type that says so, with `throws` before
+the `=>`: `(String) throws => String`. A function that does not throw fits
+where one that may is expected, not the other way round
+([chapter 10](10-exceptions.md#lambdas-and-function-types)).
 
 Lambdas, the short way to write a function inline, are in
 [chapter 5](05-statements-and-expressions.md#lambdas).

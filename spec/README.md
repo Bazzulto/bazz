@@ -28,14 +28,16 @@ in [tests/golden/](../tests/golden/) show every feature in action.
 8. [Anonymous types and typeof](08-anonymous-types-and-typeof.md): objects
    without a class, and looking at types while the program runs.
 9. [Errors as values](09-errors.md): `Error`, the `(T, Error)` result,
-   `.Try()`, `OrElse`, `OrPanic`, `MapError`.
-10. [Panics](10-panics.md): what happens when a bug stops the program.
+   `.Try()`, `OrElse`, `OrThrow`, `MapError`.
+10. [Exceptions](10-exceptions.md): `throw`, `try`, `catch` and `finally`,
+    `throws`, the built-in exceptions, and the fatal errors that stop a
+    program.
 11. [Namespaces, imports and visibility](11-namespaces-and-visibility.md):
     how files fit together and who can see what.
 12. [Roadmap](12-roadmap.md): `new dynamic {}`, and what comes after v1.
 13. [The Bazzulto namespace](13-the-bazzulto-namespace.md): the library
     every program has: `Object`, the built-in types, `IEnumerable<T>`,
-    `Console`, `Runtime`, `Debug` and `Error`, with their members.
+    `Console`, `Debug`, `Error` and its classes, with their members.
 
 ## How this reference changes
 

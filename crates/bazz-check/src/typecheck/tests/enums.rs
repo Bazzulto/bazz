@@ -1,6 +1,6 @@
 //! Enums and `switch`: values, methods, the conversion to Int, patterns
-//! (E0066) and the cases a switch leaves out (W0011), spec chapters 5
-//! and 6.
+//! (E0066), the cases a switch leaves out (W0011) and the `_` a switch
+//! over an open library enum needs (E0077), spec chapters 5, 6 and 13.
 
 use super::type_of;
 use crate::tests::{rendered, script_codes};
@@ -110,10 +110,59 @@ warning[W0011]: this switch leaves out `Color.Blue`
   --> main.bazz:10:9
    |
 10 | var n = c switch { Color.Red => 1, Color.Green => 2 }
-   |         ^ a Color that no arm matches panics here
+   |         ^ a Color that no arm matches throws a SwitchError here
    |
    = help: add an arm for it, or `_ => ...` for every other value
 "
+    );
+}
+
+// `TestOpenKind` and `TestClosedSide` are library enums that only the unit
+// tests see (`TEST_ENUMS` in `typecheck/library.rs`).
+
+#[test]
+fn a_switch_over_an_open_library_enum_needs_a_discard_e0077() {
+    let every = "var k = TestOpenKind.First\nvar n = k switch { TestOpenKind.First => 1, TestOpenKind.Second => 2 }\n";
+    assert_eq!(script_codes(every), ["E0077"]);
+    assert_eq!(
+        script_codes("var k = TestOpenKind.First\nvar n = k switch { TestOpenKind.First => 1 }\n"),
+        ["E0077"]
+    );
+    assert_eq!(
+        script_codes(
+            "var k = TestOpenKind.First\nvar n = k switch { TestOpenKind.First => 1, _ => 0 }\n"
+        ),
+        OK
+    );
+    assert_eq!(
+        rendered(&[("main.bazz", every)]),
+        "\
+error[E0077]: this switch on `TestOpenKind` needs a `_` arm
+ --> main.bazz:2:9
+  |
+2 | var n = k switch { TestOpenKind.First => 1, TestOpenKind.Second => 2 }
+  |         ^ `TestOpenKind` is open: a later version of the library may add values
+  |
+  = help: add `_ => ...` for the values no arm names, those of today and those to come
+"
+    );
+}
+
+#[test]
+fn a_switch_over_a_closed_enum_is_exhaustive_without_a_discard() {
+    let user = with_color(
+        "var c = Color.Red\nvar n = c switch { Color.Red => 1, Color.Green => 2, Color.Blue => 3 }",
+    );
+    assert_eq!(script_codes(&user), OK);
+    assert_eq!(
+        script_codes("var s = TestClosedSide.Left\nvar n = s switch { TestClosedSide.Left => 1, TestClosedSide.Right => 2 }\n"),
+        OK
+    );
+    assert_eq!(
+        script_codes(
+            "var s = TestClosedSide.Left\nvar n = s switch { TestClosedSide.Left => 1 }\n"
+        ),
+        ["W0011"]
     );
 }
 

@@ -59,7 +59,21 @@ impl<'source> Parser<'source> {
     //
     // docs/03-parser.md walks through `a + b * c - d` step by step.
 
+    /// expression = "try" expression | binary
+    ///
+    /// `try` turns an exception into a value (spec chapter 10). It is
+    /// looser than every operator and reaches as far right as the
+    /// expression goes, so `try a / b` is `try (a / b)`. That is also why it
+    /// only starts a whole expression: `1 + try f()` would hide which part
+    /// is caught, so there it must be written `1 + (try f())`.
     pub(super) fn expression(&mut self) -> Expression {
+        if let Some(keyword) = self.eat(TokenKind::Keyword(Keyword::Try)) {
+            let inner = self.expression();
+            return Expression {
+                span: keyword.span.merge(inner.span),
+                kind: ExpressionKind::Try(Box::new(inner)),
+            };
+        }
         self.binary(LEVEL_OR)
     }
 
@@ -388,6 +402,9 @@ impl<'source> Parser<'source> {
             TokenKind::Keyword(Keyword::Function | Keyword::Class | Keyword::Interface) => {
                 "declare functions, classes and interfaces at the top level; inside a block, use a lambda: `var double = (x: Int) => x * 2`".to_string()
             }
+            TokenKind::Keyword(Keyword::Try) => {
+                "`try` starts a whole expression; inside an operation, put it in parentheses: `(try f())`".to_string()
+            }
             TokenKind::Keyword(keyword) => {
                 format!("`{}` is a keyword and cannot start an expression", keyword.as_str())
             }
@@ -428,6 +445,7 @@ impl<'source> Parser<'source> {
         };
         match self.peek_at(close + 1).kind {
             TokenKind::Arrow => true,
+            TokenKind::Keyword(Keyword::Throws) => self.peek_at(close + 2).kind == TokenKind::Arrow,
             TokenKind::Identifier | TokenKind::LeftParen => {
                 let saved_position = self.position;
                 let saved_diagnostics = self.diagnostics.len();
@@ -437,6 +455,7 @@ impl<'source> Parser<'source> {
                 self.recovering = false;
                 self.position += close + 1;
                 self.lambda_result();
+                self.eat(TokenKind::Keyword(Keyword::Throws));
                 let found =
                     self.diagnostics.len() == saved_diagnostics && self.at(TokenKind::Arrow);
                 self.position = saved_position;
@@ -449,14 +468,16 @@ impl<'source> Parser<'source> {
     }
 
     /// lambda = ( name | "(" [ parameter { "," parameter } ] ")"
-    ///          [ type ] ) "=>" ( block | expression )
+    ///          [ type ] [ "throws" ] ) "=>" ( block | expression )
     ///
     /// The return type, when written, comes after the parameters, as in a
-    /// function: `(a: Int) Int => a * 2`. It needs the parentheses, even
-    /// for one parameter, so `n => ...` stays the short form.
+    /// function: `(a: Int) Int => a * 2`, and so does `throws`. Both need
+    /// the parentheses, even for one parameter, so `n => ...` stays the
+    /// short form.
     fn lambda(&mut self) -> Expression {
         let start = self.peek().span;
         let mut result = None;
+        let mut throws = None;
         let parameters = if self.at(TokenKind::Identifier) {
             let name = self.advance().span;
             vec![Parameter {
@@ -478,9 +499,12 @@ impl<'source> Parser<'source> {
                     span: parser.span_from(start),
                 }
             });
-            if !self.at(TokenKind::Arrow) {
+            if !self.at(TokenKind::Arrow) && !self.at(TokenKind::Keyword(Keyword::Throws)) {
                 result = Some(self.lambda_result());
             }
+            throws = self
+                .eat(TokenKind::Keyword(Keyword::Throws))
+                .map(|token| token.span);
             parameters
         };
         // `starts_lambda` saw the arrow, so this cannot fail.
@@ -494,6 +518,7 @@ impl<'source> Parser<'source> {
             kind: ExpressionKind::Lambda {
                 parameters,
                 result,
+                throws,
                 body,
             },
             span: self.span_from(start),

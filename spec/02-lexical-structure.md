@@ -128,7 +128,7 @@ the library read as one.
 - properties, yours and the library's: `Name`, `.Length`, `.Message`,
   `typeof(x).Name`;
 - the types and functions of the library: `Console.WriteLine`,
-  `Int.Parse`, `Runtime.Panic`, `Error`;
+  `Int.Parse`, `Debug.Assert`, `Error`, `IndexError`;
 - every segment of a namespace: `MyApp.Shapes`.
 
 **I and PascalCase** for interfaces, as in C#: an `I`, then a PascalCase
@@ -202,11 +202,12 @@ warning[W0006]: the interface `IDescribable` does not follow the naming rule
 These words are reserved. You cannot use them as names:
 
 ```text
-abstract  base      break     class     const     continue  defer
-else      enum      false     for       function  if        import
-in        interface internal  namespace new       null      override
-private   protected public    readonly  return    static    struct
-switch    this      true      typeof    var       while
+abstract  base      break     catch     class     const     continue
+defer     else      enum      false     finally   for       function
+if        import    in        interface internal  namespace new
+null      override  private   protected public    readonly  return
+static    struct    switch    this      throw     throws    true
+try       typeof    var       while
 ```
 
 Six more words are **contextual keywords**: `as` (in `import A.B as C`),
@@ -402,7 +403,9 @@ parser only ever sees semicolons.
 line can end a statement. These tokens can:
 
 - a name, a number, a character or a string;
-- the keywords `return`, `break`, `continue`, `true`, `false`, `null`, `this`;
+- the keywords `return`, `break`, `continue`, `true`, `false`, `null`, `this`,
+  `throw` and `throws` (`throw` alone throws again what a `catch` caught,
+  and `throws` can end a signature);
 - a closing `)`, `]` or `}`;
 - `>` or `?`, because a type can end a line: `var xs: List<Int>`,
   `var name: String?`.
@@ -411,10 +414,11 @@ The end of the file counts as a newline, so the last line gets its `;` even
 when the file does not end with a line break.
 
 **The exceptions.** No `;` is inserted when the next line starts with `.`,
-`)`, `]`, `else`, or a binary operator (`+ - * / % == != < <= > >= && || ..`).
+`)`, `]`, `else`, `catch`, `finally`, or a binary operator
+(`+ - * / % == != < <= > >= && || ..`).
 And no `;` is ever inserted inside `( )` or `[ ]`, where a line break is only
 layout; a `{ }` block inside them, such as the body of a lambda, gets its
-semicolons again. That is what lets a chain, an `else`, a long condition or a
+semicolons again. That is what lets a chain, an `else`, a `catch`, a long condition or a
 long argument list continue on the next line:
 
 ```bazz

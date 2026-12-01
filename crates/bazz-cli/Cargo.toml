@@ -12,3 +12,4 @@ path = "src/main.rs"
 
 [dependencies]
 bazz-check = { path = "../bazz-check" }
+bazz-vm = { path = "../bazz-vm" }

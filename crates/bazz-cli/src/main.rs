@@ -1,10 +1,13 @@
-//! `bazz`, the command you type: reads a program, checks it, and (later)
-//! runs it.
+//! `bazz`, the command you type: reads a program, checks it, and runs it.
 //!
 //! Entry point: `main`. `bazz check` reads the files, hands them to
 //! `bazz_check::check` (which lexes, parses and checks them) and prints
 //! every diagnostic with `Diagnostic::render`. `bazz run` does the same,
-//! then stops: the interpreter does not exist yet.
+//! then, when there is no error, hands the checked program to
+//! `bazz_vm::run`, which prints what the program prints. An exception
+//! nobody caught, or a fatal error, is printed on stderr in the format of
+//! spec chapter 10, with its stack trace, and `bazz` exits with a failure
+//! status.
 //!
 //! # How a program is given
 //!
@@ -27,10 +30,12 @@
 
 use std::env;
 use std::fs;
+use std::io::{self, BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use bazz_check::{check, CheckResult, SourceFile, MAIN};
+use bazz_vm::Options;
 
 const USAGE: &str = "\
 usage: bazz <command> [--release] [arguments]
@@ -53,18 +58,13 @@ fn main() -> ExitCode {
         .collect();
     match arguments.as_slice() {
         ["check", program @ ..] if !program.is_empty() => match check_program(program) {
-            Ok(result) if result.has_errors() => ExitCode::FAILURE,
+            Ok((result, _)) if result.has_errors() => ExitCode::FAILURE,
             Ok(_) => ExitCode::SUCCESS,
             Err(message) => fail(&message),
         },
         ["run", program @ ..] if !program.is_empty() => match check_program(program) {
-            Ok(result) if result.has_errors() => ExitCode::FAILURE,
-            // TODO(vm): run the checked program here, with `Debug.Assert`
-            // turned off in a release build.
-            Ok(_) => fail(&format!(
-                "bazz run: not implemented yet (the interpreter comes after the checker; this is a {} build)",
-                if release { "release" } else { "debug" }
-            )),
+            Ok((result, _)) if result.has_errors() => ExitCode::FAILURE,
+            Ok((mut result, names)) => run_program(&mut result, &names, Options { release }),
             Err(message) => fail(&message),
         },
         ["help"] | ["--help"] | ["-h"] => {
@@ -83,9 +83,28 @@ fn fail(message: &str) -> ExitCode {
     ExitCode::FAILURE
 }
 
+/// Runs a checked program. Its output is buffered, because a program that
+/// prints line by line would otherwise make one system call per line; the
+/// buffer is flushed before a failure is printed, so the output comes
+/// first. The program runs on a thread of its own (`bazz_vm::run`), so the
+/// writer is the shared `Stdout`, not a lock held by this thread.
+fn run_program(result: &mut CheckResult, names: &[String], options: Options) -> ExitCode {
+    let mut out = BufWriter::new(io::stdout());
+    let outcome = bazz_vm::run(&mut result.program, &result.files, &mut out, options);
+    let _ = out.flush();
+    match outcome {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(failure) => {
+            eprint!("{}", failure.render(&result.files, names));
+            ExitCode::FAILURE
+        }
+    }
+}
+
 /// Reads the program, checks it, and prints every diagnostic on stderr,
-/// with a blank line between two of them.
-fn check_program(arguments: &[&str]) -> Result<CheckResult, String> {
+/// with a blank line between two of them. Returns the result and the name
+/// to print for each file.
+fn check_program(arguments: &[&str]) -> Result<(CheckResult, Vec<String>), String> {
     let (files, shown_names) = read_program(arguments)?;
     let result = check(&files);
     let rendered: Vec<String> = result
@@ -99,7 +118,7 @@ fn check_program(arguments: &[&str]) -> Result<CheckResult, String> {
         })
         .collect();
     eprint!("{}", rendered.join("\n"));
-    Ok(result)
+    Ok((result, shown_names))
 }
 
 /// The files of the program, and the name to print for each one: its path

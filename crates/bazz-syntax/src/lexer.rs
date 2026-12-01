@@ -797,7 +797,8 @@ fn ascii_spelling(word: &str) -> Option<String> {
 /// 1. A line break gets a `;` when the token before it can end a statement
 ///    (`ends_statement`).
 /// 2. Not when the next line continues the expression: it starts with `.`,
-///    `)`, `]`, `else` or a binary operator (`continues_line`).
+///    `)`, `]`, `else`, `catch`, `finally` or a binary operator
+///    (`continues_line`).
 /// 3. Not inside `( )` or `[ ]`, where a line break is only layout. A `{ }`
 ///    inside them (the block body of a lambda) gets semicolons again.
 ///
@@ -868,6 +869,8 @@ fn ends_statement(kind: TokenKind) -> bool {
                     | Keyword::False
                     | Keyword::Null
                     | Keyword::This
+                    | Keyword::Throw
+                    | Keyword::Throws
             )
     )
 }
@@ -879,7 +882,7 @@ fn continues_line(kind: TokenKind) -> bool {
         TokenKind::Dot
             | TokenKind::RightParen
             | TokenKind::RightBracket
-            | TokenKind::Keyword(Keyword::Else)
+            | TokenKind::Keyword(Keyword::Else | Keyword::Catch | Keyword::Finally)
             | TokenKind::Plus
             | TokenKind::Minus
             | TokenKind::Star

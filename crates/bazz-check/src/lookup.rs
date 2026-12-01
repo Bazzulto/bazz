@@ -433,7 +433,11 @@ impl Walker<'_> {
                 let tuple = types.intern(Type::Tuple(elements));
                 types.result(tuple)
             }
-            TypeKind::Function { parameters, result } => {
+            TypeKind::Function {
+                parameters,
+                result,
+                throws,
+            } => {
                 let parameters = parameters
                     .iter()
                     .map(|parameter| self.lower(parameter))
@@ -441,7 +445,11 @@ impl Walker<'_> {
                 let result = self.lower(result);
                 let types = &mut self.context.program.types;
                 let result = types.result(result);
-                types.intern(Type::Function { parameters, result })
+                types.intern(Type::Function {
+                    parameters,
+                    result,
+                    throws: *throws,
+                })
             }
             TypeKind::Error => self.context.program.types.intern(Type::Unknown),
         };
@@ -504,7 +512,7 @@ impl Walker<'_> {
             (SymbolKind::Enum(_), _) => Type::Enum(symbol),
             (SymbolKind::TypeParameter, _) => Type::Parameter(symbol),
             (SymbolKind::BuiltinType, "List") => Type::List(arguments[0]),
-            // `Console`, `Runtime` and `Debug` hold only static members.
+            // `Console` and `Debug` hold only static members.
             (SymbolKind::BuiltinType, name) => {
                 crate::typecheck::library_type(name).unwrap_or(Type::Class { symbol, arguments })
             }

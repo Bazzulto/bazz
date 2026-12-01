@@ -276,7 +276,7 @@ The own namespace comes before imports, so an import can never change the
 meaning of a name your namespace already defines.
 
 `Bazzulto` is the namespace of the library: `Int`, `String`, `List`,
-`Error`, `Console`, `Runtime` and the other types of
+`Error`, `Console`, `Debug` and the other types of
 [chapter 13](13-the-bazzulto-namespace.md). Every file imports it without
 writing it, as C# imports `System` for you, so its names are visible
 everywhere. Its sub-namespaces, such as `Bazzulto.IO` or `Bazzulto.Text`,

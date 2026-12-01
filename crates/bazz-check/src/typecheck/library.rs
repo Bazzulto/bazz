@@ -17,28 +17,66 @@
 //! library is fixed, so here the number of arguments picks the form; your
 //! own overloads go through `overloads.rs`.
 //!
+//! The exceptions the library throws itself are classes derived from
+//! `Error`, such as `IndexError` (spec chapter 10). They are built-in types
+//! like `Error`, `Type::BuiltinError`, with the members and the
+//! constructor of `Error`.
+//!
 //! Two library types are real interfaces, because your classes implement
 //! them: `IEnumerable<T>` and `IEnumerator<T>`, which `for` uses (spec
 //! chapter 5, "Iteration"). `library_interfaces` declares them as if they
 //! were written in Bazz, so everything that works for your interfaces works
 //! for them.
-
-use bazz_syntax::ast::{Expression, ExpressionKind};
+//!
+//! The enums of the library are declared the same way, by
+//! `library_enums`, from the table `LIBRARY_ENUMS`. Each row says whether
+//! the enum is open, one a later version may give more values, or closed
+//! (spec chapter 13, "Open and closed enums"). Bazz has no syntax for an
+//! open enum: the library is the only place that can declare one.
 
 use crate::symbols::{builtin, ClassInfo, Program, SymbolId, SymbolKind};
-use crate::types::{Number, Signature, Type, TypeId};
+use crate::types::{BuiltinError, Number, Signature, Type, TypeId};
 
 use super::calls::Callee;
 use super::Checker;
 
 /// The types the namespace `Bazzulto` declares. `Object` is the root of
-/// every type; `Console`, `Runtime` and `Debug` hold only static functions.
-/// `Int64`, `UInt8` and `Float64` are other names of `Int`, `Byte` and
-/// `Float`.
-pub(crate) const LIBRARY_TYPES: [&str; 24] = [
-    "Object", "Int", "Int64", "Float", "Float64", "Byte", "UInt8", "Int8", "Int16", "Int32",
-    "UInt16", "UInt32", "UInt64", "Float32", "Bool", "Char", "String", "Error", "List", "Range",
-    "Type", "Console", "Runtime", "Debug",
+/// every type; `Console` and `Debug` hold only static functions. `Int64`,
+/// `UInt8` and `Float64` are other names of `Int`, `Byte` and `Float`.
+/// The last nine are the built-in exceptions, `BuiltinError::ALL`.
+pub(crate) const LIBRARY_TYPES: [&str; 32] = [
+    "Object",
+    "Int",
+    "Int64",
+    "Float",
+    "Float64",
+    "Byte",
+    "UInt8",
+    "Int8",
+    "Int16",
+    "Int32",
+    "UInt16",
+    "UInt32",
+    "UInt64",
+    "Float32",
+    "Bool",
+    "Char",
+    "String",
+    "Error",
+    "List",
+    "Range",
+    "Type",
+    "Console",
+    "Debug",
+    "AssertionError",
+    "ConversionError",
+    "DivideByZeroError",
+    "FormatError",
+    "IndexError",
+    "NotFoundError",
+    "OverflowError",
+    "SwitchError",
+    "UnsetFieldError",
 ];
 
 /// The type a library type name stands for, apart from `List<T>`, which
@@ -55,6 +93,9 @@ pub(crate) fn library_type(name: &str) -> Option<Type> {
         "Error" => Type::Error,
         "Range" => Type::Range,
         "Type" => Type::Type,
+        _ if BuiltinError::from_name(name).is_some() => {
+            Type::BuiltinError(BuiltinError::from_name(name)?)
+        }
         _ => {
             let (number, _) = Number::ALL.iter().find(|(_, spelled)| *spelled == name)?;
             Type::Sized(*number)
@@ -110,7 +151,9 @@ fn library_member(
 ) -> SymbolId {
     let member = program.add(builtin(name, kind));
     program.symbol_mut(member).parent = Some(owner);
-    let info = program.class_info_mut(owner).expect("an interface");
+    let info = program
+        .class_info_mut(owner)
+        .expect("an interface or an enum");
     info.members.insert(name.to_string(), member);
     member
 }
@@ -123,8 +166,60 @@ fn library_method(program: &mut Program, owner: SymbolId, name: &str, result: Ty
         parameters: Vec::new(),
         result,
         params: false,
+        throws: false,
     };
     program.signatures.insert(method, signature);
+}
+
+/// An enum of the library: its name, its values in order, numbered from
+/// 0, and whether it is open.
+pub(crate) struct LibraryEnum {
+    name: &'static str,
+    values: &'static [&'static str],
+    is_open: bool,
+}
+
+/// The enums the namespace `Bazzulto` declares. The v1 surface has none
+/// yet (spec chapter 13); each one the library adds gets a row here, and
+/// its line in the table of chapter 13, open or closed.
+const LIBRARY_ENUMS: [LibraryEnum; 0] = [];
+
+/// Two enums only the unit tests see, one open and one closed, so the rule
+/// for open enums is tested before the library declares its first one.
+#[cfg(test)]
+const TEST_ENUMS: [LibraryEnum; 2] = [
+    LibraryEnum {
+        name: "TestOpenKind",
+        values: &["First", "Second"],
+        is_open: true,
+    },
+    LibraryEnum {
+        name: "TestClosedSide",
+        values: &["Left", "Right"],
+        is_open: false,
+    },
+];
+
+/// Declares every enum of `LIBRARY_ENUMS` as if it were written in Bazz:
+/// `public enum FileMode { Open, Create }`. Each value has the type of
+/// its enum, as `signatures.rs` gives the values of yours.
+pub(crate) fn library_enums(program: &mut Program) {
+    let enums = LIBRARY_ENUMS.iter();
+    #[cfg(test)]
+    let enums = enums.chain(TEST_ENUMS.iter());
+    for declared in enums {
+        let info = ClassInfo {
+            is_open: declared.is_open,
+            ..ClassInfo::default()
+        };
+        let enumeration = program.add(builtin(declared.name, SymbolKind::Enum(info)));
+        program.library.insert(declared.name, enumeration);
+        let ty = program.types.intern(Type::Enum(enumeration));
+        for value in declared.values {
+            let symbol = library_member(program, enumeration, value, SymbolKind::EnumValue);
+            program.symbol_types.insert(symbol, ty);
+        }
+    }
 }
 
 /// The interface `IEnumerable<T>` of the library.
@@ -152,21 +247,6 @@ pub(crate) enum LibraryMember {
 }
 
 impl Checker<'_> {
-    /// Is this a call of `Runtime.Panic`, which stops the program? A block
-    /// that ends with one always leaves (`narrowing::leaves`).
-    pub(crate) fn is_panic(&self, expression: &Expression) -> bool {
-        let ExpressionKind::Call { callee, .. } = &expression.kind else {
-            return false;
-        };
-        let ExpressionKind::Member { object, name } = &callee.kind else {
-            return false;
-        };
-        let runtime = self.context.program.library.get("Runtime").copied();
-        matches!(object.kind, ExpressionKind::Name)
-            && self.symbol_at(object.span) == runtime
-            && self.text(*name) == "Panic"
-    }
-
     /// `List<Object>`, the type of the arguments a format collects.
     fn objects(&mut self) -> TypeId {
         let object = self.intern(Type::Object);
@@ -174,8 +254,7 @@ impl Checker<'_> {
     }
 
     /// A static function of a library type, reached through the type:
-    /// `Console.WriteLine`, `Runtime.Panic`, `Int.Parse`, `String.Format`,
-    /// `Error.Format`.
+    /// `Console.WriteLine`, `Int.Parse`, `String.Format`, `Error.Format`.
     pub(crate) fn library_static(&mut self, ty: &str, name: &str) -> Option<Callee> {
         let (string, nothing, error) = (self.common.string, self.common.nothing, self.common.error);
         let object = self.intern(Type::Object);
@@ -186,7 +265,6 @@ impl Checker<'_> {
                 let anything = self.context.program.types.nullable(object);
                 Callee::new(name, vec![anything], nothing)
             }
-            ("Runtime", "Panic") => Callee::new(name, vec![string], nothing),
             ("Int", "Parse") => {
                 let pair = self.intern(Type::Tuple(vec![self.common.int, error]));
                 let result = self.context.program.types.result(pair);
@@ -211,11 +289,12 @@ impl Checker<'_> {
         })
     }
 
-    /// The constructor of a library type that has one: `new Error(message)`.
+    /// The constructor of a library type that has one: `new Error(message)`,
+    /// and the same for each built-in exception, `new IndexError(message)`.
     pub(crate) fn library_constructor(&mut self, ty: TypeId) -> Option<Callee> {
         match self.get(ty) {
-            Type::Error => Some(Callee::new(
-                "Error",
+            Type::Error | Type::BuiltinError(_) => Some(Callee::new(
+                &self.show(ty),
                 vec![self.common.string],
                 self.common.nothing,
             )),
@@ -239,7 +318,30 @@ impl Checker<'_> {
 
     /// The member `name` of a value of the built-in type `receiver`, used
     /// with `arguments` arguments (0 when it is not called).
+    ///
+    /// A method that takes a function, such as `Map`, takes one that may
+    /// throw, and a call of it throws when that function can
+    /// (`Callee::rethrows`, spec chapter 10).
     pub(crate) fn library_member(
+        &mut self,
+        receiver: TypeId,
+        name: &str,
+        arguments: usize,
+    ) -> Option<LibraryMember> {
+        let member = self.library_member_of(receiver, name, arguments)?;
+        Some(match member {
+            LibraryMember::Method(mut callee) => {
+                callee.rethrows = callee
+                    .parameters
+                    .iter()
+                    .any(|&parameter| matches!(self.get(parameter), Type::Function { .. }));
+                LibraryMember::Method(callee)
+            }
+            property => property,
+        })
+    }
+
+    fn library_member_of(
         &mut self,
         receiver: TypeId,
         name: &str,
@@ -293,7 +395,10 @@ impl Checker<'_> {
             (Type::Char, "ToUpper" | "ToLower") => method(vec![], char),
             (Type::Range, "Start" | "End" | "Count") => property(int),
             (Type::Range, "Contains") => method(vec![int], bool),
-            (Type::Error, "Message") => property(string),
+            (Type::Error | Type::BuiltinError(_), "Message") => property(string),
+            (Type::Error | Type::BuiltinError(_), "Inner") => {
+                property(self.context.program.types.nullable(self.common.error))
+            }
             (Type::Type, "Name") => property(string),
             (Type::Type, "Fields") => property(self.intern(Type::List(string))),
             (Type::Type, "Base") => property(self.context.program.types.nullable(type_)),
@@ -320,6 +425,7 @@ impl Checker<'_> {
         let test = self.intern(Type::Function {
             parameters: vec![element],
             result: bool,
+            throws: true,
         });
         // With no argument, the forms of Count, First and FirstOrNull that
         // look at every element; with one, the forms that take a test.
@@ -343,6 +449,7 @@ impl Checker<'_> {
                 let map = self.intern(Type::Function {
                     parameters: vec![element],
                     result: u,
+                    throws: true,
                 });
                 let list = self.intern(Type::List(u));
                 generic(vec![map], list, self.common.u)
@@ -352,6 +459,7 @@ impl Checker<'_> {
                 let fold = self.intern(Type::Function {
                     parameters: vec![u, element],
                     result: u,
+                    throws: true,
                 });
                 generic(vec![u, fold], u, self.common.u)
             }
@@ -365,6 +473,7 @@ impl Checker<'_> {
                 let action = self.intern(Type::Function {
                     parameters: vec![element],
                     result: unknown,
+                    throws: true,
                 });
                 method(vec![action], nothing)
             }
@@ -376,8 +485,8 @@ impl Checker<'_> {
     }
 
     /// The methods of a result (spec chapter 9): `Try`, `OrElse`,
-    /// `OrPanic` and `MapError` on `(T, Error)`, and `Try` on the `Error?`
-    /// of a function that has no other result.
+    /// `OrThrow` and `MapError` on `(T, Error)`, and `Try` and `OrThrow`
+    /// on the `Error?` of a function that has no other result.
     fn result_member(&mut self, receiver: TypeId, name: &str) -> Option<LibraryMember> {
         let string = self.common.string;
         let values = match self.get(receiver) {
@@ -398,14 +507,15 @@ impl Checker<'_> {
         match (name, values.is_some()) {
             ("Try", _) => method(vec![], value),
             ("OrElse", true) => method(vec![value], value),
-            ("OrPanic", true) => method(vec![string], value),
-            // A bare `Error?` has no value, so `OrPanic` gives nothing.
-            ("OrPanic", false) => method(vec![string], self.common.nothing),
+            ("OrThrow", true) => method(vec![string], value),
+            // A bare `Error?` has no value, so `OrThrow` gives nothing.
+            ("OrThrow", false) => method(vec![string], self.common.nothing),
             ("MapError", true) => {
                 let error = self.common.error;
                 let map = self.intern(Type::Function {
                     parameters: vec![error],
                     result: error,
+                    throws: true,
                 });
                 method(vec![map], receiver)
             }

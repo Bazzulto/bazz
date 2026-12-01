@@ -126,6 +126,16 @@ impl Checker<'_> {
                             _ => self.not_a_member(receiver, name),
                         }
                     }
+                    // A class derived from Error has its members:
+                    // `Message` and `Inner`.
+                    None if self.context.program.is_error_class(symbol) => {
+                        let error = self.common.error;
+                        match self.library_member(error, text, arguments) {
+                            Some(LibraryMember::Property(ty)) => Member::Value(ty),
+                            Some(LibraryMember::Method(callee)) => Member::Method(callee),
+                            None => self.not_a_member(receiver, name),
+                        }
+                    }
                     None => self.inherited_from_object(receiver, name),
                 };
             }
@@ -367,10 +377,12 @@ impl Checker<'_> {
     pub(crate) fn base_type(&mut self, span: Span) -> Option<TypeId> {
         let base = self.class.and_then(|class| {
             let supertypes = self.tables.supertypes.get(&class)?;
-            supertypes
-                .first()
-                .copied()
-                .filter(|&ty| matches!(self.get(ty), Type::Class { .. }))
+            supertypes.first().copied().filter(|&ty| {
+                matches!(
+                    self.get(ty),
+                    Type::Class { .. } | Type::Error | Type::BuiltinError(_)
+                )
+            })
         });
         match base {
             Some(base) if !self.is_static => Some(base),

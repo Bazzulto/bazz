@@ -1,0 +1,16 @@
+// Recursion that never stops fills the call stack. That is a fatal error
+// of the machine: no catch can take it and no finally runs, so the
+// program stops at once, with the calls that filled the stack. The trace
+// shows its innermost and its outermost calls.
+function Countdown(n: Int) Int {
+  return Countdown(n - 1) + 1
+}
+
+Console.WriteLine("counting down")
+try {
+  Console.WriteLine(Countdown(10))
+} catch (e: Error) {
+  Console.WriteLine("never caught")
+} finally {
+  Console.WriteLine("never printed")
+}

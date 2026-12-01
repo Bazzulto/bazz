@@ -62,7 +62,6 @@ The compiler knows these types: literals and operators produce them.
 | Bazz | .NET | v1 | How | Members in v1 |
 |---|---|---|---|---|
 | `Console` | `Console` | v1 | native | `Write`, `WriteLine`, `ReadLine`, `Error.WriteLine` (stderr) |
-| `Runtime` | (none) | v1 | native | `Runtime.Panic(message)` |
 | `Debug` | `Debug` | v1 | native | `Debug.Assert(condition, message)`, active in debug builds only |
 | `Math` | `Math` | v1 | Bazz, plus a few native | `Abs`, `Min`, `Max`, `Clamp`, `Pow`, `Sqrt`, `Floor`, `Ceiling`, `Round`, `Sign`, `PI`, `E` |
 | `Random` | `Random` | v1 | Bazz (seeded natively) | `Next()`, `Next(max)`, `Next(min, max)`, `NextFloat()` |
@@ -76,7 +75,7 @@ The compiler knows these types: literals and operators produce them.
 | `Uri` | `Uri` | later | Bazz | Comes with networking. |
 | `Lazy<T>` | `Lazy<T>` | later | Bazz | |
 | `GC` | `GC` | later | native | |
-| `Exception` and its subclasses | | not applicable | | Bazz uses `Error` values and panics. |
+| `Exception` and its subclasses | `Error` and its classes | v1 | native | One class for both ways to fail: returned in a `(T, Error)` result, or thrown as an exception. The library's own exceptions are `IndexError`, `DivideByZeroError` and the others of spec chapter 10; a class of the program may derive from any of them. |
 | `Attribute` and its subclasses | | not applicable | | Bazz has no attributes. |
 | `AppDomain`, `MarshalByRefObject`, `Span<T>`, `Memory<T>`, `IntPtr` | | not applicable | | |
 
@@ -126,7 +125,7 @@ All native or thin Bazz over native, because they talk to the file system.
 | `MemoryStream` | `MemoryStream` | v1 (Bazz) | |
 | `StreamReader`, `StreamWriter` | same | v1 (Bazz) | `ReadLine`, `ReadToEnd`, `Write`, `WriteLine` |
 | `BinaryReader`, `BinaryWriter` | same | later | |
-| `FileMode`, `FileAccess` | enums | later | Enums are in the language now; until these are designed, v1 uses separate methods (`File.Open`, `File.Create`, `File.Append`). |
+| `FileMode`, `FileAccess` | enums | later | Enums are in the language now; until these are designed, v1 uses separate methods (`File.Open`, `File.Create`, `File.Append`). `FileMode` is open and `FileAccess` closed (spec chapter 13, "Open and closed enums"). |
 | `FileSystemWatcher` | same | later | Needs kernel support. |
 
 ## Bazzulto.Text
@@ -160,8 +159,9 @@ All native or thin Bazz over native, because they talk to the file system.
 Decided since the first draft, and now in the spec: interface names (the
 `I` prefix), iteration (`IEnumerable<T>` and `IEnumerator<T>`), indexers,
 properties, equality and hashing (`Object.Equals`, `Object.HashCode`),
-enums, structs, `Char`, `Range`, dictionary iteration (`(K, V)` tuples) and
-`Debug.Assert`. Still open:
+enums, structs, `Char`, `Range`, dictionary iteration (`(K, V)` tuples),
+`Debug.Assert`, and open and closed enums (an enum of the library that may
+gain values is open, and a `switch` over it needs `_`). Still open:
 
 1. **Static members in interfaces**, needed for `IParsable<T>`: in v1 or
    later?

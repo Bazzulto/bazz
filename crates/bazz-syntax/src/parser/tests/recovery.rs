@@ -258,7 +258,7 @@ fn the_golden_programs_have_no_syntax_errors() {
         "02-classes",
         "03-anonymous-types",
         "04-errors-as-values",
-        "05-try-orelse-orpanic",
+        "05-try-orelse-orthrow",
         "06-fallible-constructor",
         "07-lambdas",
         "08-compile-checks",

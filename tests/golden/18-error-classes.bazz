@@ -1,0 +1,84 @@
+// Error classes of your own: derived from Error, or from one of the
+// library's classes, with fields and methods. A catch takes an exception
+// of its class, or of any class derived from it.
+class ConfigError : Error {
+  public readonly path: String
+
+  public new(path: String, reason: String) {
+    base("{path}: {reason}")
+    this.path = path
+  }
+
+  public function Hint() String {
+    return "look at {path}"
+  }
+}
+
+class MissingKeyError : ConfigError {
+  public readonly key: String
+
+  public new(path: String, key: String) {
+    base(path, "no key `{key}`")
+    this.key = key
+  }
+}
+
+class SlotError : IndexError {
+  public new(slot: Int) {
+    base("slot {slot} is empty")
+  }
+
+  public override function ToString() String {
+    return "SlotError: {this.Message}"
+  }
+}
+
+function Load(path: String) String throws {
+  if path == "" {
+    throw new ConfigError("?", "the path is empty")
+  }
+  if path == "app.conf" {
+    throw new MissingKeyError(path, "port")
+  }
+  return "loaded {path}"
+}
+
+// The most specific catch first: a MissingKeyError is a ConfigError too.
+for path in ["app.conf", "", "notes.conf"] {
+  try {
+    Console.WriteLine(Load(path))
+  } catch (e: MissingKeyError) {
+    Console.WriteLine("missing `{e.key}` in {e.path}")
+  } catch (e: ConfigError) {
+    Console.WriteLine("{typeof(e).Name}: {e.Message}; {e.Hint()}")
+  }
+}
+
+// A catch of a base class takes every class derived from it.
+try {
+  Load("app.conf")
+} catch (e: Error) {
+  Console.WriteLine("{typeof(e).Name}, derived from {typeof(e).Base}: {e}")
+}
+
+// A class derived from a library class is caught as one.
+function Take(slots: List<Int>, slot: Int) Int throws {
+  if slot >= slots.Length {
+    throw new SlotError(slot)
+  }
+  return slots[slot]
+}
+
+try {
+  Take([1, 2], 5)
+} catch (e: IndexError) {
+  Console.WriteLine(e)
+}
+
+// It travels in a result, and through `try` and `.OrThrow`, as any Error.
+var contents, err = try Load("")
+Console.WriteLine("err = {err}")
+var started, failure = try (try Load("app.conf")).OrThrow("starting")
+if failure != null {
+  Console.WriteLine("{failure}, wrapping a {typeof(failure.Inner).Name}")
+}

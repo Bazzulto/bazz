@@ -111,6 +111,7 @@ fn function(function: &Function, source: &str) -> String {
     if let Some(result) = &function.result {
         parts.push(ty(result, source));
     }
+    parts.push(flag(function.throws.is_some(), "throws"));
     parts.extend(constraints(&function.constraints, source));
     if let Some(body) = &function.body {
         parts.push(block(body, source));
@@ -176,6 +177,7 @@ fn class(class: &Class, source: &str) -> String {
                         .result
                         .as_ref()
                         .map_or(String::new(), |result| ty(result, source)),
+                    flag(constructor.throws.is_some(), "throws"),
                     block(&constructor.body, source),
                 ],
             ),
@@ -383,6 +385,32 @@ fn statement(statement: &Statement, source: &str) -> String {
         StatementKind::Break => "(break)".to_string(),
         StatementKind::Continue => "(continue)".to_string(),
         StatementKind::Defer(call) => list("defer", vec![expression(call, source)]),
+        StatementKind::Throw(value) => list(
+            "throw",
+            vec![value
+                .as_ref()
+                .map_or(String::new(), |value| expression(value, source))],
+        ),
+        StatementKind::Try {
+            body,
+            catches,
+            finally,
+        } => {
+            let mut parts = vec![block(body, source)];
+            parts.extend(catches.iter().map(|catch| {
+                list(
+                    "catch",
+                    vec![
+                        format!("{}:{}", catch.name.text(source), ty(&catch.ty, source)),
+                        block(&catch.body, source),
+                    ],
+                )
+            }));
+            if let Some(finally) = finally {
+                parts.push(list("finally", vec![block(finally, source)]));
+            }
+            list("try", parts)
+        }
         StatementKind::Block(inner) => block(inner, source),
         StatementKind::Import(import) => {
             let mut parts = vec![path(&import.path, source)];
@@ -471,6 +499,7 @@ pub fn expression(value: &Expression, source: &str) -> String {
         ExpressionKind::Lambda {
             parameters,
             result,
+            throws,
             body,
         } => {
             let body = match body {
@@ -482,7 +511,12 @@ pub fn expression(value: &Expression, source: &str) -> String {
                 .map_or(String::new(), |result| ty(result, source));
             list(
                 "lambda",
-                vec![self::parameters(parameters, source), result, body],
+                vec![
+                    self::parameters(parameters, source),
+                    result,
+                    flag(throws.is_some(), "throws"),
+                    body,
+                ],
             )
         }
         ExpressionKind::List(elements) => list("list", expressions(elements, source)),
@@ -512,6 +546,7 @@ pub fn expression(value: &Expression, source: &str) -> String {
         ExpressionKind::DynamicObject(fields) => list("dynamic", object_fields(fields, source)),
         ExpressionKind::Parenthesized(inner) => list("paren", vec![expression(inner, source)]),
         ExpressionKind::TypeName(written) => list("type", vec![ty(written, source)]),
+        ExpressionKind::Try(inner) => list("try", vec![expression(inner, source)]),
         ExpressionKind::Error => "<error>".to_string(),
     }
 }
@@ -547,8 +582,17 @@ fn ty(ty: &Type, source: &str) -> String {
         }
         TypeKind::Nullable(inner) => format!("{}?", self::ty(inner, source)),
         TypeKind::Tuple(elements) => format!("({})", join(elements)),
-        TypeKind::Function { parameters, result } => {
-            format!("({}) => {}", join(parameters), self::ty(result, source))
+        TypeKind::Function {
+            parameters,
+            result,
+            throws,
+        } => {
+            let throws = if *throws { " throws" } else { "" };
+            format!(
+                "({}){throws} => {}",
+                join(parameters),
+                self::ty(result, source)
+            )
         }
         TypeKind::Error => "<error>".to_string(),
     }

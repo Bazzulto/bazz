@@ -50,7 +50,12 @@ pub enum Type {
     String,
     /// `a..b`: the Ints from `a` up to, not including, `b`.
     Range,
+    /// The class of every failure, returned in a result or thrown
+    /// (spec chapters 9 and 10).
     Error,
+    /// One of the classes the library derives from `Error` for the
+    /// exceptions it throws itself, such as `IndexError` (spec chapter 10).
+    BuiltinError(BuiltinError),
     /// The type of `typeof x`: a value that describes a type.
     Type,
     /// The root of every type (spec chapter 3): any value that is not
@@ -60,10 +65,12 @@ pub enum Type {
     List(TypeId),
     /// `(String, Int)`: two or more elements.
     Tuple(Vec<TypeId>),
-    /// `(Int, Int) => Int`.
+    /// `(Int, Int) => Int`, or `(String) throws => Int` for a function
+    /// that can throw (spec chapter 10).
     Function {
         parameters: Vec<TypeId>,
         result: TypeId,
+        throws: bool,
     },
     /// `T?`: a `T`, or `null`.
     Nullable(TypeId),
@@ -151,6 +158,52 @@ impl Number {
     }
 }
 
+/// The classes the library derives from `Error`: what its own exceptions
+/// are (spec chapter 10, "The built-in exceptions"). Each one derives
+/// from `Error` directly, so `catch (e: Error)` catches them all.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum BuiltinError {
+    Assertion,
+    Conversion,
+    DivideByZero,
+    Format,
+    Index,
+    NotFound,
+    Overflow,
+    Switch,
+    UnsetField,
+}
+
+impl BuiltinError {
+    /// Every built-in exception class, with its name.
+    pub const ALL: [(BuiltinError, &'static str); 9] = [
+        (BuiltinError::Assertion, "AssertionError"),
+        (BuiltinError::Conversion, "ConversionError"),
+        (BuiltinError::DivideByZero, "DivideByZeroError"),
+        (BuiltinError::Format, "FormatError"),
+        (BuiltinError::Index, "IndexError"),
+        (BuiltinError::NotFound, "NotFoundError"),
+        (BuiltinError::Overflow, "OverflowError"),
+        (BuiltinError::Switch, "SwitchError"),
+        (BuiltinError::UnsetField, "UnsetFieldError"),
+    ];
+
+    pub fn name(self) -> &'static str {
+        BuiltinError::ALL
+            .iter()
+            .find(|(class, _)| *class == self)
+            .map(|(_, name)| *name)
+            .expect("every built-in error is in BuiltinError::ALL")
+    }
+
+    pub fn from_name(name: &str) -> Option<BuiltinError> {
+        BuiltinError::ALL
+            .iter()
+            .find(|(_, spelled)| *spelled == name)
+            .map(|(class, _)| *class)
+    }
+}
+
 /// What a function, a method or a constructor takes and gives: the types
 /// of its parameters, its result, and its own type parameters, such as the
 /// `T` of `function Swap<T>(...)`, which each call fills in.
@@ -163,10 +216,15 @@ pub struct Signature {
     /// The last parameter is `params`: a List that collects the arguments
     /// left over (spec chapter 4).
     pub params: bool,
+    /// Marked `throws`: a call of it can throw an exception to its caller
+    /// (spec chapter 10).
+    pub throws: bool,
 }
 
-/// Every type of a program, each stored once.
-#[derive(Debug, Default)]
+/// Every type of a program, each stored once. It is `Clone` so the
+/// interpreter can keep its own copy and intern the types a generic call
+/// makes while the program runs, such as `List<Int>` from `List<T>`.
+#[derive(Clone, Debug, Default)]
 pub struct TypeTable {
     types: Vec<Type>,
     ids: HashMap<Type, TypeId>,
@@ -259,6 +317,7 @@ impl TypeTable {
             Type::String => "String".into(),
             Type::Range => "Range".into(),
             Type::Error => "Error".into(),
+            Type::BuiltinError(class) => class.name().into(),
             Type::Type => "Type".into(),
             Type::Object => "Object".into(),
             Type::List(element) => format!("List<{}>", self.display(*element, program)),
@@ -272,10 +331,15 @@ impl TypeTable {
                 format!("({})", shown.join(", "))
             }
             Type::Tuple(elements) => format!("({})", list(elements)),
-            Type::Function { parameters, result } => {
+            Type::Function {
+                parameters,
+                result,
+                throws,
+            } => {
                 format!(
-                    "({}) => {}",
+                    "({}){} => {}",
                     list(parameters),
+                    if *throws { " throws" } else { "" },
                     self.display(*result, program)
                 )
             }

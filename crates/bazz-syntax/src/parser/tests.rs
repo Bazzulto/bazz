@@ -53,6 +53,7 @@ fn message(source: &str) -> String {
 
 mod declarations;
 mod docs;
+mod exceptions;
 mod expressions;
 mod literals;
 mod members;

@@ -142,6 +142,24 @@ pub(crate) fn assignments(
                 }
             }
             StatementKind::Block(block) => assignments(&block.statements, in_lambda, visit),
+            StatementKind::Throw(value) => {
+                if let Some(value) = value {
+                    expression(value, visit);
+                }
+            }
+            StatementKind::Try {
+                body,
+                catches,
+                finally,
+            } => {
+                assignments(&body.statements, in_lambda, visit);
+                for catch in catches {
+                    assignments(&catch.body.statements, in_lambda, visit);
+                }
+                if let Some(finally) = finally {
+                    assignments(&finally.statements, in_lambda, visit);
+                }
+            }
             StatementKind::Break | StatementKind::Continue | StatementKind::Import(_) => {}
         }
     }
@@ -192,7 +210,9 @@ fn expression(value: &Expression, visit: &mut dyn FnMut(&Expression, bool)) {
                 expression(&field.value, visit);
             }
         }
-        ExpressionKind::Parenthesized(inner) => expression(inner, visit),
+        ExpressionKind::Parenthesized(inner) | ExpressionKind::Try(inner) => {
+            expression(inner, visit)
+        }
         ExpressionKind::Switch { subject, arms } => {
             expression(subject, visit);
             for arm in arms {

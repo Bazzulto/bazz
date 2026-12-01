@@ -1,5 +1,5 @@
-//! Statements: `var`, `const`, `if`, loops, `return`, `defer`, `import`,
-//! assignments and blocks.
+//! Statements: `var`, `const`, `if`, loops, `return`, `defer`, `throw`,
+//! `try`, `import`, assignments and blocks.
 //!
 //! Entry points: `statement` and `block`. Most statements start with a
 //! keyword that says what they are, so one token of lookahead is enough;
@@ -67,6 +67,15 @@ impl<'source> Parser<'source> {
                 StatementKind::Continue
             }
             TokenKind::Keyword(Keyword::Defer) => self.defer_statement(),
+            TokenKind::Keyword(Keyword::Throw) => {
+                self.advance();
+                let value = (!self.at_statement_end()).then(|| self.expression());
+                StatementKind::Throw(value)
+            }
+            // `try f()` alone on a line is an expression; `try {` a statement.
+            TokenKind::Keyword(Keyword::Try) if self.peek_at(1).kind == TokenKind::LeftBrace => {
+                self.try_statement()
+            }
             TokenKind::Keyword(Keyword::Import) => StatementKind::Import(self.import()),
             TokenKind::LeftBrace => StatementKind::Block(self.block()),
             _ => self.expression_or_assignment(),
@@ -183,6 +192,60 @@ impl<'source> Parser<'source> {
             );
         }
         StatementKind::Defer(call)
+    }
+
+    /// try = "try" block { catch } [ "finally" block ]
+    /// catch = "catch" "(" name ":" type ")" block
+    ///
+    /// A `try` with neither a `catch` nor a `finally` would do nothing, so
+    /// it is refused here. The rules about the types caught, and their
+    /// order, are the checker's (spec chapter 10).
+    fn try_statement(&mut self) -> StatementKind {
+        self.advance();
+        let body = self.block();
+        let mut catches = Vec::new();
+        while self.at(TokenKind::Keyword(Keyword::Catch)) {
+            let start = self.advance().span;
+            let open = self.eat(TokenKind::LeftParen);
+            if open.is_none() {
+                self.expected(
+                    "`(`",
+                    "a catch names the exception it catches: `catch (e: IndexError) { ... }`",
+                );
+            }
+            let name = self.name("a name for the exception");
+            if self.eat(TokenKind::Colon).is_none() {
+                self.expected(
+                    "`:` and a type",
+                    "a catch names the type it catches: `catch (e: Error) { ... }`",
+                );
+            }
+            let ty = self.ty();
+            if self.eat(TokenKind::RightParen).is_none() {
+                self.expected("`)`", "close the parentheses: `catch (e: Error) { ... }`");
+            }
+            let block = self.block();
+            catches.push(Catch {
+                name,
+                ty,
+                body: block,
+                span: self.span_from(start),
+            });
+        }
+        let finally = self
+            .eat(TokenKind::Keyword(Keyword::Finally))
+            .map(|_| self.block());
+        if catches.is_empty() && finally.is_none() {
+            self.expected(
+                "`catch` or `finally`",
+                "a `try` block needs a `catch (e: Error) { ... }`, a `finally { ... }`, or both",
+            );
+        }
+        StatementKind::Try {
+            body,
+            catches,
+            finally,
+        }
     }
 
     /// import = "import" name { "." name } [ "as" name | "." "{" names "}" ]

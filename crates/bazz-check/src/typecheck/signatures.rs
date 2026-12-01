@@ -62,6 +62,8 @@ pub(crate) struct Tables<'a> {
 pub(crate) struct Constructor {
     pub(crate) parameters: Vec<TypeId>,
     pub(crate) fallible: bool,
+    /// Marked `throws` (spec chapter 10).
+    pub(crate) throws: bool,
     /// The last parameter is `params`.
     pub(crate) params: bool,
     pub(crate) visibility: Visibility,
@@ -176,6 +178,7 @@ impl<'a> Reader<'a, '_> {
             parameters,
             result,
             params,
+            throws: function.throws.is_some(),
         };
         self.context.program.signatures.insert(symbol, signature);
     }
@@ -241,12 +244,17 @@ impl<'a> Reader<'a, '_> {
         let mut supertypes = Vec::new();
         for base in bases {
             let ty = self.written(base);
-            if let Type::Class { symbol, .. } | Type::Interface { symbol, .. } =
-                self.context.program.types.get(ty)
+            let program = &self.context.program;
+            let symbol = match program.types.get(ty) {
+                Type::Class { symbol, .. } | Type::Interface { symbol, .. } => Some(*symbol),
+                // `Error` and its built-in classes, as a base class.
+                Type::Error => Some(program.error_class()),
+                Type::BuiltinError(class) => Some(program.library[class.name()]),
+                _ => None,
+            };
+            if symbol.is_some_and(|symbol| accepted.contains(&symbol)) && !supertypes.contains(&ty)
             {
-                if accepted.contains(symbol) && !supertypes.contains(&ty) {
-                    supertypes.push(ty);
-                }
+                supertypes.push(ty);
             }
         }
         self.tables.supertypes.insert(owner, supertypes);
@@ -286,6 +294,7 @@ impl<'a> Reader<'a, '_> {
                         .push(Constructor {
                             parameters,
                             fallible: constructor.result.is_some(),
+                            throws: constructor.throws.is_some(),
                             params,
                             visibility,
                             span: constructor.span,

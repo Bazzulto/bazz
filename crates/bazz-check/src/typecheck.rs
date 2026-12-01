@@ -22,6 +22,8 @@
 //!   names);
 //! - `numbers`, `switch`, `enums` and `format`: sized numbers, `switch`,
 //!   the values of enums, and the templates of `String.Format`;
+//! - `exceptions`: `throw`, `try`, the `try` expression, and the rule
+//!   that code that can throw is handled somewhere (spec chapter 10);
 //! - `relations`: when a type fits another, and generic substitution;
 //! - `narrowing` and `unstable`: what the checks in `if` conditions tell
 //!   about `null`, and which variables they cannot tell about;
@@ -41,6 +43,7 @@ mod classes;
 mod constants;
 mod constructors;
 mod enums;
+mod exceptions;
 mod expressions;
 mod format;
 mod implementations;
@@ -70,7 +73,7 @@ use crate::symbols::{FileId, NamespaceId, Symbol, SymbolId, SymbolKind, Visibili
 use crate::types::{Type, TypeId};
 use crate::{Context, ParsedFile, MAIN};
 
-pub(crate) use library::{library_interfaces, library_type, LIBRARY_TYPES};
+pub(crate) use library::{library_enums, library_interfaces, library_type, LIBRARY_TYPES};
 pub(crate) use narrowing::Nullness;
 pub(crate) use signatures::Tables;
 
@@ -88,10 +91,12 @@ pub(crate) fn check_types(files: &[ParsedFile], context: &mut Context) {
     for (file, parsed) in files.iter().enumerate() {
         checker.enter(file);
         if parsed.path == MAIN {
-            checker.frames.push(Frame::new(
-                "the script".into(),
-                Some(checker.common.nothing),
-            ));
+            // The script may throw: an exception that leaves it is
+            // uncaught, and stops the program (spec chapter 10).
+            checker.frames.push(Frame {
+                throws: true,
+                ..Frame::new("the script".into(), Some(checker.common.nothing))
+            });
             for item in &parsed.ast.items {
                 if let Item::Statement(statement) = item {
                     checker.statement(statement);
@@ -145,6 +150,30 @@ pub(crate) struct Frame {
     /// result written with an Error (spec chapter 9), even where the place
     /// the lambda goes expects one.
     pub(crate) written: bool,
+    /// Marked `throws`, or the script: an exception may leave it
+    /// (spec chapter 10).
+    pub(crate) throws: bool,
+    /// A lambda that is not marked `throws` and goes where nothing says
+    /// whether it may throw: it throws when its body does (`threw`).
+    pub(crate) infers_throws: bool,
+    pub(crate) threw: bool,
+    /// How many `try` blocks with a `catch (e: Error)`, and `try`
+    /// expressions, are around the code being checked: inside one, an
+    /// exception is handled (`exceptions.rs`).
+    pub(crate) covered: usize,
+    /// How many `catch` blocks are around: inside one, `throw` alone
+    /// throws again what it caught.
+    pub(crate) catching: usize,
+    /// The loops and `finally` blocks around, innermost last: `break`,
+    /// `continue` and `return` may not leave a `finally` (E0076).
+    pub(crate) exits: Vec<Exit>,
+}
+
+/// A statement around the code that a jump could leave.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Exit {
+    Loop,
+    Finally,
 }
 
 impl Frame {
@@ -154,6 +183,12 @@ impl Frame {
             result,
             returned: None,
             written: true,
+            throws: false,
+            infers_throws: false,
+            threw: false,
+            covered: 0,
+            catching: 0,
+            exits: Vec::new(),
         }
     }
 }
@@ -336,7 +371,10 @@ impl<'a> Checker<'a> {
             .and_then(|symbol| self.context.program.signatures.get(&symbol))
             .map(|signature| signature.result);
         let name = self.text(function.name).to_string();
-        self.frames.push(Frame::new(name, result));
+        self.frames.push(Frame {
+            throws: function.throws.is_some(),
+            ..Frame::new(name, result)
+        });
         self.known.clear();
         self.block(body);
         self.frames.pop();
@@ -386,7 +424,10 @@ impl<'a> Checker<'a> {
             None => self.common.nothing,
         };
         let name = format!("the constructor of {}", self.text(class.name));
-        self.frames.push(Frame::new(name, Some(result)));
+        self.frames.push(Frame {
+            throws: constructor.throws.is_some(),
+            ..Frame::new(name, Some(result))
+        });
         self.in_constructor = true;
         self.base_called = false;
         self.known.clear();

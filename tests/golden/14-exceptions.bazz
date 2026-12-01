@@ -1,0 +1,112 @@
+// Exceptions: catching what the library throws, catching by base class,
+// finally on every way out, defer while an exception unwinds, throwing
+// again, the try expression, and OrThrow.
+
+// A fault of the library needs no `throws`, and can be caught by class.
+function Third(xs: List<Int>) Int {
+  try {
+    return xs[2]
+  } catch (e: IndexError) {
+    Console.WriteLine("caught IndexError: {e.Message}")
+    return -1
+  }
+}
+Console.WriteLine(Third([1, 2, 3]))
+Console.WriteLine(Third([1]))
+
+// `catch (e: Error)` takes every exception: Error is the base class.
+var zero = 0
+try {
+  Console.WriteLine(10 / zero)
+} catch (e: Error) {
+  Console.WriteLine("caught {typeof(e).Name}, derived from {typeof(e).Base}: {e}")
+}
+
+// The first catch that fits wins; `finally` runs either way.
+function Classify(k: Int) String {
+  try {
+    if k == 0 { return "{[1][k + 1]}" }
+    if k == 1 { return "{100 / (k - 1)}" }
+    return "fine"
+  } catch (e: DivideByZeroError) {
+    return "divide"
+  } catch (e: IndexError) {
+    return "index"
+  } finally {
+    Console.WriteLine("finally for {k}")
+  }
+}
+Console.WriteLine(Classify(0))
+Console.WriteLine(Classify(1))
+Console.WriteLine(Classify(2))
+
+// A function that throws says so with `throws`.
+function Load(path: String) String throws {
+  defer Console.WriteLine("Load closes \"{path}\"")
+  if path == "" {
+    throw new FormatError("the path is empty")
+  }
+  return "contents of {path}"
+}
+
+// Deferred calls run while the exception unwinds, after the finally
+// blocks inside the function.
+function LoadBoth(first: String, second: String) String throws {
+  defer Console.WriteLine("LoadBoth is done")
+  try {
+    return Load(first) + " / " + Load(second)
+  } finally {
+    Console.WriteLine("finally in LoadBoth")
+  }
+}
+
+try {
+  Console.WriteLine(LoadBoth("a.txt", ""))
+} catch (e: FormatError) {
+  Console.WriteLine("caught: {e}")
+}
+
+// `throw` alone throws again what the catch caught.
+function Retry(path: String) String throws {
+  try {
+    return Load(path)
+  } catch (e: Error) {
+    Console.WriteLine("Retry gives up on {e.Message}")
+    throw
+  }
+}
+
+// The try expression turns an exception into a result.
+var text, err = try Retry("")
+if err != null {
+  Console.WriteLine("err = {err}")
+} else {
+  Console.WriteLine(text)
+}
+var q, divideErr = try 7 / zero
+Console.WriteLine("divideErr = {divideErr}")
+Console.WriteLine((try 7 / 2).OrElse(0))
+
+// A result from `try` works with .Try() like any other.
+function LoadLength(path: String) (Int, Error) {
+  var contents = (try Load(path)).Try()
+  return contents.Length, null
+}
+Console.WriteLine(LoadLength("b.txt"))
+Console.WriteLine(LoadLength(""))
+
+// OrThrow throws an Error that wraps the one of the result.
+try {
+  var port = Int.Parse("http").OrThrow("reading the port")
+  Console.WriteLine(port)
+} catch (e: Error) {
+  Console.WriteLine(e)
+  Console.WriteLine("inner: {e.Inner}")
+}
+
+// You can throw a built-in exception yourself.
+try {
+  throw new SwitchError("no such mode")
+} catch (e: SwitchError) {
+  Console.WriteLine("{typeof(e).Name}: {e.Message}")
+}

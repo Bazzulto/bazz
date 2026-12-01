@@ -1,5 +1,5 @@
 //! Statements: `var`, assignment, `if`, loops, `return`, and a call on a
-//! line of its own.
+//! line of its own. `throw` and `try` are in `exceptions.rs`.
 //!
 //! Entry points: `Checker::statement` and `Checker::block`.
 //!
@@ -16,10 +16,10 @@ use bazz_syntax::span::Span;
 use crate::symbols::SymbolKind;
 use crate::types::{Type, TypeId};
 
-use super::narrowing::{intersect, leaves};
+use super::narrowing::{intersect, leaves, statement_leaves};
 use super::report::{a, Place};
 use super::signatures::Guard;
-use super::Checker;
+use super::{Checker, Exit};
 
 impl Checker<'_> {
     /// A block. Its statements run one after the other, so what is known
@@ -72,7 +72,7 @@ impl Checker<'_> {
                 let before = self.known.clone();
                 let (when_true, _) = self.condition(condition);
                 self.apply(&when_true);
-                self.block(body);
+                self.loop_body(body);
                 self.known = before;
             }
             StatementKind::For {
@@ -84,12 +84,35 @@ impl Checker<'_> {
                 self.for_variables(*index, *variable, iterable);
                 self.forget_assigned_in(body);
                 let before = self.known.clone();
-                self.block(body);
+                self.loop_body(body);
                 self.known = before;
             }
-            StatementKind::Return(values) => self.return_statement(values, statement.span),
+            StatementKind::Return(values) => {
+                self.leaves_finally(statement.span, "`return`", false);
+                self.return_statement(values, statement.span)
+            }
             StatementKind::Block(block) => self.block(block),
-            StatementKind::Break | StatementKind::Continue | StatementKind::Import(_) => {}
+            StatementKind::Break => self.leaves_finally(statement.span, "`break`", true),
+            StatementKind::Continue => self.leaves_finally(statement.span, "`continue`", true),
+            StatementKind::Throw(value) => self.throw_statement(value.as_ref(), statement.span),
+            StatementKind::Try {
+                body,
+                catches,
+                finally,
+            } => self.try_statement(body, catches, finally.as_ref()),
+            StatementKind::Import(_) => {}
+        }
+    }
+
+    /// The body of a loop: a `break` or `continue` inside it stays inside
+    /// a `finally` around the loop (E0076).
+    fn loop_body(&mut self, body: &Block) {
+        if let Some(frame) = self.frames.last_mut() {
+            frame.exits.push(Exit::Loop);
+        }
+        self.block(body);
+        if let Some(frame) = self.frames.last_mut() {
+            frame.exits.pop();
         }
     }
 
@@ -185,10 +208,16 @@ impl Checker<'_> {
             return;
         }
         let (error, values) = names.split_last().expect("two names or more");
+        // `try a / b` reaches as far right as it can, so a method after it
+        // needs it in parentheses: `(try a / b).OrElse(0)`.
+        let receiver = match &value.kind {
+            ExpressionKind::Try(_) => format!("({})", self.text(value.span)),
+            _ => self.text(value.span).to_string(),
+        };
         let fallback = match values {
             [_] => self
                 .default_value(elements[0])
-                .map(|default| format!("{}.OrElse({default})", self.text(value.span))),
+                .map(|default| format!("{receiver}.OrElse({default})")),
             _ => None,
         };
         let guard = Guard {
@@ -232,6 +261,7 @@ impl Checker<'_> {
         let name = match &call.kind {
             ExpressionKind::Call { callee, .. } => format!("{}(...)", self.text(callee.span)),
             ExpressionKind::New { ty, .. } => format!("new {}(...)", self.text(ty.span)),
+            ExpressionKind::Try(_) => self.short(call.span).unwrap_or("try ...").to_string(),
             _ => return,
         };
         if !self.context.program.types.is_result(ty) {
@@ -265,14 +295,8 @@ impl Checker<'_> {
         if let Some(else_branch) = else_branch {
             self.statement(else_branch);
         }
-        let then_leaves = leaves(then_block, &|expression| self.is_panic(expression));
-        let else_leaves = else_branch.is_some_and(|branch| {
-            let block = Block {
-                statements: vec![branch.clone()],
-                span: branch.span,
-            };
-            leaves(&block, &|expression| self.is_panic(expression))
-        });
+        let then_leaves = leaves(then_block);
+        let else_leaves = else_branch.is_some_and(statement_leaves);
         // After the `if`, what holds on every path that reaches it. A
         // branch that always leaves does not reach it.
         self.known = match (then_leaves, else_leaves) {

@@ -1,0 +1,5 @@
+uncaught IndexError: index 7 is outside the list, whose length is 2
+  at Inventory.Take (15-uncaught-exception.bazz:9:16)
+  at a lambda (15-uncaught-exception.bazz:17:40)
+  at Restock (15-uncaught-exception.bazz:17:18)
+  at the script (15-uncaught-exception.bazz:25:19)

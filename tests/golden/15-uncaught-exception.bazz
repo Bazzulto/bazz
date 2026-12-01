@@ -1,0 +1,26 @@
+// An exception nobody catches. Every `finally` and deferred call on its
+// way out runs, then the program stops and prints the class of the
+// exception, its message, and the calls it went through, innermost first.
+class Inventory {
+  counts: List<Int> = [3, 5]
+
+  public function Take(slot: Int) Int {
+    defer Console.WriteLine("Take({slot}) leaves")
+    var left = counts[slot] - 1
+    counts[slot] = left
+    return left
+  }
+}
+
+function Restock(inventory: Inventory, slots: List<Int>) List<Int> {
+  try {
+    return slots.Map(slot => inventory.Take(slot))
+  } finally {
+    Console.WriteLine("Restock is done")
+  }
+}
+
+var shop = new Inventory()
+Console.WriteLine(Restock(shop, [0, 1]))
+Console.WriteLine(Restock(shop, [1, 7]))
+Console.WriteLine("never printed")

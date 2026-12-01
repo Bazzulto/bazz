@@ -123,29 +123,54 @@ impl Checker<'_> {
         &mut self,
         parameters: &[Parameter],
         result: Option<&bazz_syntax::ast::Type>,
+        throws: Option<Span>,
         body: &LambdaBody,
         expected: Option<TypeId>,
         span: Span,
     ) -> TypeId {
         self.lambdas.push(span);
-        let ty = self.lambda_body(parameters, result, body, expected, span);
+        let ty = self.lambda_body(parameters, result, throws, body, expected, span);
         self.lambdas.pop();
         ty
+    }
+
+    /// The frame a lambda's body is checked in. Whether the lambda may
+    /// throw (spec chapter 10, "Lambdas"): when it is marked `throws`,
+    /// yes; when it goes where a function that does not throw is
+    /// expected, no; anywhere else it throws exactly when its body does,
+    /// which `threw` records.
+    fn lambda_frame(
+        &self,
+        declared: Option<TypeId>,
+        written: bool,
+        throws: Option<Span>,
+        expected: Option<&Type>,
+    ) -> Frame {
+        let expected_not_to_throw = matches!(expected, Some(Type::Function { throws: false, .. }));
+        Frame {
+            written,
+            throws: throws.is_some(),
+            infers_throws: throws.is_none() && !expected_not_to_throw,
+            ..Frame::new("this lambda".into(), declared)
+        }
     }
 
     fn lambda_body(
         &mut self,
         parameters: &[Parameter],
         result: Option<&bazz_syntax::ast::Type>,
+        throws: Option<Span>,
         body: &LambdaBody,
         expected: Option<TypeId>,
         span: Span,
     ) -> TypeId {
         let expected = expected.map(|ty| self.context.program.types.non_null(ty));
-        let (hints, expected_result) = match expected.map(|ty| self.get(ty)) {
+        let expected_type = expected.map(|ty| self.get(ty));
+        let (hints, expected_result) = match expected_type.clone() {
             Some(Type::Function {
                 parameters: hints,
                 result,
+                ..
             }) if hints.len() == parameters.len() => {
                 (hints.into_iter().map(Some).collect(), Some(result))
             }
@@ -176,7 +201,8 @@ impl Checker<'_> {
                     self.set_symbol_type(parameter.name, unknown);
                 }
                 let known = std::mem::take(&mut self.known);
-                self.frames.push(Frame::new("this lambda".into(), None));
+                let frame = self.lambda_frame(None, true, throws, None);
+                self.frames.push(frame);
                 match body {
                     LambdaBody::Expression(body) => {
                         self.expression(body, None);
@@ -219,14 +245,11 @@ impl Checker<'_> {
         // A check for null outside says nothing inside: the lambda may run
         // later, when the variable has changed.
         let known = std::mem::take(&mut self.known);
+        let frame = self.lambda_frame(declared, written, throws, expected_type.as_ref());
+        self.frames.push(frame);
         let result = match body {
             LambdaBody::Expression(body) => {
-                self.frames.push(Frame {
-                    written,
-                    ..Frame::new("this lambda".into(), declared)
-                });
                 let ty = self.expression(body, declared);
-                self.frames.pop();
                 match declared {
                     Some(declared) if self.get(declared) != Type::Nothing => {
                         self.expect(ty, declared, body, Place::Return);
@@ -236,19 +259,17 @@ impl Checker<'_> {
                 }
             }
             LambdaBody::Block(block) => {
-                self.frames.push(Frame {
-                    written,
-                    ..Frame::new("this lambda".into(), declared)
-                });
                 self.block(block);
-                let frame = self.frames.pop().expect("the lambda's frame");
-                declared.or(frame.returned).unwrap_or(self.common.nothing)
+                let returned = self.frames.last().and_then(|frame| frame.returned);
+                declared.or(returned).unwrap_or(self.common.nothing)
             }
         };
+        let frame = self.frames.pop().expect("the lambda's frame");
         self.known = known;
         self.intern(Type::Function {
             parameters: types,
             result,
+            throws: frame.throws || frame.threw,
         })
     }
 }

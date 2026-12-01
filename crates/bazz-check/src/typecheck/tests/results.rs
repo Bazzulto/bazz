@@ -82,15 +82,15 @@ error[E0015]: `.Try()` is used in a function that does not return an Error
 6 |   return Divide(n, 2).Try()
   |                       ^^^^^ Half returns Int, so there is no Error to pass back
   |
-  = help: make Half return (Int, Error), or handle the Error here with .OrElse(...) or .OrPanic(...)
+  = help: make Half return (Int, Error), or handle the Error here with .OrElse(...) or .OrThrow(...)
 "
     );
     assert_eq!(with_divide("var n = Divide(1, 2).Try()\n"), ["E0015"]);
 }
 
 #[test]
-fn or_else_or_panic_and_map_error_have_their_types() {
-    let source = format!("{DIVIDE}var x = Divide(1, 0).OrElse(-1)\nvar y = Divide(4, 2).OrPanic(\"bad\")\nvar z = Divide(1, 0).MapError(e => new Error(\"calc: \" + e.Message))\n");
+fn or_else_or_throw_and_map_error_have_their_types() {
+    let source = format!("{DIVIDE}var x = Divide(1, 0).OrElse(-1)\nvar y = Divide(4, 2).OrThrow(\"bad\")\nvar z = Divide(1, 0).MapError(e => new Error(\"calc: \" + e.Message))\n");
     assert_eq!(script_codes(&source), OK);
     assert_eq!(type_of(&source, "Divide(1, 0).OrElse(-1)"), "Int");
     assert_eq!(
@@ -121,11 +121,11 @@ fn a_fallible_constructor_gives_a_result() {
 }
 
 #[test]
-fn or_panic_works_on_a_bare_error_too() {
-    let source = "function Save() Error { return null }\nSave().OrPanic(\"cannot save\")\n";
+fn or_throw_works_on_a_bare_error_too() {
+    let source = "function Save() Error { return null }\nSave().OrThrow(\"cannot save\")\n";
     assert_eq!(script_codes(source), Vec::<&str>::new());
     assert_eq!(
-        type_of(source, "Save().OrPanic(\"cannot save\")"),
+        type_of(source, "Save().OrThrow(\"cannot save\")"),
         "nothing"
     );
 }
@@ -148,7 +148,7 @@ error[E0015]: `.Try()` is used in a lambda that does not declare an Error result
 5 | var f = (n: Int) => Divide(n, 2).Try()
   |                                  ^^^^^ this lambda does not write its result
   |
-  = help: write the result after the parameters, such as `(x: Int) (Int, Error) => ...`, or handle the Error here with .OrElse(...) or .OrPanic(...)
+  = help: write the result after the parameters, such as `(x: Int) (Int, Error) => ...`, or handle the Error here with .OrElse(...) or .OrThrow(...)
 "
     );
 }

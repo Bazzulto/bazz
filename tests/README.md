@@ -33,8 +33,9 @@ Programs `01` to `08` were written while the language was designed, and their
 expected output follows the spec.
 
 - `01` to `04`, `06` and `07` run and print.
-- `05-try-orelse-orpanic` prints five lines, then panics on purpose at line
-  28. Its `.err` holds the expected panic message.
+- `05-try-orelse-orthrow` prints five lines, then throws on purpose at
+  line 29 with `.OrThrow`, and nothing catches it. Its `.err` holds the
+  uncaught exception and its stack trace.
 - `08-compile-checks` is broken on purpose. It prints nothing; its `.err`
   holds eight diagnostics in the [STYLE.md](../STYLE.md#the-format) format.
 - `09-type-checks` is broken on purpose: nullable types, numbers, `const`,
@@ -47,15 +48,40 @@ expected output follows the spec.
   sized numbers, characters, enums and `switch`, `base` on an abstract
   method, accessor visibility, object initializers and a format template.
   Ten errors and two warnings.
+- `12-members-and-values` runs and prints: enums with methods and
+  `FromInt`, struct copies and equality, properties of the three shapes,
+  an indexer, `switch`, a generic class and `typeof(T)`, a class of your
+  own in `for`, a `static readonly` field, `params`, `defer`, the Int to
+  Float conversion, sized numbers, Ranges and `String.Format`. Its output
+  was checked line by line against the spec.
+- `13-construction-order` prints the order in which an object is built,
+  `typeof(T)` in a generic base and a generic function, and closures made
+  in a loop, then throws on purpose: a base constructor calls an override
+  that reads a field not set yet. Its `.err` holds the `UnsetFieldError`
+  of spec chapter 10, with its stack trace.
+- `14-exceptions` runs and prints: a built-in exception caught by its
+  class, `catch (e: Error)` taking every class, `finally` on a normal and
+  on an exceptional way out, deferred calls while an exception unwinds,
+  `throw` alone, the `try` expression and `.Try()` on its result, and
+  `.OrThrow` with its `Inner`.
+- `15-uncaught-exception` prints, then throws an `IndexError` nobody
+  catches, through a lambda that `Map` calls: the deferred call and the
+  `finally` on its way run first. Its `.err` holds the stack trace.
+- `16-throws-checks` is broken on purpose: one mistake for each
+  diagnostic of exceptions, E0071 to E0076.
+- `17-call-stack-full` recurses without end, inside a `try`: the fatal
+  error of a full call stack, which no `catch` takes and no `finally`
+  sees. Its `.err` holds the trace, cut to its two ends.
+- `18-error-classes` runs and prints: error classes of your own, derived
+  from `Error`, from one of yours and from `IndexError`, with fields,
+  methods and a `ToString`, caught by their class and by a base, and
+  carried by `try` and `.OrThrow`.
 
 Diagnostics are printed in source order, errors and warnings mixed, with a
-blank line between two diagnostics. The `.err` files of `08` to `11` were
-rendered with `Diagnostic::render`, not typed by hand.
+blank line between two diagnostics. The `.err` files of `08` to `11` and
+`16` were rendered with `Diagnostic::render`, not typed by hand.
 
-Not implemented yet: running a program. `bazz run` checks it, prints the
-diagnostics, and stops there. Until it can run programs, the test that
-runs them all is marked `#[ignore]`; `cargo test -- --ignored` runs it
-anyway. Three tests do run today:
+The harness runs four tests:
 
 1. every `.bazz` has its `.out`;
 2. `bazz check` prints, for each program, exactly the diagnostics of its
@@ -64,8 +90,20 @@ anyway. Three tests do run today:
    phase is left out of the comparison; a program without `.err` must get
    none;
 3. a program that prints nothing and whose `.err` holds only implemented
-   codes (today `09-type-checks`, `10-literal-errors` and
-   `11-feature-checks`) runs, and its stderr must be exactly the `.err`.
+   codes (today `09-type-checks`, `10-literal-errors`,
+   `11-feature-checks` and `16-throws-checks`) runs, and its stderr must
+   be exactly the `.err`;
+4. every program runs with `bazz run`, and the three checks above hold:
+   stdout, stderr and the exit status. A program whose `.err` expects a
+   code of a later checker phase is left out until that phase lands.
+   Today that is `08-compile-checks`, which needs E0013 from phase D
+   (flow analysis).
+
+`crates/bazz-vm` also runs every program that does not fail to compile
+with a heap that collects before every allocation, to catch a value the
+interpreter forgot to keep alive (docs/05-interpreter.md, "The roots").
+That includes the programs that end with an uncaught exception or a fatal
+error.
 
 ## Writing the expected output
 

@@ -1,0 +1,47 @@
+error[E0071]: `Read(...)` can throw, and nothing here handles it
+ --> 16-throws-checks.bazz:8:10
+  |
+8 |   return Read("a.txt")
+  |          ^^^^^^^^^^^^^ `Read` is marked `throws`
+  |
+  = help: mark `Load` with `throws`, catch it with `try { ... } catch (e: Error) { ... }`, or write `try Read("a.txt")` to get a result
+
+error[E0072]: `throw` alone is used outside a `catch` block
+  --> 16-throws-checks.bazz:13:3
+   |
+13 |   throw
+   |   ^^^^^ there is no caught exception to throw again
+   |
+   = help: throw an Error: `throw new Error("...")`; `throw` alone works only inside `catch`
+
+error[E0073]: `catch` names a String, which is not an Error
+  --> 16-throws-checks.bazz:19:13
+   |
+19 | } catch (e: String) {
+   |             ^^^^^^ only an Error, or one of its classes, can be thrown
+   |
+   = help: catch `Error`, or one of its classes, such as `IndexError`
+
+error[E0074]: this `catch` of IndexError can never run
+  --> 16-throws-checks.bazz:26:13
+   |
+26 | } catch (e: IndexError) {
+   |             ^^^^^^^^^^ an earlier `catch (Error)` already takes every IndexError
+   |
+   = help: put the more specific `catch` first, or remove this one
+
+error[E0075]: `Name` is marked `throws`, but `Store.Name` is not
+  --> 16-throws-checks.bazz:35:42
+   |
+35 |   public override function Name() String throws { return "disk" }
+   |                                          ^^^^^^ code that calls `Store.Name` does not expect an exception
+   |
+   = help: remove `throws` and handle the exception inside `Name`, or mark `Store.Name` `throws` too
+
+error[E0076]: `return` cannot leave a `finally` block
+  --> 16-throws-checks.bazz:43:5
+   |
+43 |     return 2
+   |     ^^^^^^^^ this would jump out of the `finally`
+   |
+   = help: a `finally` always runs to its end; move this out of the `finally`

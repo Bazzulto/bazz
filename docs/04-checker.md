@@ -392,7 +392,7 @@ flowchart TD
     condition["if nick == null"] --> then["then: nick is null"]
     condition --> otherwise["else: nick is not null"]
     then --> leaves{"does the block always leave?"}
-    leaves -->|"yes: return, break, continue, Panic"| after["after the if: nick is not null"]
+    leaves -->|"yes: return, break, continue, throw"| after["after the if: nick is not null"]
     leaves -->|no| unknown["after the if: only what both paths agree on"]
 ```
 
@@ -402,6 +402,77 @@ Only local variables and parameters narrow, and only when nothing can
 change them out of sight: a field could be changed by any call, and a
 variable assigned inside a lambda whenever the lambda runs
 (`unstable.rs`).
+
+### Exceptions and the throws rule
+
+`exceptions.rs` checks spec chapter 10. Its main job is one rule: code
+that can throw (a call of a function marked `throws`, a function value of
+a throwing type, a library method such as `Map` given one, or `throw`)
+must be somewhere that handles the exception, or it is E0071.
+
+```bazz
+function Load() String {
+  return Read("a.txt")     // E0071, unless Load is marked `throws`
+}
+```
+
+"Somewhere that handles it" is a property of the place, and the checker
+walks the code in order, so it keeps it in the `Frame` of the function
+being checked, the same frame `return` and `.Try()` look at:
+
+- `throws` is set for a function, constructor or lambda marked `throws`,
+  and for the script;
+- `covered` counts the `try` blocks with a `catch (e: Error)`, and the
+  `try` expressions, around the code;
+- `infers_throws` marks a lambda that may find out it throws: when its
+  body has code that can throw and nothing handles it, it sets `threw`,
+  and its function type gets `throws`.
+
+```mermaid
+flowchart TD
+    call["code that can throw"] --> covered{"covered > 0?"}
+    covered -->|yes| fine["handled"]
+    covered -->|no| marked{"frame.throws?"}
+    marked -->|yes| fine
+    marked -->|no| infers{"a lambda that infers?"}
+    infers -->|yes| threw["threw = true: the lambda's type throws"]
+    infers -->|no| e0071["E0071"]
+```
+
+Each lambda has a frame of its own, so a lambda written inside a `try`
+block is not covered by it: it may run after the `try` has ended. A
+`catch` block and a `finally` block are checked outside the `try`'s
+cover, for the same reason the spec gives: a `try` takes only what its
+block throws.
+
+`throws` is part of a `Signature` and of a function type, `Type::Function {
+throws }`, and `relations.rs` lets a function that does not throw fit
+where one that may is expected. The library's methods that take a
+function give it a type that may throw, and set `Callee::rethrows`; after
+the arguments of a call are checked, `call_throws` looks at their types to
+see whether the call can throw.
+
+The same file checks the rest of the chapter: the type of a `catch`
+(E0073), a `catch` after one that already takes its class (E0074), `throw`
+alone outside a `catch` (E0072, with `Frame::catching`), and a `return`,
+`break`, `continue` or `.Try()` that would leave a `finally` (E0076, with
+`Frame::exits`, a stack of the loops and `finally` blocks around the code).
+`classes.rs` and `implementations.rs` report an override or an interface
+method that adds `throws` (E0075). The built-in exceptions, such as
+`IndexError`, are library types, `Type::BuiltinError`, that fit `Error`.
+
+A class of your own may derive from `Error` or from a built-in class.
+`hierarchy.rs` takes them as base classes, and `Program::base_of` gives a
+built-in class its base, `Error`, so `derives_from` walks from your class
+up to `Error`. With that, the rest follows the rules of any class: a
+class fits `Error` when it derives from it (`relations.rs`), its objects
+have the members of `Error` (`members.rs`), `base(message)` calls the
+constructor of `Error` (`constructors.rs`), and a `catch` takes it.
+
+The `try` expression gives a result: `(T, Error)`, the values of a tuple
+with an Error after them, `Error?` for a call that gives nothing, or the
+same result for a result. So everything chapter 9 checks on results,
+E0012 and E0037 included, works on it unchanged.
 
 ### The type of every expression
 
@@ -423,8 +494,9 @@ will read these tables instead of working the types out again.
 
 Bazz has no loose globals: the library is the namespace `Bazzulto`, which
 every file imports implicitly, as the last step of lookup. Its types
-(`Object`, `Int`, `String`, `List`, `Error`, `Console`, `Runtime` and the
-others) are symbols of kind `BuiltinType`, in `Program::library`. Their
+(`Object`, `Int`, `String`, `List`, `Error` and its classes, `Console`,
+`Debug` and the others) are symbols of kind `BuiltinType`, in
+`Program::library`. Their
 members, static ones such as `Console.WriteLine` and `Int.Parse` and the
 members of values such as `Length`, `Map` and `OrElse`, are listed in one
 place, `library.rs`. The rest of the checker asks it for a member and
@@ -446,6 +518,14 @@ fitting them and inferring with them work as for any interface. A List, a
 String and a Range are `IEnumerable` of their elements:
 `relations.rs` gives them that interface as a base.
 
+The enums of the library are declared the same way, by `library_enums`,
+from the table `LIBRARY_ENUMS`, and each row says whether its enum is
+open: one a later version may give more values (spec chapter 13). The flag
+is `ClassInfo::is_open`. Bazz has no syntax for it, so only the library
+sets it. The v1 library declares no enum yet; the unit tests add two of
+their own, `TestOpenKind` and `TestClosedSide`, so the rule is tested
+already.
+
 ### Overloads
 
 Phase A cannot compare parameter types, which are only known after phase
@@ -466,7 +546,7 @@ way.
 a Byte), and keeps arithmetic between equal types. `properties.rs` checks
 the accessors of properties and indexers, and who may assign them.
 `switch.rs` checks the patterns of a `switch` and the enum values it leaves
-out, and `enums.rs` the values of each enum. `initializers.rs` checks
+out (W0011), or, over an open library enum, that it has a `_` (E0077), and `enums.rs` the values of each enum. `initializers.rs` checks
 `new T { ... }`, including the fields that would get no value (E0068), and
 `format.rs` the placeholders of a format template known at compile time
 (E0069). A constant expression such as `MAX * 2` adapts to a sized type
@@ -485,8 +565,15 @@ name means. The checker does not write them into the syntax tree. It fills
 
 | Table | Key | Value |
 |-------|-----|-------|
-| `resolutions` | the file and span of a name | its `SymbolId` |
+| `resolutions` | the file and span of a name | its `SymbolId`; for a call, the overload chosen |
 | `written_types` | the file and span of a written type | its `TypeId` |
+| `expression_types` | the file and span of an expression | its `TypeId` |
+| `constructor_calls` | the file and span of a `new C(...)`, or of the word `base` | the position of the constructor chosen, in source order |
+| `type_arguments` | the file and span of a call of a generic function or method | its type arguments, written or inferred |
+
+A constructor has no name, so the overload a `new` chooses cannot go in
+`resolutions`; `constructor_calls` holds it instead. The interpreter
+([docs/05-interpreter.md](05-interpreter.md)) reads them all.
 
 A declaration is in `resolutions` too, under its own name, so the span of
 any name, used or declared, leads to its symbol.
@@ -553,6 +640,13 @@ The tree stays exactly what the parser built.
 | E0066 | a `switch` pattern that is not a constant, an enum value or `_` | C |
 | E0068 | an object initializer leaves a field with no value | C |
 | E0069 | a placeholder with no argument in a known format template | C |
+| E0071 | code that can throw where nothing handles the exception | C |
+| E0072 | `throw` alone outside a `catch` | C |
+| E0073 | a `catch` of a type that is not an Error | C |
+| E0074 | a `catch` that can never run | C |
+| E0075 | an override or interface implementation that adds `throws` | C |
+| E0076 | a jump out of a `finally` | C |
+| E0077 | a `switch` on an open library enum with no `_` | C |
 | W0001 | a file's namespace does not match its folder | A |
 | W0002 | an import is never used | B |
 | W0003 | `internal` on a top-level declaration | A |
@@ -588,13 +682,14 @@ The golden programs in [tests/golden/](../tests/golden/) are checked too.
 `bazz check` must print exactly the diagnostics of their `.err` files
 whose codes are implemented, so `01` to `07` check without a word, and a
 program whose mistakes are all found by the stages built so far (today,
-`09-type-checks`, `10-literal-errors` and `11-feature-checks`) must print
-exactly its `.err`.
+`09-type-checks`, `10-literal-errors`, `11-feature-checks` and
+`16-throws-checks`) must print exactly its `.err`.
 The tests of phase C are in `typecheck/tests/`, one file per topic.
 
 The rules the checker implements are in spec chapters
 [3](../spec/03-types.md), [4](../spec/04-declarations.md),
 [5](../spec/05-statements-and-expressions.md),
 [6](../spec/06-classes.md), [7](../spec/07-generics.md),
-[8](../spec/08-anonymous-types-and-typeof.md), [9](../spec/09-errors.md)
-and [11](../spec/11-namespaces-and-visibility.md).
+[8](../spec/08-anonymous-types-and-typeof.md), [9](../spec/09-errors.md),
+[10](../spec/10-exceptions.md) and
+[11](../spec/11-namespaces-and-visibility.md).

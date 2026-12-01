@@ -433,7 +433,7 @@ impl<'source> Parser<'source> {
     }
 
     /// function = "function" name [ type-parameters ] parameters [ type ]
-    ///            { constraint } [ block ]
+    ///            [ "throws" ] { constraint } [ block ]
     pub(super) fn function(
         &mut self,
         modifiers: &Modifiers,
@@ -453,6 +453,7 @@ impl<'source> Parser<'source> {
             TokenKind::LeftBrace
             | TokenKind::Semicolon { .. }
             | TokenKind::RightBrace
+            | TokenKind::Keyword(Keyword::Throws)
             | TokenKind::EndOfFile => None,
             _ if self.at_word("where") => None,
             TokenKind::Colon => {
@@ -466,6 +467,9 @@ impl<'source> Parser<'source> {
             _ => Some(self.ty()),
         };
 
+        let throws = self
+            .eat(TokenKind::Keyword(Keyword::Throws))
+            .map(|token| token.span);
         let constraints = self.constraints();
 
         let body = match body_rule {
@@ -498,6 +502,7 @@ impl<'source> Parser<'source> {
             type_parameters,
             parameters,
             result,
+            throws,
             constraints,
             body,
             span: self.span_from(start),

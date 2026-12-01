@@ -45,8 +45,8 @@ that need them.
 Bazz v1 templates hold only numbered placeholders, `{0}`, and the literal
 braces `{{` and `}}` ([chapter 5](05-statements-and-expressions.md#formatting)).
 Specifiers after a `:` come later, with `IFormattable`; until then,
-`{0:N2}` is a brace that is not a placeholder (E0069, or a panic for a
-template read while the program runs).
+`{0:N2}` is a brace that is not a placeholder (E0069, or a `FormatError`
+for a template read while the program runs).
 
 ## Concurrency
 

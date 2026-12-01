@@ -30,9 +30,19 @@ fn types_display_as_they_are_written() {
             Type::Function {
                 parameters: vec![int, int],
                 result: int,
+                throws: false,
             },
             "(Int, Int) => Int",
         ),
+        (
+            Type::Function {
+                parameters: vec![string],
+                result: int,
+                throws: true,
+            },
+            "(String) throws => Int",
+        ),
+        (Type::BuiltinError(BuiltinError::Index), "IndexError"),
         (
             Type::Anonymous(vec![("name".into(), string), ("age".into(), int)]),
             "{ name: String, age: Int }",
@@ -54,6 +64,7 @@ fn a_nullable_function_keeps_its_parentheses() {
     let function = table.intern(Type::Function {
         parameters: vec![int],
         result: int,
+        throws: false,
     });
     let nullable = table.intern(Type::Nullable(function));
     assert_eq!(table.display(nullable, &program), "((Int) => Int)?");

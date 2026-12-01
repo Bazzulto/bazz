@@ -72,6 +72,7 @@ impl Walker<'_> {
                 parameters,
                 result,
                 body,
+                ..
             } => {
                 // Like a function, the parameters and a block body share
                 // one scope.
@@ -94,7 +95,9 @@ impl Walker<'_> {
             ExpressionKind::AnonymousObject(fields) | ExpressionKind::DynamicObject(fields) => {
                 self.object_fields(fields)
             }
-            ExpressionKind::Parenthesized(inner) => self.expression(inner),
+            ExpressionKind::Parenthesized(inner) | ExpressionKind::Try(inner) => {
+                self.expression(inner)
+            }
             ExpressionKind::TypeName(ty) => {
                 self.lower(ty);
             }

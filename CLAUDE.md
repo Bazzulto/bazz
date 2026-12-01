@@ -2,8 +2,10 @@
 
 Bazz is the programming language of Bazzulto OS; this repo is its compiler,
 `bazz`, written in Rust (stable, edition 2021, std only, zero dependencies,
-single-threaded, no OS-specific code; it will also be built for
-aarch64-unknown-linux-musl and run inside Bazzulto).
+one thread of execution, no OS-specific code; it will also be built for
+aarch64-unknown-linux-musl and run inside Bazzulto). The one thread that
+runs a program is not the main thread: `bazz-vm` makes it with a stack
+sized from the system's stack limit (`crates/bazz-vm/src/stack.rs`).
 
 ## Map
 
@@ -16,7 +18,11 @@ aarch64-unknown-linux-musl and run inside Bazzulto).
   `hierarchy.rs`, `lookup.rs` and `resolve.rs` (phase B, names), then
   `typecheck.rs` with `typecheck/` (phase C, types); flow is next.
   docs/04-checker.md explains it.
-- `crates/bazz-vm/`: interpreter, later bytecode VM and GC (empty, planned).
+- `crates/bazz-vm/`: the runtime (plan in `src/lib.rs`): `value.rs`,
+  `object.rs`, `heap.rs` (mark-and-sweep GC), `stack.rs` (the size of the
+  program's stack), and `interpreter.rs` with
+  `interpreter/` (step 1, the tree-walker); the bytecode VM is next.
+  docs/05-interpreter.md explains it.
 - `crates/bazz-cli/`: the `bazz` binary; `tests/golden.rs` is the harness.
 - `spec/`: the language reference, 13 numbered chapters, index in
   `README.md`.
@@ -30,8 +36,8 @@ cargo build
 cargo test
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
-cargo test -- --ignored        # golden programs, once `bazz run` works
 cargo run -p bazz-cli -- check tests/golden/08-compile-checks.bazz
+cargo run -p bazz-cli -- run tests/golden/02-classes.bazz
 ```
 
 All four of the first commands must pass before a change is done.

@@ -57,7 +57,7 @@ if err == null {
 var g, err2 = new File("/nope")
 Console.WriteLine("open /nope -> {err2}")
 
-var notes = new LoggedFile("/home/user/notes.txt").OrPanic("cannot open notes")
+var notes = new LoggedFile("/home/user/notes.txt").OrThrow("cannot open notes")
 var lines = notes.data.Split("\n")
 Console.WriteLine("notes has {lines.Count()} lines, first: {lines.First()}")
 

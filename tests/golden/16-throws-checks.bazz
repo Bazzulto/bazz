@@ -1,0 +1,45 @@
+// Mistakes with exceptions, all found before the program runs.
+function Read(path: String) String throws {
+  return path
+}
+
+// Read can throw, and nothing in Load handles it.
+function Load() String {
+  return Read("a.txt")
+}
+
+// `throw` alone throws again what a catch caught: here there is none.
+function Again() throws {
+  throw
+}
+
+// Only an Error, or one of its classes, can be thrown and caught.
+try {
+  Console.WriteLine(Read("b.txt"))
+} catch (e: String) {
+}
+
+// The first catch takes every Error, so the second can never run.
+try {
+  Console.WriteLine(Read("c.txt"))
+} catch (e: Error) {
+} catch (e: IndexError) {
+}
+
+// Code that calls Store.Name does not expect it to throw.
+class Store {
+  public function Name() String { return "store" }
+}
+
+class Disk : Store {
+  public override function Name() String throws { return "disk" }
+}
+
+// A finally always runs to its end.
+function Count() Int {
+  try {
+    return 1
+  } finally {
+    return 2
+  }
+}

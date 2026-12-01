@@ -1,0 +1,165 @@
+// Properties, indexers, enums, structs, switch, generics, defer and
+// iteration over a class of your own.
+enum Color {
+  Red,
+  Green,
+  Blue
+
+  public function ToHex() String {
+    return this switch {
+      Color.Red => "#f00",
+      Color.Green => "#0f0",
+      Color.Blue => "#00f"
+    }
+  }
+}
+
+enum Door { Open = 1, Closed = 4 }
+
+struct Point {
+  public x: Int
+  public y: Int
+
+  public function Describe() String { return "({x}, {y})" }
+}
+
+class Person {
+  public Name: String { get; private set; }
+  public Born: Int { get; }
+  public Age: Int { get; set; }
+
+  public new(name: String, born: Int) {
+    Name = name
+    Born = born
+    Age = 2026 - born
+  }
+
+  public Initial: Char => Name[0]
+
+  public Decade: Int {
+    get { return Born / 10 * 10 }
+  }
+
+  public override function ToString() String {
+    return "{Name} ({Age})"
+  }
+}
+
+class Shelf {
+  books: List<String>
+
+  public new() { this.books = [] }
+
+  public function Add(book: String) { books.Add(book) }
+
+  public this[position: Int]: String {
+    get { return books[position] }
+    set { books[position] = value }
+  }
+}
+
+class Box<T> {
+  public value: T
+
+  public new(value: T) { this.value = value }
+
+  public function Kind() String { return typeof(T).Name }
+}
+
+class Countdown : IEnumerable<Int> {
+  readonly start: Int
+
+  public new(start: Int) { this.start = start }
+
+  public function GetEnumerator() IEnumerator<Int> {
+    return new CountdownWalk(start)
+  }
+}
+
+class CountdownWalk : IEnumerator<Int> {
+  next: Int
+
+  public new(start: Int) { this.next = start + 1 }
+
+  public function MoveNext() Bool {
+    next -= 1
+    return next > 0
+  }
+
+  public Current: Int => next
+}
+
+class Config {
+  public static readonly GREETING: String = Greeting()
+
+  static function Greeting() String {
+    Console.WriteLine("computing the greeting")
+    return "hello"
+  }
+}
+
+function Sum(params numbers: List<Int>) Int {
+  return numbers.Reduce(0, (total, n) => total + n)
+}
+
+function Steps() {
+  defer Console.WriteLine("deferred first, runs last")
+  defer Console.WriteLine("deferred second, runs first")
+  Console.WriteLine("body")
+}
+
+var c = Color.Green
+Console.WriteLine("{c} {c.ToInt()} {Color.Blue.ToHex()} {typeof c}")
+var d, err = Color.FromInt(2)
+if err == null { Console.WriteLine("{d} {err}") }
+Console.WriteLine(Door.FromInt(7).OrElse(Door.Open))
+Console.WriteLine("{Door.Closed.ToInt()}")
+
+var a = new Point { x = 1, y = 2 }
+var b = a
+b.x = 10
+Console.WriteLine("{a.Describe()} {b.Describe()} {a == new Point { x = 1, y = 2 }} {a}")
+
+var ana = new Person("Ana", 1996)
+ana.Age += 1
+Console.WriteLine("{ana} {ana.Initial} {ana.Decade} {ana.Name}")
+
+var shelf = new Shelf()
+shelf.Add("Dune")
+shelf[0] = "Emma"
+Console.WriteLine(shelf[0])
+
+var size = 2 switch {
+  0 => "empty",
+  1 => "one",
+  _ => "many"
+}
+Console.WriteLine(size)
+
+var box = new Box<Int>(42)
+Console.WriteLine("{box.value} {box.Kind()} {typeof box}")
+
+for n in new Countdown(3) {
+  Console.WriteLine("countdown {n}")
+}
+for i, w in ["a", "b"] {
+  Console.WriteLine("{i}: {w}")
+}
+for ch in "hi" {
+  Console.WriteLine(ch)
+}
+
+Console.WriteLine(Config.GREETING)
+Console.WriteLine(Config.GREETING)
+Console.WriteLine("{Sum(1, 2, 3)} {Sum()} {Sum([4, 5])}")
+Steps()
+
+var f: Float = 3
+Console.WriteLine("{f} {7 / 2} {7.0 / 2} {(-2.9).ToInt()} {'b'.Code}")
+var level: Byte = 200
+Console.WriteLine("{level} {typeof level} {(0..24).Count} {(0..24).Contains(12)}")
+Console.WriteLine(String.Format("\{0} has \{1} items", "cart", 3))
+Console.WriteLine((1, "a") == (1, "a"))
+Console.WriteLine(new { x = 1, y = 2 } == new { x = 1, y = 2 })
+Console.WriteLine(typeof(Object).Base)
+Console.WriteLine(typeof(List<Int>).Name)

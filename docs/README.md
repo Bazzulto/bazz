@@ -11,9 +11,11 @@ that answers it in practice.
    recovers from mistakes.
 4. [The checker](04-checker.md): how names find their declarations across
    files, namespaces and imports, and how types are worked out and checked.
+5. [The interpreter](05-interpreter.md): how a checked program runs, and
+   how the garbage collector frees what it no longer needs.
 
-Pages for the next stages (interpreter, virtual machine) are added when
-each stage is built.
+The page for the next stage (the bytecode virtual machine) is added when
+it is built.
 
 Words in **bold** the first time they appear are defined in the
 [glossary](glossary.md).

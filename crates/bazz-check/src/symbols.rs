@@ -103,6 +103,11 @@ pub struct ClassInfo {
     pub interfaces: Vec<SymbolId>,
     /// A struct: a value type, which neither inherits nor is inherited.
     pub is_struct: bool,
+    /// An open enum: one the library may give more values in a later
+    /// version, so a `switch` over it needs a `_` arm (spec chapter 13,
+    /// "Open and closed enums"). Only the library sets it; every enum you
+    /// declare is closed.
+    pub is_open: bool,
 }
 
 /// A namespace: every file that starts with the same `namespace` line.
@@ -148,6 +153,16 @@ pub struct Program {
     /// "Overloading"), keyed by the first one, which is the one name lookup
     /// finds. Each list holds the first one too, in source order.
     pub overloads: HashMap<SymbolId, Vec<SymbolId>>,
+    /// The constructor each `new C(...)` and `base(...)` calls, keyed by
+    /// the site of the `new` expression or of the word `base`: its
+    /// position among the constructors of the class, in source order. A
+    /// constructor has no name, so it cannot go in `resolutions`.
+    pub constructor_calls: HashMap<Site, usize>,
+    /// The type arguments of each call of a generic function or method of
+    /// the program, written or inferred, in the order of its type
+    /// parameters, keyed by the site of the call: `Int` for
+    /// `Describe(42)` with `function Describe<T>(value: T)`.
+    pub type_arguments: HashMap<Site, Vec<TypeId>>,
 }
 
 impl Program {
@@ -164,12 +179,15 @@ impl Program {
             symbol_types: HashMap::new(),
             signatures: HashMap::new(),
             overloads: HashMap::new(),
+            constructor_calls: HashMap::new(),
+            type_arguments: HashMap::new(),
         };
         for name in crate::typecheck::LIBRARY_TYPES {
             let id = program.add(builtin(name, SymbolKind::BuiltinType));
             program.library.insert(name, id);
         }
         crate::typecheck::library_interfaces(&mut program);
+        crate::typecheck::library_enums(&mut program);
         program.library_namespace = program.add_namespace("Bazzulto");
         let declarations = program
             .library
@@ -302,17 +320,44 @@ impl Program {
     }
 
     /// Is `class` the class `ancestor`, or derived from it? This is what
-    /// `protected` asks. It follows base classes only: interfaces have no
-    /// protected members.
+    /// `protected` asks, and what a `catch` asks of an exception. It
+    /// follows base classes only: interfaces have no protected members.
     pub fn derives_from(&self, class: SymbolId, ancestor: SymbolId) -> bool {
         let mut current = Some(class);
         while let Some(id) = current {
             if id == ancestor {
                 return true;
             }
-            current = self.class_info(id).and_then(|info| info.base);
+            current = self.base_of(id);
         }
         false
+    }
+
+    /// The base class of a class. The built-in exception classes, such as
+    /// `IndexError`, are library types with no `ClassInfo`; their base is
+    /// `Error` (spec chapter 10).
+    pub fn base_of(&self, class: SymbolId) -> Option<SymbolId> {
+        match self.class_info(class) {
+            Some(info) => info.base,
+            None => {
+                let symbol = self.symbol(class);
+                let is_builtin_error = matches!(symbol.kind, SymbolKind::BuiltinType)
+                    && crate::types::BuiltinError::from_name(&symbol.name).is_some();
+                is_builtin_error.then(|| self.error_class())
+            }
+        }
+    }
+
+    /// The library's `Error`, the root of every exception class.
+    pub fn error_class(&self) -> SymbolId {
+        self.library["Error"]
+    }
+
+    /// Does `class` derive from `Error`, so its objects can be thrown?
+    pub fn is_error_class(&self, class: SymbolId) -> bool {
+        self.library
+            .get("Error")
+            .is_some_and(|&error| self.derives_from(class, error))
     }
 
     /// The member `name` of a class or interface: its own first, then its

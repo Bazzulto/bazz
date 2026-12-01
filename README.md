@@ -48,7 +48,7 @@ class Circle : Shape {
 Console.WriteLine(new Circle(1.5).Describe())  // circle with area 7.07
 ```
 
-Errors are values, not exceptions. A function that can fail says so in its
+Errors you expect are values. A function that can fail says so in its
 return type, and the compiler does not let you ignore the Error:
 
 ```bazz
@@ -65,13 +65,37 @@ var safe = ParsePort("http").OrElse(80)
 ParsePort("443")                     // error E0012: the Error is discarded
 ```
 
+The same Error can be thrown, as an exception, for what should not happen.
+A function that can throw says so with `throws`, and the library throws
+its own exceptions, such as an `IndexError`, which you can catch by class:
+
+```bazz
+function Load(path: String) String throws {
+  if path == "" { throw new FormatError("the path is empty") }
+  return "contents of {path}"
+}
+
+try {
+  Console.WriteLine(Load(""))
+} catch (e: FormatError) {
+  Console.WriteLine("bad path: {e.Message}")
+} finally {
+  Console.WriteLine("done")
+}
+
+var text, err = try Load("notes.txt")   // or turn the exception into a result
+```
+
 ## Status
 
-Nothing runs yet. The language is designed (read the [spec](spec/README.md)).
-This repo builds the real compiler step by step. Today it has the lexer,
-the parser, and the checker up to types: names, namespaces, imports,
-visibility, inference, overloads and the class rules. `bazz check
-<program>` prints every mistake those stages find.
+The language is designed (read the [spec](spec/README.md)), and programs
+run. This repo builds the real compiler step by step. Today it has the
+lexer, the parser, the checker up to types (names, namespaces, imports,
+visibility, inference, overloads and the class rules) and a tree-walking
+interpreter with a mark-and-sweep garbage collector. `bazz check
+<program>` prints every mistake the compiler finds; `bazz run <program>`
+also runs it. Not implemented yet: the flow checks of the checker (a
+variable read before it is assigned, a missing `return`).
 
 The plan: lexer, parser, checker, a tree-walking interpreter, then bytecode
 and a virtual machine with a garbage collector, then native AArch64 code.
@@ -84,7 +108,7 @@ one from `rust-toolchain.toml`. Bazz has no other dependencies.
 ```bash
 cargo build                    # builds the `bazz` binary
 cargo test                     # unit tests and the golden test harness
-cargo run -- run hello.bazz    # prints "not implemented yet", for now
+cargo run -- run hello.bazz    # checks hello.bazz and runs it
 ```
 
 Before you send a change, run what CI runs:
@@ -99,9 +123,9 @@ cargo test
 
 ```text
 crates/
-  bazz-syntax/   source positions, tokens, diagnostics; next: lexer, parser, AST
-  bazz-check/    name resolution and type checking (not started)
-  bazz-vm/       the interpreter, later the virtual machine (not started)
+  bazz-syntax/   source positions, tokens, diagnostics, lexer, parser, AST
+  bazz-check/    name resolution and type checking; flow checks are next
+  bazz-vm/       the heap and its GC, the interpreter; the virtual machine is next
   bazz-cli/      the `bazz` command and the golden test harness
 spec/            the language reference, one chapter per topic
 docs/            how the compiler works, explained stage by stage

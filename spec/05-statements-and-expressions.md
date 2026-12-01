@@ -189,20 +189,26 @@ function Copy(from: String, to: String) Error {
 The rules:
 
 - A deferred call runs on every return from the function, including a
-  return made by `.Try()`.
+  return made by `.Try()`, and when an [exception](10-exceptions.md)
+  leaves the function.
 - Deferred calls run in reverse order: the last one deferred runs first.
   Here `target` is closed before `source`, the opposite of how they were
   opened.
 - The arguments of a deferred call are evaluated when the `defer` statement
   runs, not when the call runs. `defer Console.WriteLine(count)` prints the value
   `count` had at the `defer` line.
-- Deferred calls do not run on a [panic](10-panics.md). A panic aborts the
-  program without unwinding, and there is no `recover`.
+- While an exception leaves the function, the `finally` blocks inside it
+  run first, then its deferred calls
+  ([chapter 10](10-exceptions.md#unwinding-finally-and-defer)). A deferred
+  call that throws replaces the exception going on, and the deferred calls
+  left still run.
+- Deferred calls do not run on a [fatal error](10-exceptions.md#fatal-errors):
+  a full call stack or exhausted memory stops the program at once.
 
 `defer` may appear in any block of a function, a method, a constructor or a
 lambda, however deeply nested. It always belongs to that function: a call
-deferred inside a loop or an `if` still runs when the function returns, not
-when the block ends.
+deferred inside a loop, an `if` or a `try` still runs when the function
+returns, not when the block ends.
 
 ```bazz
 function PrintAll(paths: List<String>) Error {
@@ -218,12 +224,30 @@ function PrintAll(paths: List<String>) Error {
 Outside every function, in the top-level code of `main.bazz`, there is no
 function to return from, so `defer` there is a compile error.
 
+## Exceptions: throw and try
+
+```bazz
+try {
+  Console.WriteLine(Load(path))
+} catch (e: Error) {
+  Console.WriteLine("could not load: {e}")
+} finally {
+  Console.WriteLine("done")
+}
+```
+
+`throw` throws an Error as an exception, `try` with `catch` and `finally`
+takes exceptions and runs cleanup, and the `try` expression turns an
+exception into a result. [Chapter 10](10-exceptions.md) describes them,
+and the `throws` a function that can throw is marked with.
+
 ## Operators
 
 From the loosest to the tightest binding:
 
 | Operators | Meaning | Chaining |
 |-----------|---------|----------|
+| `try` | the value, or the exception thrown, as a result (prefix) | starts a whole expression |
 | `\|\|` | or | left to right |
 | `&&` | and | left to right |
 | `==` `!=` | equal, not equal | none |
@@ -236,6 +260,8 @@ From the loosest to the tightest binding:
 | `.m` `(args)` `[i]` | member, call, index (postfix) | left to right |
 
 So `a + b * c` is `a + (b * c)`, and `x > 1 && x < 10` needs no parentheses.
+`try` reaches as far right as the expression goes: `try a / b` is
+`try (a / b)` ([chapter 10](10-exceptions.md#the-try-expression)).
 
 The last column says what happens when two operators of the same row meet.
 "Left to right" means the pair on the left groups first: `a - b - c` is
@@ -343,7 +369,8 @@ the `switch` goes, or else the type of the first arm, which every other
 arm must fit (Ints and Floats mixed make Floats).
 
 When no arm matches, the program has no value to go on with, so a `switch`
-that matches nothing at run time is a [panic](10-panics.md). Over an enum,
+that matches nothing at run time throws a `SwitchError`
+([chapter 10](10-exceptions.md)). Over an enum,
 the compiler sees it coming: a `switch` with no `_` that leaves out a value
 of the enum is warning W0011, with the values it leaves out:
 
@@ -352,10 +379,56 @@ warning[W0011]: this switch leaves out `Color.Blue`
  --> main.bazz:4:11
   |
 4 | var hex = c switch { Color.Red => "#f00", Color.Green => "#0f0" }
-  |           ^ a Color that no arm matches panics here
+  |           ^ a Color that no arm matches throws a SwitchError here
   |
   = help: add an arm for it, or `_ => ...` for every other value
 ```
+
+### Open enums need a `_`
+
+An enum you declare is **closed**: its values are the ones you wrote, and
+only you can add one. So a `switch` with an arm for each of them is
+complete and needs no `_`. When you add a value later, W0011 shows you
+every `switch` that must learn about it.
+
+Some enums of the library are **open** instead
+([chapter 13](13-the-bazzulto-namespace.md#open-and-closed-enums)): a
+later version of the library may give them more values. Your program is
+compiled against the values of today, and a value it has never heard of
+could still reach its `switch`. So a `switch` over an open enum must have
+a `_`, even when it has an arm for every value there is now. With the `_`
+in place, a value the library adds goes to that arm, and your program
+keeps working. Here `FileMode`, the open enum of `Bazzulto.IO`, is
+switched over:
+
+```bazz
+import Bazzulto.IO
+
+var mode = FileMode.Create
+var verb = mode switch {
+  FileMode.Open => "open",
+  FileMode.Create => "create",
+  FileMode.Append => "append",
+  _ => "use"
+}
+```
+
+Without the last arm, it is error E0077:
+
+```text
+error[E0077]: this switch on `FileMode` needs a `_` arm
+ --> main.bazz:4:12
+  |
+4 | var verb = mode switch {
+  |            ^^^^ `FileMode` is open: a later version of the library may add values
+  |
+  = help: add `_ => ...` for the values no arm names, those of today and those to come
+```
+
+Only the library declares open enums. Bazz has no way to write one, so
+every enum of your program is closed.
+
+### How tightly `switch` binds
 
 `switch` binds looser than the prefix operators and tighter than `*`:
 `-x switch { ... }` matches `-x`, and `a + b switch { ... }` matches `b`.
@@ -379,6 +452,11 @@ Console.WriteLine(nums.Filter(n => n % 2 == 0))  // [2, 4, 6, 8, 10]
   `(a: Int, b: Int) (Int, Error) => Divide(a, b)`. It needs the
   parentheses, even for one parameter, so `n => n * 2` stays the short
   form.
+- A lambda that can throw may be marked `throws`, after its return type or
+  its parameters: `(p: String) String throws => Read(p)`. One that is not
+  marked throws when its body does, unless it goes where a function that
+  does not throw is expected
+  ([chapter 10](10-exceptions.md#lambdas-and-function-types)).
 - The first `=>` after the return type starts the body. A lambda that
   returns a function therefore groups its return type in parentheses
   ([chapter 4](04-declarations.md#functions-are-values)):
@@ -401,6 +479,18 @@ The lambda in `MakeCounter` keeps using `n` after `MakeCounter` returned.
 This is a **closure**: a function that captures variables from where it was
 written. Each call to `MakeCounter` makes a new `n`.
 
+In the same way, each round of a loop makes new variables: the variable of
+a `for`, and every variable declared in the body of a loop. A closure made
+in one round keeps that round's variable:
+
+```bazz
+var fs: List<() => Int> = []
+for i in 0..3 {
+  fs.Add(() => i)
+}
+Console.WriteLine(fs.Map(f => f()))   // [0, 1, 2]
+```
+
 ## Lists
 
 ```bazz
@@ -410,7 +500,8 @@ primes.Add(13)
 var mixed = [1, 2.5]          // a List<Float>: the Int becomes a Float
 ```
 
-Indexes start at 0. An index outside the list is a [panic](10-panics.md).
+Indexes start at 0. An index outside the list throws an `IndexError`
+([chapter 10](10-exceptions.md)).
 
 `[]` is an empty list. It has no elements to take a type from, so its type
 comes from where it goes ([chapter 3](03-types.md#how-inference-works)):
@@ -420,7 +511,8 @@ var names: List<String> = []
 ```
 
 A list can be changed in place, one element at a time. The index rules are
-the same as for reading, so an index outside the list is a panic:
+the same as for reading, so an index outside the list throws an
+`IndexError`:
 
 ```bazz
 primes[0] = 1
@@ -440,7 +532,7 @@ Lists have these methods, most of which take a lambda:
 | `Reduce(initial, f)` | one value, folded from left to right |
 | `Sum()` | the sum of a list of numbers |
 | `Count()`, `Count(f)` | the number of elements, or of those where `f` is true |
-| `First()`, `First(f)` | the first element, or the first where `f` is true; a [panic](10-panics.md) if there is none |
+| `First()`, `First(f)` | the first element, or the first where `f` is true; a `NotFoundError` ([chapter 10](10-exceptions.md)) if there is none |
 | `FirstOrNull()`, `FirstOrNull(f)` | the same, but `null` if there is none; the result is a `T?` |
 | `ForEach(f)` | calls `f` on each element |
 | `Add(x)` | appends `x` |
@@ -463,7 +555,8 @@ var loud = words
 `+` to join two Strings. `name[i]` reads one character, as a
 [Char](03-types.md#char): `"Bazz"[1]` is `'a'`. The index counts
 characters, not bytes, so `"año"[2]` is `'o'`, and it starts at 0, as for
-lists. An index outside the String is a [panic](10-panics.md). Reading is
+lists. An index outside the String throws an `IndexError`
+([chapter 10](10-exceptions.md)). Reading is
 all an index does on a String: `name[0] = 'b'` is error E0049, because
 Strings are immutable ([chapter 3](03-types.md#strings-are-immutable)).
 `for c in name` goes over the characters, each a Char. Interpolation (`"Hi {name}"`) is described in
@@ -488,15 +581,14 @@ first are static functions of a few classes:
 |------|--------------|
 | `Console.WriteLine(value)` | prints the value, then a newline |
 | `Console.Write(value)` | prints the value, with no newline |
-| `Runtime.Panic(message)` | stops the program; see [chapter 10](10-panics.md) |
-| `Debug.Assert(condition, message)` | in a debug build, stops the program with `message` when `condition` is false |
+| `Debug.Assert(condition, message)` | in a debug build, throws an `AssertionError` with `message` when `condition` is false |
 | `Int.Parse(text)` | reads an Int from a String; returns `(Int, Error)` |
 | `new Error(message)` | builds an Error; see [chapter 9](09-errors.md) |
 
 ```bazz
 var n, err = Int.Parse("42")
 if err != null {
-  Runtime.Panic("not a number")
+  throw new Error("not a number")
 }
 Console.WriteLine("n + 1 = {n + 1}")
 ```
@@ -565,7 +657,8 @@ error[E0069]: the template has `{name}`, which is not a placeholder
 ```
 
 A template read while the program runs cannot be checked before it runs,
-so there the same mistakes are a [panic](10-panics.md). When a List is
+so there the same mistakes throw a `FormatError`
+([chapter 10](10-exceptions.md)). When a List is
 passed as the `params` List itself
 ([chapter 4](04-declarations.md#any-number-of-arguments-params)), the
 number of arguments is only known while the program runs, so it is

@@ -127,6 +127,9 @@ pub struct Function {
     /// for one value, and a `TypeKind::Tuple` for several, as in
     /// `(Int, Error)`. Several results are a tuple type (spec chapter 9).
     pub result: Option<Type>,
+    /// The word `throws` after the result: the function can throw an
+    /// exception to its caller (spec chapter 10).
+    pub throws: Option<Span>,
     /// `where T : IComparable<T>`, one entry per `where`.
     pub constraints: Vec<Constraint>,
     pub body: Option<Block>,
@@ -212,6 +215,8 @@ pub struct Constructor {
     /// here; the parser keeps whatever type was written and the checker
     /// says so if it is not `Error`.
     pub result: Option<Type>,
+    /// `new(path: String) throws { ... }`: the constructor can throw.
+    pub throws: Option<Span>,
     pub body: Block,
     pub span: Span,
 }
@@ -389,8 +394,28 @@ pub enum StatementKind {
     Continue,
     /// `defer source.Close()`. The parser makes sure it is a call.
     Defer(Expression),
+    /// `throw new Error("...")`, or `throw` alone, which throws again the
+    /// exception a `catch` caught (spec chapter 10).
+    Throw(Option<Expression>),
+    /// `try { ... } catch (e: IndexError) { ... } finally { ... }`. The
+    /// parser makes sure there is at least one `catch` or a `finally`.
+    Try {
+        body: Block,
+        catches: Vec<Catch>,
+        finally: Option<Block>,
+    },
     Block(Block),
     Import(Import),
+}
+
+/// `catch (e: IndexError) { ... }`: the type of exception it catches, and
+/// the name its block sees it by (`_` for none).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Catch {
+    pub name: Span,
+    pub ty: Type,
+    pub body: Block,
+    pub span: Span,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -474,6 +499,9 @@ pub enum ExpressionKind {
         parameters: Vec<Parameter>,
         /// The return type, when it is written after the parameters.
         result: Option<Type>,
+        /// The word `throws`, before the `=>`: `(path: String) String
+        /// throws => Read(path)`.
+        throws: Option<Span>,
         body: LambdaBody,
     },
     /// `[1, 2, 3]`
@@ -500,6 +528,10 @@ pub enum ExpressionKind {
     /// `List<Int>` in `typeof(List<Int>)`: a type where only a type can be
     /// written (spec chapter 8).
     TypeName(Type),
+    /// `try a / b`: the value of the expression, or the exception it
+    /// threw, as a result `(T, Error)` (spec chapter 10). It reaches as far
+    /// right as an expression goes, so `try a / b` is `try (a / b)`.
+    Try(Box<Expression>),
     /// `color switch { Color.Red => "r", _ => "?" }`.
     Switch {
         subject: Box<Expression>,
@@ -621,10 +653,12 @@ pub enum TypeKind {
     Nullable(Box<Type>),
     /// `(String, Int)`: always two or more elements.
     Tuple(Vec<Type>),
-    /// `(Int, Int) => Int`
+    /// `(Int, Int) => Int`, or `(String) throws => String` for a function
+    /// that can throw.
     Function {
         parameters: Vec<Type>,
         result: Box<Type>,
+        throws: bool,
     },
     /// Stands in for a type that could not be parsed (already reported).
     Error,

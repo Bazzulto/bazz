@@ -91,7 +91,9 @@ it, and Bazz will use them in this order, from simplest to fastest:
    code, the instructions the processor itself understands. This is the
    fastest, and the hardest.
 
-Code: `crates/bazz-vm` (not built yet).
+Code: `crates/bazz-vm`: the tree-walking interpreter is built; the
+virtual machine and native code are not. Explained in
+[The interpreter](05-interpreter.md).
 
 ### 5. The runtime: what the program needs while it runs
 
@@ -101,7 +103,8 @@ A running Bazz program needs some help that is not in your code:
   frees their memory, so you never free memory by hand.
 - The library that is not written in Bazz itself, such as
   `Console.WriteLine` and `Int.Parse`.
-- The code that prints a panic message and stops the program.
+- The code that throws and catches exceptions, and prints the stack trace
+  of one nobody caught.
 
 All of this is called the **runtime**.
 
@@ -136,7 +139,7 @@ flowchart LR
     lexer -->|tokens| parser["Parser"]
     parser -->|AST| checker["Checker"]
     checker -->|checked AST| backend["Interpreter, VM or native code"]
-    backend -->|uses| runtime["Runtime: GC, built-ins, panics"]
+    backend -->|uses| runtime["Runtime: GC, built-ins, exceptions"]
     lexer -.->|diagnostics| diags["Diagnostics"]
     parser -.->|diagnostics| diags
     checker -.->|diagnostics| diags

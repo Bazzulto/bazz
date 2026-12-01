@@ -31,6 +31,8 @@ pub(crate) enum Place<'n> {
     /// An element of a list, or a value assigned somewhere.
     Element,
     Condition,
+    /// The value of a `throw`.
+    Thrown,
 }
 
 /// "an Int", "a List<Int>", "a value of type (Int, Error)".
@@ -157,6 +159,10 @@ impl Checker<'_> {
                     Place::Element => (
                         format!("{} is used where {} is expected", a(&found), a(&wanted)),
                         format!("use {} here", a(&wanted)),
+                    ),
+                    Place::Thrown => (
+                        format!("{} is thrown, but only an Error can be", a(&found)),
+                        "throw an Error, such as `throw new Error(\"...\")`, or one of its classes, such as `IndexError`".to_string(),
                     ),
                 };
                 Diagnostic::error("E0043", message, span, format!("{it} is {}", a(&found)))

@@ -1,0 +1,27 @@
+3
+caught IndexError: index 2 is outside the list, whose length is 1
+-1
+caught DivideByZeroError, derived from Error: division by zero
+finally for 0
+index
+finally for 1
+divide
+finally for 2
+fine
+Load closes "a.txt"
+Load closes ""
+finally in LoadBoth
+LoadBoth is done
+caught: the path is empty
+Load closes ""
+Retry gives up on the path is empty
+err = the path is empty
+divideErr = division by zero
+3
+Load closes "b.txt"
+(17, null)
+Load closes ""
+(null, the path is empty)
+reading the port: invalid integer "http"
+inner: invalid integer "http"
+SwitchError: no such mode

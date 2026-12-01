@@ -52,11 +52,13 @@ Each decision has a reason. The chapters give the details.
   may be, and the compiler makes you check before you use it.
 - **Generics.** A `Box<T>` or a `Max<T>` is written once and type-checked
   for every type it is used with.
-- **Errors are values, not exceptions.** A function that can fail says so in
-  its return type, and the compiler does not let you ignore the Error. You
-  can see every place a program can fail.
-- **Panics for bugs.** A bug, such as an index out of range, stops the
-  program. A panic cannot be caught, so nobody builds error handling on it.
+- **Errors are values.** A function that can fail in a way you expect says
+  so in its return type, and the compiler does not let you ignore the
+  Error. You can see every place a program can fail.
+- **Exceptions for the rest.** A bug, such as an index out of range, or
+  code that cannot go on throws the same `Error` as an exception, which
+  `try` and `catch` can take. A function that can throw says so with
+  `throws`, so exceptions stay visible in signatures too.
 - **A garbage collector.** You do not free memory by hand. This keeps the
   language small and lets the focus stay on types and compilers.
 - **Namespaces, not files.** You import `Shapes`, not a path. Files
@@ -73,9 +75,10 @@ error, nothing runs, and you get every error it found, each with a fix.
 
 ## Where the implementation is
 
-Not implemented yet: the compiler. The repo holds the spec, the golden tests
-and the first pieces of the lexer. This spec is the reference for the
-compiler.
+The compiler checks programs and runs them with a tree-walking
+interpreter. Not implemented yet: the flow checks (such as E0013), the
+bytecode virtual machine and native code. This spec is the reference for
+the compiler.
 
 The plan, in order: a tree-walking interpreter, then bytecode and a virtual
 machine with a garbage collector, then a native AArch64 backend. Later, Bazz

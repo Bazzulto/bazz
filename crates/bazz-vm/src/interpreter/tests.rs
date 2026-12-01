@@ -1,0 +1,580 @@
+//! Programs run end to end: checked by bazz-check, then run here, with
+//! their output compared. The golden programs in tests/golden/ cover the
+//! common paths; these cover the corners: exceptions and their traces,
+//! fatal errors, release builds, closures, and the garbage collector under
+//! load.
+
+use bazz_check::{check, CheckResult, SourceFile, MAIN};
+
+use super::{run_keeping_heap, Failure, Options};
+use crate::heap::Heap;
+
+/// Runs `source` as `main.bazz`: what it printed, how it failed, and the
+/// heap.
+fn run_with(source: &str, options: Options) -> (String, Option<Failure>, Heap) {
+    run_files(&[(MAIN, source)], options, Heap::new())
+}
+
+fn checked(files: &[(&str, &str)]) -> CheckResult {
+    let sources: Vec<SourceFile> = files
+        .iter()
+        .map(|(path, source)| SourceFile {
+            path: path.to_string(),
+            source: source.to_string(),
+        })
+        .collect();
+    let source = files[0].1;
+    let result = check(&sources);
+    let errors: Vec<_> = result
+        .diagnostics
+        .iter()
+        .map(|found| found.diagnostic.render(MAIN, source))
+        .collect();
+    assert!(
+        !result.has_errors(),
+        "the program has errors:\n{}",
+        errors.join("\n")
+    );
+    result
+}
+
+fn run_files(
+    files: &[(&str, &str)],
+    options: Options,
+    heap: Heap,
+) -> (String, Option<Failure>, Heap) {
+    let mut result = checked(files);
+    let mut out = Vec::new();
+    let (outcome, heap) =
+        run_keeping_heap(&mut result.program, &result.files, &mut out, options, heap);
+    (
+        String::from_utf8(out).expect("UTF-8 output"),
+        outcome.err(),
+        heap,
+    )
+}
+
+fn run(source: &str) -> String {
+    let (out, failure, _) = run_with(source, Options::default());
+    assert_eq!(failure, None, "the program failed; it printed:\n{out}");
+    out
+}
+
+/// The class and message of the exception nobody caught, and the line and
+/// column where it was thrown.
+fn exception_of(source: &str) -> (String, String, usize, usize) {
+    let (_, failure, _) = run_with(source, Options::default());
+    let Some(Failure::Uncaught {
+        class,
+        message,
+        trace,
+    }) = failure
+    else {
+        panic!("no uncaught exception: {failure:?}");
+    };
+    let position = trace[0].site.1.start_position(source);
+    (class, message, position.line, position.column)
+}
+
+/// What `bazz` prints on stderr when the program fails.
+fn rendered_failure(source: &str, heap: Heap) -> (String, String) {
+    let result = checked(&[(MAIN, source)]);
+    let (out, failure, _) = run_files(&[(MAIN, source)], Options::default(), heap);
+    let failure = failure.expect("the program fails");
+    let names = vec![MAIN.to_string()];
+    (out, failure.render(&result.files, &names))
+}
+
+#[test]
+fn arithmetic_throws_instead_of_wrapping() {
+    let (class, message, line, column) =
+        exception_of("var big = 9223372036854775807\nvar bigger = big + 1\n");
+    assert_eq!(class, "OverflowError");
+    assert_eq!(message, "the result does not fit in an Int");
+    assert_eq!((line, column), (2, 14));
+    let (class, message, ..) = exception_of("var zero = 0\nConsole.WriteLine(1 / zero)\n");
+    assert_eq!(
+        (class.as_str(), message.as_str()),
+        ("DivideByZeroError", "division by zero")
+    );
+    let (_, message, ..) = exception_of("var b: Byte = 200\nvar c: Byte = 100\nvar d = b + c\n");
+    assert_eq!(message, "the result does not fit in a Byte");
+    assert_eq!(run("Console.WriteLine(1.0 / 0)\n"), "Infinity\n");
+}
+
+#[test]
+fn lists_and_conversions_throw_out_of_range() {
+    let (_, message, line, column) = exception_of("var xs = [1, 2]\nConsole.WriteLine(xs[2])\n");
+    assert_eq!(message, "index 2 is outside the list, whose length is 2");
+    assert_eq!((line, column), (2, 19));
+    let (_, message, ..) = exception_of("var xs: List<Int> = []\nConsole.WriteLine(xs.First())\n");
+    assert_eq!(message, "First() on an empty list");
+    let (_, message, ..) = exception_of("var n = 300\nConsole.WriteLine(n.ToByte())\n");
+    assert_eq!(message, "300 does not fit in a Byte");
+}
+
+#[test]
+fn a_switch_that_matches_nothing_throws() {
+    let (_, message, ..) =
+        exception_of("var n = 5\nvar s = n switch { 0 => \"zero\", 1 => \"one\" }\n");
+    assert_eq!(message, "no arm of the switch matches 5");
+}
+
+#[test]
+fn a_template_read_while_running_is_checked_then() {
+    // A variable is not a constant, so its template is checked only here.
+    let source = "var t = \"\\{0} and \\{1}\"\nConsole.WriteLine(t.Format(1))\n";
+    let (_, message, ..) = exception_of(source);
+    assert_eq!(
+        message,
+        "the template has a placeholder {1}, but 1 argument is given"
+    );
+    assert_eq!(
+        run("var t = \"\\{\\{\\{0}}}\"\nConsole.WriteLine(t.Format(7))\n"),
+        "{7}\n"
+    );
+}
+
+#[test]
+fn debug_assert_runs_only_in_a_debug_build() {
+    let source = "function Loud() Bool {\n  Console.WriteLine(\"evaluated\")\n  return false\n}\nDebug.Assert(Loud(), \"broken\")\n";
+    let (out, failure, _) = run_with(source, Options::default());
+    assert_eq!(out, "evaluated\n");
+    assert_eq!(failure.expect("an exception").message(), "broken");
+    let (out, failure, _) = run_with(source, Options { release: true });
+    assert_eq!((out.as_str(), failure), ("", None));
+}
+
+#[test]
+fn an_exception_runs_finally_then_the_deferred_calls_on_its_way_out() {
+    let source = "function Work() throws {\n  defer Console.WriteLine(\"defer 1\")\n  defer Console.WriteLine(\"defer 2\")\n  try {\n    throw new Error(\"stop\")\n  } finally {\n    Console.WriteLine(\"finally\")\n  }\n}\ntry {\n  Work()\n} catch (e: Error) {\n  Console.WriteLine(\"caught {e}\")\n}\n";
+    assert_eq!(run(source), "finally\ndefer 2\ndefer 1\ncaught stop\n");
+    // Uncaught, they run too, before the trace is printed.
+    let source = "function Work() throws {\n  defer Console.WriteLine(\"cleanup\")\n  throw new Error(\"stop\")\n}\nWork()\n";
+    let (out, failure, _) = run_with(source, Options::default());
+    assert_eq!(out, "cleanup\n");
+    assert_eq!(failure.expect("an exception").message(), "stop");
+}
+
+#[test]
+fn finally_runs_on_every_way_out() {
+    let source = "function Early() Int {\n  try {\n    return 1\n  } finally {\n    Console.WriteLine(\"after return\")\n  }\n}\nfunction Parse(t: String) (Int, Error) {\n  try {\n    var n = Int.Parse(t).Try()\n    return n, null\n  } finally {\n    Console.WriteLine(\"after Try\")\n  }\n}\nfor i in 0..3 {\n  try {\n    if i == 1 { continue }\n    if i == 2 { break }\n  } finally {\n    Console.WriteLine(\"round {i}\")\n  }\n}\nConsole.WriteLine(Early())\nConsole.WriteLine(Parse(\"x\"))\n";
+    assert_eq!(
+        run(source),
+        "round 0\nround 1\nround 2\nafter return\n1\nafter Try\n(null, invalid integer \"x\")\n"
+    );
+}
+
+#[test]
+fn a_later_exception_replaces_the_one_going_on() {
+    // One thrown in `finally`.
+    let source = "try {\n  try {\n    throw new Error(\"first\")\n  } finally {\n    throw new Error(\"second\")\n  }\n} catch (e: Error) {\n  Console.WriteLine(e)\n}\n";
+    assert_eq!(run(source), "second\n");
+    // One thrown by a deferred call: the other deferred calls still run.
+    let source = "function Fail() throws {\n  throw new Error(\"from defer\")\n}\nfunction Work() throws {\n  defer Console.WriteLine(\"still runs\")\n  defer Fail()\n  throw new Error(\"first\")\n}\nvar err = try Work()\nConsole.WriteLine(err)\n";
+    assert_eq!(run(source), "still runs\nfrom defer\n");
+    // A `catch` takes only what the block threw, not what it throws itself.
+    let source = "try {\n  try {\n    throw new IndexError(\"a\")\n  } catch (e: IndexError) {\n    throw new FormatError(\"b\")\n  } catch (e: Error) {\n    Console.WriteLine(\"never\")\n  }\n} catch (e: FormatError) {\n  Console.WriteLine(\"outer {e}\")\n}\n";
+    assert_eq!(run(source), "outer b\n");
+}
+
+#[test]
+fn catch_matches_by_class_and_takes_the_first_that_fits() {
+    let source = "function Probe(k: Int) String {\n  try {\n    var xs = [1]\n    if k == 0 { return \"{xs[5]}\" }\n    if k == 1 { return \"{1 / (k - 1)}\" }\n    throw new Error(\"plain\")\n  } catch (e: IndexError) {\n    return \"index\"\n  } catch (e: DivideByZeroError) {\n    return \"zero: {e.Message}\"\n  } catch (e: Error) {\n    return \"error: {typeof(e).Name} {typeof(e).Base}\"\n  }\n}\nConsole.WriteLine(\"{Probe(0)} | {Probe(1)} | {Probe(2)}\")\nvar b = new IndexError(\"made\")\nConsole.WriteLine(\"{typeof(b).Name} {typeof(b).Base} {b}\")\n";
+    assert_eq!(
+        run(source),
+        "index | zero: division by zero | error: Error Object\nIndexError Error made\n"
+    );
+}
+
+#[test]
+fn throw_alone_keeps_the_trace_and_throw_e_starts_a_new_one() {
+    let again = "function Inner() throws {\n  throw new Error(\"x\")\n}\nfunction Outer() throws {\n  try {\n    Inner()\n  } catch (e: Error) {\n    throw\n  }\n}\nOuter()\n";
+    let (_, failure, _) = run_with(again, Options::default());
+    let lines: Vec<String> = failure
+        .expect("an exception")
+        .trace()
+        .iter()
+        .map(|line| line.function.clone())
+        .collect();
+    assert_eq!(lines, ["Inner", "Outer", "the script"]);
+    let new = again.replace("    throw\n", "    throw e\n");
+    let (_, failure, _) = run_with(&new, Options::default());
+    let trace = failure.expect("an exception").trace().to_vec();
+    assert_eq!(trace[0].function, "Outer");
+    assert_eq!(trace[0].site.1.start_position(&new).line, 8);
+}
+
+#[test]
+fn the_try_expression_gives_a_result_of_every_shape() {
+    let source = "function Pair(k: Int) (Int, String) throws {\n  if k == 0 { throw new Error(\"none\") }\n  return k, \"x\"\n}\nfunction Save(ok: Bool) throws {\n  if !ok { throw new Error(\"disk\") }\n}\nfunction Parse(t: String) (Int, Error) throws {\n  if t == \"\" { throw new Error(\"empty\") }\n  return Int.Parse(t)\n}\nConsole.WriteLine(try Pair(1))\nConsole.WriteLine(try Pair(0))\nConsole.WriteLine(try Save(true))\nConsole.WriteLine(try Save(false))\nConsole.WriteLine(try Parse(\"7\"))\nConsole.WriteLine(try Parse(\"x\"))\nConsole.WriteLine(try Parse(\"\"))\nvar f: Float = (try 3).OrElse(0)\nConsole.WriteLine(f)\n";
+    assert_eq!(
+        run(source),
+        "(1, \"x\", null)\n(null, null, none)\nnull\ndisk\n(7, null)\n(null, invalid integer \"x\")\n(null, empty)\n3.0\n"
+    );
+}
+
+#[test]
+fn or_throw_wraps_the_error_of_the_result() {
+    let source = "try {\n  Int.Parse(\"x\").OrThrow(\"reading\")\n} catch (e: Error) {\n  Console.WriteLine(e)\n  Console.WriteLine(e.Inner)\n}\nConsole.WriteLine(Int.Parse(\"5\").OrThrow(\"no\"))\n";
+    assert_eq!(
+        run(source),
+        "reading: invalid integer \"x\"\ninvalid integer \"x\"\n5\n"
+    );
+}
+
+#[test]
+fn an_uncaught_exception_prints_its_class_message_and_trace() {
+    let source = "class Stack {\n  items: List<Int> = []\n  public function Pop() Int {\n    return items[items.Length - 1]\n  }\n}\nvar f = (s: Stack) => s.Pop()\nConsole.WriteLine([new Stack()].Map(f))\n";
+    let (_, rendered) = rendered_failure(source, Heap::new());
+    assert_eq!(
+        rendered,
+        "\
+uncaught IndexError: index -1 is outside the list, whose length is 0
+  at Stack.Pop (main.bazz:4:12)
+  at a lambda (main.bazz:7:25)
+  at the script (main.bazz:8:33)
+"
+    );
+}
+
+#[test]
+fn a_long_trace_shows_its_two_ends() {
+    let source = "function Down(n: Int) Int throws {\n  if n == 0 { throw new Error(\"bottom\") }\n  return Down(n - 1)\n}\nDown(30)\n";
+    let (_, rendered) = rendered_failure(source, Heap::new());
+    let lines: Vec<&str> = rendered.lines().collect();
+    assert_eq!(lines.len(), 1 + 10 + 1 + 10);
+    assert_eq!(lines[0], "uncaught Error: bottom");
+    assert_eq!(lines[1], "  at Down (main.bazz:2:15)");
+    assert_eq!(lines[11], "  ...");
+    assert_eq!(lines[21], "  at the script (main.bazz:5:1)");
+}
+
+#[test]
+fn deep_recursion_is_the_fatal_error_of_a_full_call_stack() {
+    let source = "function Down(n: Int) Int {\n  return Down(n + 1) + 1\n}\ntry {\n  Down(0)\n} catch (e: Error) {\n  Console.WriteLine(\"never caught\")\n} finally {\n  Console.WriteLine(\"never run\")\n}\n";
+    let (out, rendered) = rendered_failure(source, Heap::new());
+    assert_eq!(out, "");
+    let lines: Vec<&str> = rendered.lines().collect();
+    assert_eq!(lines[0], "fatal error: the call stack is full");
+    assert_eq!(lines[1], "  at Down (main.bazz:2:10)");
+    assert_eq!(lines.last(), Some(&"  at the script (main.bazz:5:3)"));
+    // A List that holds itself nests as deep when it is shown.
+    let source = "var xs: List<Object> = []\nxs.Add(xs)\nConsole.WriteLine(xs)\n";
+    let (_, rendered) = rendered_failure(source, Heap::new());
+    assert!(
+        rendered.starts_with("fatal error: the call stack is full\n"),
+        "{rendered}"
+    );
+}
+
+#[test]
+fn a_full_heap_is_the_fatal_error_of_exhausted_memory() {
+    let source = "var kept: List<String> = []\nfor i in 0..100000 {\n  kept.Add(\"{i}\")\n}\n";
+    let (_, rendered) = rendered_failure(source, Heap::limited(2000));
+    assert!(
+        rendered.starts_with("fatal error: memory is exhausted\n  at the script (main.bazz:3:"),
+        "{rendered}"
+    );
+}
+
+#[test]
+fn an_exception_survives_a_collection_while_it_unwinds() {
+    // The finally and the deferred call allocate while the Error is only
+    // in a Rust `Result`: a collection there must keep it.
+    let source = "function Work() throws {\n  defer Console.WriteLine(\"{[1, 2]} deferred\")\n  try {\n    throw new Error(\"kept {3}\")\n  } finally {\n    var junk = [\"a\", \"b\"].Map(x => x + x)\n  }\n}\nvar e = try Work()\nConsole.WriteLine(e)\n";
+    let (out, failure, heap) = run_files(&[(MAIN, source)], Options::default(), Heap::stressed());
+    assert_eq!(failure, None);
+    assert_eq!(out, "[1, 2] deferred\nkept 3\n");
+    assert!(heap.collections() > 0);
+}
+
+#[test]
+fn each_round_of_a_loop_has_its_own_variable() {
+    let source = "var fs: List<() => Int> = []\nfor i in 0..3 {\n  fs.Add(() => i)\n}\nConsole.WriteLine(fs.Map(f => f()))\n";
+    assert_eq!(run(source), "[0, 1, 2]\n");
+}
+
+#[test]
+fn recursion_and_try_in_a_lambda_that_writes_its_result() {
+    let source = "function Fact(n: Int) Int {\n  if n <= 1 { return 1 }\n  return n * Fact(n - 1)\n}\nvar half = (n: Int) (Int, Error) => {\n  var x = Int.Parse(\"{n}\").Try()\n  return x / 2, null\n}\nConsole.WriteLine(\"{Fact(10)} {half(9).OrElse(0)}\")\n";
+    assert_eq!(run(source), "3628800 4\n");
+}
+
+#[test]
+fn a_try_returns_every_value_position_as_null() {
+    let source = "function Pair(t: String) (Int, Int, Error) {\n  var n = Int.Parse(t).Try()\n  return n, n, null\n}\nConsole.WriteLine(Pair(\"x\"))\nConsole.WriteLine(Pair(\"2\").OrElse((0, 0)))\n";
+    assert_eq!(run(source), "(null, null, invalid integer \"x\")\n(2, 2)\n");
+}
+
+#[test]
+fn the_collector_runs_and_keeps_what_is_reachable() {
+    // Every round makes garbage (Strings, Lists, closures and their
+    // environments, a cycle through a closure), and keeps one value.
+    let source = "class Node {\n  public next: Node?\n  public action: (() => Int)?\n  public new() {\n    this.next = null\n    this.action = null\n  }\n}\nvar kept: List<String> = []\nfor i in 0..3000 {\n  var node = new Node()\n  node.next = node\n  node.action = () => i\n  var words = \"a b c {i}\".Split(\" \")\n  kept.Add(words[3])\n}\nConsole.WriteLine(\"{kept.Length} {kept[0]} {kept[2999]}\")\n";
+    let (out, failure, heap) = run_with(source, Options::default());
+    assert_eq!(failure, None);
+    assert_eq!(out, "3000 0 2999\n");
+    assert!(heap.collections() > 0, "no collection ran");
+    // What survives is the kept Strings and a little more, not every
+    // object the loop made (about 30000).
+    assert!(
+        heap.live() < 3000 + crate::heap::INITIAL_THRESHOLD * 3,
+        "{} live",
+        heap.live()
+    );
+}
+
+/// Every golden program, with a collection before every allocation: a
+/// value the interpreter forgot to root would be freed under it, and the
+/// run would stop with a Rust panic or print something else.
+#[test]
+fn the_golden_programs_survive_a_collection_at_every_allocation() {
+    let golden = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/golden");
+    let mut programs: Vec<_> = std::fs::read_dir(&golden)
+        .expect("tests/golden/ exists")
+        .map(|entry| entry.expect("an entry").path())
+        .filter(|path| {
+            path.extension()
+                .is_some_and(|extension| extension == "bazz")
+        })
+        // The programs that compile: no `.err`, or one that holds an
+        // exception nobody caught or a fatal error.
+        .filter(|path| {
+            std::fs::read_to_string(path.with_extension("err")).map_or(true, |err| {
+                err.starts_with("uncaught ") || err.starts_with("fatal error: ")
+            })
+        })
+        .collect();
+    programs.sort();
+    assert!(programs.len() >= 7);
+    for program in programs {
+        let source = std::fs::read_to_string(&program).expect("readable");
+        let expected = std::fs::read_to_string(program.with_extension("out")).expect("an .out");
+        let (out, _, heap) = run_files(&[(MAIN, &source)], Options::default(), Heap::stressed());
+        assert_eq!(out, expected, "{}", program.display());
+        assert!(heap.collections() > 0);
+    }
+}
+
+/// The constructor `new` and `base(...)` run is the overload the checker
+/// chose (`Program::constructor_calls`), and field initial values are set
+/// before any constructor runs.
+#[test]
+fn overloaded_constructors_run_the_one_chosen() {
+    let source = "class Shape {\n  public label: String = \"?\"\n  public new() { }\n  public new(label: String) { this.label = label }\n  public new(sides: Int) { this.label = \"{sides} sides\" }\n}\nclass Square : Shape {\n  public new() { base(4) }\n}\nvar dot = new Shape(\"dot\")\nConsole.WriteLine(\"{new Shape().label} {dot.label} {new Square().label}\")\n";
+    assert_eq!(run(source), "? dot 4 sides\n");
+}
+
+/// Every exception of the table in spec chapter 10, with its class and
+/// message word for word, and the place it points at.
+#[test]
+fn every_built_in_exception_is_the_one_the_spec_lists() {
+    let cases: &[(&str, &str, &str, (usize, usize))] = &[
+        (
+            "var n, e = Int.Parse(\"x\")\nInt.Parse(\"x\").OrThrow(\"bad\")\n",
+            "Error",
+            "bad: invalid integer \"x\"",
+            (2, 16),
+        ),
+        ("throw new Error(\"stop\")\n", "Error", "stop", (1, 1)),
+        (
+            "Debug.Assert(1 > 2, \"math\")\n",
+            "AssertionError",
+            "math",
+            (1, 7),
+        ),
+        (
+            "var big = 9223372036854775807\nvar more = 1\nmore += big\n",
+            "OverflowError",
+            "the result does not fit in an Int",
+            (3, 1),
+        ),
+        (
+            "var small = -9223372036854775807 - 1\nvar n = -small\n",
+            "OverflowError",
+            "the result does not fit in an Int",
+            (2, 9),
+        ),
+        (
+            "var b: Int32 = 2147483647\nvar one: Int32 = 1\nvar c = b + one\n",
+            "OverflowError",
+            "the result does not fit in an Int32",
+            (3, 9),
+        ),
+        (
+            "var xs = [9223372036854775807, 1]\nConsole.WriteLine(xs.Sum())\n",
+            "OverflowError",
+            "the result does not fit in an Int",
+            (2, 22),
+        ),
+        (
+            "var z = 0\nvar r = 5 % z\n",
+            "DivideByZeroError",
+            "division by zero",
+            (2, 9),
+        ),
+        (
+            "var f = 0.0 / 0\nConsole.WriteLine(f.ToInt())\n",
+            "ConversionError",
+            "NaN does not fit in an Int",
+            (2, 21),
+        ),
+        (
+            "var f = 2.5\nConsole.WriteLine((f * 200).ToByte())\n",
+            "ConversionError",
+            "500.0 does not fit in a Byte",
+            (2, 29),
+        ),
+        (
+            "var s = \"b\"\nvar n = s switch { \"a\" => 1 }\n",
+            "SwitchError",
+            "no arm of the switch matches \"b\"",
+            (2, 9),
+        ),
+        (
+            "var xs = [1]\nxs[3] = 2\n",
+            "IndexError",
+            "index 3 is outside the list, whose length is 1",
+            (2, 1),
+        ),
+        (
+            "var s = \"año\"\nConsole.WriteLine(s[3])\n",
+            "IndexError",
+            "index 3 is outside the String, whose length is 3",
+            (2, 19),
+        ),
+        (
+            "var xs = [1, 2]\nConsole.WriteLine(xs.First(x => x > 5))\n",
+            "NotFoundError",
+            "First(...) found no element that matches",
+            (2, 22),
+        ),
+        (
+            "var t = \"\\{0} \\{1} \\{2}\"\nConsole.WriteLine(t.Format(1, 2))\n",
+            "FormatError",
+            "the template has a placeholder {2}, but 2 arguments are given",
+            (2, 21),
+        ),
+        (
+            "var t = \"\\{name}\"\nConsole.WriteLine(t.Format(1))\n",
+            "FormatError",
+            "the template has `{name}`, which is not a placeholder",
+            (2, 21),
+        ),
+        (
+            "var t = \"\\{0\"\nConsole.WriteLine(t.Format(1))\n",
+            "FormatError",
+            "the template has a `{` that opens no placeholder",
+            (2, 21),
+        ),
+        (
+            "var t = \"x}\"\nConsole.WriteLine(t.Format(1))\n",
+            "FormatError",
+            "the template has a `}` that closes no placeholder",
+            (2, 21),
+        ),
+        (
+            "class Base {\n  public new() { Console.WriteLine(Show()) }\n  public function Show() String { return \"base\" }\n}\nclass Derived : Base {\n  label: String = \"derived\"\n  public new() { }\n  public override function Show() String { return this.label }\n}\nvar d = new Derived()\n",
+            "UnsetFieldError",
+            "`label` is read before it is set",
+            (8, 56),
+        ),
+    ];
+    for &(source, class, message, place) in cases {
+        let (found_class, found, line, column) = exception_of(source);
+        assert_eq!(found_class, class, "{source}");
+        assert_eq!(found, message, "{source}");
+        assert_eq!((line, column), place, "{source}");
+    }
+}
+
+/// `typeof(T)` and the types objects record follow the type arguments of
+/// the running call: a generic class, a generic base seen from a derived
+/// class, and a generic function, inside a lambda too.
+#[test]
+fn type_arguments_are_known_while_generic_code_runs() {
+    let source = "class Box<T> {\n  public value: T\n  public new(value: T) { this.value = value }\n  public function Kind() String { return typeof(T).Name }\n  public function Wrap() List<T> { return [value] }\n}\nclass IntBox : Box<Int> {\n  public new(n: Int) { base(n) }\n}\nclass Pair<U> : Box<U> {\n  public new(u: U) { base(u) }\n}\nfunction Describe<T>(value: T) String {\n  var f = () => typeof(T).Name\n  return \"{f()} in {typeof([value])}\"\n}\nfunction Twice<T>(value: T) String {\n  return Describe([value])\n}\nvar fb = new Box<Float>(1)\nvar ps = new Pair<String>(\"x\")\nConsole.WriteLine(\"{fb.value} {new IntBox(3).Kind()} {ps.Kind()} {typeof new Pair<Bool>(true).Wrap()}\")\nConsole.WriteLine(Describe(42))\nConsole.WriteLine(Twice(\"s\"))\n";
+    assert_eq!(
+        run(source),
+        "1.0 Int String List<Bool>\nInt in List<Int>\nList<String> in List<List<String>>\n"
+    );
+}
+
+/// A constructor's `params` collects its arguments as a function's does,
+/// and library functions can be taken as values.
+#[test]
+fn constructor_params_and_library_functions_as_values() {
+    let source = "class Bag {\n  public items: List<Int>\n  public new(params items: List<Int>) { this.items = items }\n}\nclass Pocket : Bag {\n  public new() { base(7, 8) }\n}\nConsole.WriteLine(\"{new Bag(1, 2).items} {new Bag().items} {new Bag([3]).items} {new Pocket().items}\")\nvar xs = [1]\nvar add = xs.Add\nadd(2)\nvar say = Console.WriteLine\nsay(xs)\nvar up = \"ab\".Upper\nsay(up())\n";
+    assert_eq!(run(source), "[1, 2] [] [3] [7, 8]\n[1, 2]\nAB\n");
+}
+
+/// The order of construction (spec chapter 6): the base completely, then
+/// the derived class's initial values, then the rest of its constructor.
+#[test]
+fn the_base_is_built_before_the_derived_initial_values() {
+    let source = "function Note(text: String) Int {\n  Console.WriteLine(text)\n  return 0\n}\nclass Base {\n  a: Int = Note(\"base field\")\n  public new() { Note(\"base body\") }\n}\nclass Derived : Base {\n  b: Int = Note(\"derived field\")\n  public new() {\n    base()\n    Note(\"derived body\")\n  }\n}\nclass Quiet : Base {\n  c: Int = Note(\"quiet field\")\n}\nvar d = new Derived()\nvar q = new Quiet()\n";
+    assert_eq!(
+        run(source),
+        "base field\nbase body\nderived field\nderived body\nbase field\nbase body\nquiet field\n"
+    );
+}
+
+/// Floats show with a decimal point and the IEEE names; `Round` takes a
+/// midpoint away from zero; Strings and Chars keep their quotes inside
+/// other values; a class with no fields shows `{}`.
+#[test]
+fn values_show_as_the_spec_says() {
+    let source = "class Empty {\n  public new() { }\n}\nvar zero = 0.0\nConsole.WriteLine(\"{7.0} {1.0 / zero} {-1.0 / zero} {zero / zero} {2.5.Round(0)} {(-2.5).Round(0)} {0.125.Round(2)}\")\nConsole.WriteLine([\"a\", \"b\\nc\\t\\\"d\\\"\\\\\"])\nConsole.WriteLine((1, 'x'))\nConsole.WriteLine(new Empty())\n";
+    assert_eq!(
+        run(source),
+        "7.0 Infinity -Infinity NaN 3.0 -3.0 0.13\n[\"a\", \"b\\nc\\t\\\"d\\\"\\\\\"]\n(1, 'x')\nEmpty {}\n"
+    );
+}
+
+const CONFIG: &str = "class ConfigError : Error {\n  public readonly path: String\n  public new(path: String, reason: String) {\n    base(\"{path}: {reason}\")\n    this.path = path\n  }\n  public function Hint() String { return \"check {path}: {base.Message}\" }\n}\nclass MissingKeyError : ConfigError {\n  public readonly key: String\n  public new(path: String, key: String) {\n    base(path, \"no key {key}\")\n    this.key = key\n  }\n}\nclass SlotError : IndexError {\n  public new(slot: Int) { base(\"slot {slot} is empty\") }\n  public override function ToString() String { return \"SlotError({this.Message})\" }\n}\n";
+
+#[test]
+fn a_class_derived_from_error_is_thrown_and_caught_by_its_bases() {
+    let source = format!("{CONFIG}function Load(k: Int) throws {{\n  if k == 0 {{ throw new MissingKeyError(\"app.conf\", \"port\") }}\n  if k == 1 {{ throw new SlotError(7) }}\n  throw new ConfigError(\"x.conf\", \"broken\")\n}}\nfor k in 0..3 {{\n  try {{\n    Load(k)\n  }} catch (e: MissingKeyError) {{\n    Console.WriteLine(\"key {{e.key}} of {{e.path}}: {{e}}\")\n  }} catch (e: IndexError) {{\n    Console.WriteLine(\"index: {{e}} / {{e.Message}} / {{typeof(e).Base}}\")\n  }} catch (e: ConfigError) {{\n    Console.WriteLine(\"{{typeof(e).Name}} {{typeof(e).Base}}: {{e.Hint()}} inner={{e.Inner}}\")\n  }}\n}}\n");
+    assert_eq!(
+        run(&source),
+        "key port of app.conf: app.conf: no key port\nindex: SlotError(slot 7 is empty) / slot 7 is empty / IndexError\nConfigError Error: check x.conf: x.conf: broken inner=null\n"
+    );
+}
+
+#[test]
+fn a_class_derived_from_error_is_an_error_everywhere() {
+    // In a result, with `.OrThrow`, `.Try()` and a `try` expression, and
+    // as an uncaught exception named by its class.
+    let source = format!("{CONFIG}function Save() Error {{\n  return new ConfigError(\"s\", \"read-only\")\n}}\nvar wrapped = try Save().OrThrow(\"saving\")\nConsole.WriteLine(\"{{wrapped}} | {{Save()}}\")\nfunction Again() Error {{\n  Save().Try()\n  return null\n}}\nConsole.WriteLine(Again())\nthrow new MissingKeyError(\"a\", \"b\")\n");
+    let (out, failure, _) = run_with(&source, Options::default());
+    assert_eq!(out, "saving: s: read-only | s: read-only\ns: read-only\n");
+    let Some(Failure::Uncaught { class, message, .. }) = failure else {
+        panic!("an uncaught exception: {failure:?}");
+    };
+    assert_eq!(
+        (class.as_str(), message.as_str()),
+        ("MissingKeyError", "a: no key b")
+    );
+}
+
+#[test]
+fn a_string_that_cannot_grow_is_exhausted_memory() {
+    // The heap lets no String or List grow past 4096 here: each way a
+    // buffer grows stops with the fatal error, not with Rust's abort.
+    let cases = [
+        "var s = \"ab\"\nwhile true {\n  s = s + s\n}\n",
+        "var s = \"ab\"\nwhile true {\n  s = \"{s}{s}\"\n}\n",
+        "var xs = [\"abcdefgh\"]\nwhile true {\n  xs.Add(xs.Join(\"\"))\n}\n",
+        "var s = \"ab\"\nwhile true {\n  s = (s + s).Upper()\n}\n",
+        "var xs = [1]\nwhile true {\n  xs.Add(1)\n}\n",
+    ];
+    for source in cases {
+        let (_, rendered) = rendered_failure(source, Heap::limited(4096));
+        assert!(
+            rendered.starts_with("fatal error: memory is exhausted\n"),
+            "{source}\n{rendered}"
+        );
+    }
+}

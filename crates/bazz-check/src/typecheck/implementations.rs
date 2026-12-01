@@ -40,12 +40,10 @@ impl Checker<'_> {
                 .and_then(|info| info.base);
         }
         for &ancestor in &ancestors {
-            let info = self
-                .context
-                .program
-                .class_info(ancestor)
-                .expect("a class")
-                .clone();
+            // `Error` and its built-in classes ask nothing of a class.
+            let Some(info) = self.context.program.class_info(ancestor).cloned() else {
+                continue;
+            };
             for (name, &first) in &info.members {
                 for member in self.context.program.overloads_of(first) {
                     let is_abstract = self
@@ -186,7 +184,8 @@ impl Checker<'_> {
 
     /// Does `found` implement the interface method `required`? An abstract
     /// one does not; another signature does not (E0057); another
-    /// visibility is E0058.
+    /// visibility is E0058; `throws` where the interface has none is
+    /// E0075.
     pub(crate) fn implements(
         &mut self,
         class: SymbolId,
@@ -214,6 +213,24 @@ impl Checker<'_> {
             self.context.program.symbol(required).visibility,
         );
         let declared_here = self.context.program.symbol(found).parent == Some(class);
+        let required_throws = self
+            .context
+            .program
+            .signatures
+            .get(&required)
+            .is_some_and(|signature| signature.throws);
+        if let Some(&(file, function)) = self.tables.functions.get(&found) {
+            // A method the class inherits, marked `throws`, cannot keep the
+            // promise of an interface method that is not: it is missing.
+            if function.throws.is_some() && !required_throws && !declared_here {
+                missing.push(format!("{interface}.{name}"));
+                return;
+            }
+            let here = self.file;
+            self.enter(file);
+            self.adds_throws(function, required_throws, &format!("{interface}.{name}"));
+            self.enter(here);
+        }
         if own != wanted && declared_here {
             let word = visibility_word(wanted);
             let site = self

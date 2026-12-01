@@ -296,25 +296,34 @@ pub(crate) fn intersect(
         .collect()
 }
 
-/// Does `block` always leave, with `return`, `break`, `continue` or a
-/// panic? Then the code after it runs only when its `if` was false.
-pub(crate) fn leaves(block: &Block, is_panic: &dyn Fn(&Expression) -> bool) -> bool {
-    block
-        .statements
-        .last()
-        .is_some_and(|last| statement_leaves(last, is_panic))
+/// Does `block` always leave, with `return`, `break`, `continue` or
+/// `throw`? Then the code after it runs only when its `if` was false.
+pub(crate) fn leaves(block: &Block) -> bool {
+    block.statements.last().is_some_and(statement_leaves)
 }
 
-fn statement_leaves(statement: &Statement, is_panic: &dyn Fn(&Expression) -> bool) -> bool {
+pub(crate) fn statement_leaves(statement: &Statement) -> bool {
     match &statement.kind {
-        StatementKind::Return(_) | StatementKind::Break | StatementKind::Continue => true,
-        StatementKind::Expression(expression) => is_panic(expression),
-        StatementKind::Block(block) => leaves(block, is_panic),
+        StatementKind::Return(_)
+        | StatementKind::Break
+        | StatementKind::Continue
+        | StatementKind::Throw(_) => true,
+        StatementKind::Block(block) => leaves(block),
         StatementKind::If {
             then_block,
             else_branch: Some(else_branch),
             ..
-        } => leaves(then_block, is_panic) && statement_leaves(else_branch, is_panic),
+        } => leaves(then_block) && statement_leaves(else_branch),
+        // A `try` leaves when its block and every `catch` leave, or when
+        // its `finally` does, since the `finally` always runs last.
+        StatementKind::Try {
+            body,
+            catches,
+            finally,
+        } => {
+            (leaves(body) && catches.iter().all(|catch| leaves(&catch.body)))
+                || finally.as_ref().is_some_and(leaves)
+        }
         _ => false,
     }
 }

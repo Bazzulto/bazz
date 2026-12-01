@@ -109,8 +109,8 @@ fn format_fills_numbered_placeholders() {
 }
 
 #[test]
-fn a_call_of_runtime_panic_always_leaves() {
-    let source = "function F(s: String?) Int {\n  if s == null { Runtime.Panic(\"no\") }\n  return s.Length\n}\n";
+fn a_throw_always_leaves() {
+    let source = "function F(s: String?) Int throws {\n  if s == null { throw new Error(\"no\") }\n  return s.Length\n}\n";
     assert_eq!(script_codes(source), OK);
 }
 

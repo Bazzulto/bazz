@@ -56,6 +56,41 @@ impl Checker<'_> {
             (_, Type::Object) => true,
             (Type::Nullable(inner), Type::Nullable(outer)) => self.fits_with(inner, outer, numbers),
             (_, Type::Nullable(outer)) => self.fits_with(value, outer, numbers),
+            // Every built-in exception derives from Error, and so does a
+            // class of your own that names one as its base (spec chapter 10).
+            (Type::BuiltinError(_), Type::Error) => true,
+            (Type::Class { symbol, .. }, Type::Error) => {
+                self.context.program.is_error_class(symbol)
+            }
+            (Type::Class { symbol, .. }, Type::BuiltinError(class)) => {
+                let program = &self.context.program;
+                program.derives_from(symbol, program.library[class.name()])
+            }
+            // A function that does not throw fits where one that may throw
+            // is expected, never the other way (spec chapter 10).
+            (
+                Type::Function {
+                    parameters,
+                    result,
+                    throws,
+                },
+                Type::Function {
+                    parameters: expected_parameters,
+                    result: expected_result,
+                    throws: may_throw,
+                },
+            ) if !throws || may_throw => {
+                let plain = |checker: &mut Self, parameters, result| {
+                    checker.intern(Type::Function {
+                        parameters,
+                        result,
+                        throws: false,
+                    })
+                };
+                let value = plain(self, parameters, result);
+                let expected = plain(self, expected_parameters, expected_result);
+                self.same(value, expected)
+            }
             (Type::Tuple(values), Type::Tuple(expected)) if values.len() == expected.len() => {
                 values
                     .iter()
@@ -100,13 +135,16 @@ impl Checker<'_> {
                 Type::Function {
                     parameters: left_parameters,
                     result: left_result,
+                    throws: left_throws,
                 },
                 Type::Function {
                     parameters: right_parameters,
                     result: right_result,
+                    throws: right_throws,
                 },
             ) => {
-                list(self, &left_parameters, &right_parameters)
+                left_throws == right_throws
+                    && list(self, &left_parameters, &right_parameters)
                     && self.same(left_result, right_result)
             }
             (
@@ -152,9 +190,14 @@ impl Checker<'_> {
                 return self.context.program.types.nullable(inner);
             }
             Type::Tuple(elements) => Type::Tuple(all(self, elements)),
-            Type::Function { parameters, result } => Type::Function {
+            Type::Function {
+                parameters,
+                result,
+                throws,
+            } => Type::Function {
                 parameters: all(self, parameters),
                 result: self.substitute(result, map),
+                throws,
             },
             Type::Class { symbol, arguments } => Type::Class {
                 symbol,
@@ -283,10 +326,13 @@ impl Checker<'_> {
                 }
             }
             (
-                Type::Function { parameters, result },
+                Type::Function {
+                    parameters, result, ..
+                },
                 Type::Function {
                     parameters: actual_parameters,
                     result: actual_result,
+                    ..
                 },
             ) if parameters.len() == actual_parameters.len() => {
                 for (pattern, actual) in parameters.into_iter().zip(actual_parameters) {
@@ -330,9 +376,9 @@ impl Checker<'_> {
             Type::Parameter(parameter) => variables.contains(&parameter),
             Type::List(inner) | Type::Nullable(inner) => self.mentions(inner, variables),
             Type::Tuple(elements) => any(&elements),
-            Type::Function { parameters, result } => {
-                any(&parameters) || self.mentions(result, variables)
-            }
+            Type::Function {
+                parameters, result, ..
+            } => any(&parameters) || self.mentions(result, variables),
             Type::Class { arguments, .. } | Type::Interface { arguments, .. } => any(&arguments),
             Type::Anonymous(fields) => fields.iter().any(|&(_, ty)| self.mentions(ty, variables)),
             _ => false,

@@ -371,7 +371,7 @@ impl<'source> Parser<'source> {
         );
     }
 
-    /// constructor = "new" parameters [ type ] block
+    /// constructor = "new" parameters [ type ] [ "throws" ] block
     fn constructor(&mut self, modifiers: &Modifiers, start: Span) -> Constructor {
         self.check_modifiers(
             modifiers,
@@ -384,17 +384,20 @@ impl<'source> Parser<'source> {
         let doc = self.take_doc(start);
         self.advance();
         let parameters = self.parameters();
-        let result = if self.at(TokenKind::LeftBrace) {
-            None
-        } else {
-            Some(self.ty())
+        let result = match self.peek_kind() {
+            TokenKind::LeftBrace | TokenKind::Keyword(Keyword::Throws) => None,
+            _ => Some(self.ty()),
         };
+        let throws = self
+            .eat(TokenKind::Keyword(Keyword::Throws))
+            .map(|token| token.span);
         let body = self.block();
         Constructor {
             doc,
             visibility: modifiers.visibility,
             parameters,
             result,
+            throws,
             body,
             span: self.span_from(start),
         }

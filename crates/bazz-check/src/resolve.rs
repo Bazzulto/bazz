@@ -375,7 +375,27 @@ impl<'a> Walker<'a> {
                     self.expression(value);
                 }
             }
-            StatementKind::Break | StatementKind::Continue => {}
+            StatementKind::Break | StatementKind::Continue | StatementKind::Throw(None) => {}
+            StatementKind::Throw(Some(value)) => self.expression(value),
+            StatementKind::Try {
+                body,
+                catches,
+                finally,
+            } => {
+                self.block(body);
+                // The name of a catch and its block share one scope, as
+                // the variable of a `for` and its body do.
+                for catch in catches {
+                    self.lower(&catch.ty);
+                    self.scopes.push(Scope::default());
+                    self.declare(catch.name, SymbolKind::Variable, None, None);
+                    self.statements(&catch.body);
+                    self.scopes.pop();
+                }
+                if let Some(finally) = finally {
+                    self.block(finally);
+                }
+            }
             StatementKind::Block(block) => self.block(block),
             StatementKind::Import(import) => {
                 let ids = self.import(import, statement.span);

@@ -43,8 +43,8 @@ const IMPLEMENTED: &[&str] = &[
     "E0037", "E0038", "E0039", "E0040", "E0041", "E0042", "E0043", "E0044", "E0045", "E0046",
     "E0047", "E0048", "E0049", "E0050", "E0051", "E0052", "E0053", "E0054", "E0055", "E0056",
     "E0057", "E0058", "E0059", "E0060", "E0061", "E0062", "E0063", "E0064", "E0065", "E0066",
-    "E0068", "E0069", "E0070", "W0001", "W0002", "W0003", "W0004", "W0005", "W0006", "W0007",
-    "W0008", "W0009", "W0010", "W0011",
+    "E0068", "E0069", "E0070", "E0071", "E0072", "E0073", "E0074", "E0075", "E0076", "W0001",
+    "W0002", "W0003", "W0004", "W0005", "W0006", "W0007", "W0008", "W0009", "W0010", "W0011",
 ];
 
 /// Runs `bazz <command> <file>` from inside tests/golden/, so diagnostics
@@ -69,7 +69,7 @@ fn blocks(stderr: &str) -> Vec<String> {
 }
 
 /// The code of a diagnostic block, such as `E0010`, or `None` for anything
-/// else, such as a panic message.
+/// else, such as an uncaught exception.
 fn code(block: &str) -> Option<&str> {
     let start = block.find('[')? + 1;
     let end = block.find(']')?;
@@ -77,8 +77,8 @@ fn code(block: &str) -> Option<&str> {
     headline_is_diagnostic.then(|| &block[start..end])
 }
 
-/// Runs now, before the interpreter exists, so a golden file with a typo in
-/// its name is caught early instead of being silently skipped later.
+/// A golden file with a typo in its name is caught here, instead of being
+/// silently skipped.
 #[test]
 fn every_golden_program_has_an_expected_stdout() {
     let programs = golden_programs();
@@ -98,7 +98,8 @@ fn every_golden_program_has_an_expected_stdout() {
 /// of its `.err` whose codes are implemented, in the same order: no false
 /// alarm, and no implemented mistake missed. The checker is built in
 /// phases, so a code of a later phase is left out of the comparison. A
-/// program without `.err`, or whose `.err` is a panic, must get none.
+/// program without `.err`, or whose `.err` is an uncaught exception or a
+/// fatal error, must get none.
 #[test]
 fn bazz_check_reports_exactly_the_implemented_diagnostics() {
     let mut failures = Vec::new();
@@ -164,19 +165,31 @@ fn the_release_flag_does_not_change_what_check_reports() {
     assert_eq!(release.status.success(), debug.status.success());
 }
 
-// TODO(vm): remove #[ignore] once `bazz run` runs programs.
+/// Every program, run: stdout, stderr and the exit status must be exactly
+/// what its files say. A program whose `.err` expects a diagnostic of a
+/// later checker phase is left out until that phase lands, as in the tests
+/// above; its other diagnostics are compared by
+/// `bazz_check_reports_exactly_the_implemented_diagnostics`.
+///
+/// TODO(check): `08-compile-checks` runs here once phase D reports E0013.
 #[test]
-#[ignore = "bazz run cannot run programs yet: the interpreter does not exist"]
 fn golden_programs_produce_the_expected_output() {
     let mut failures = Vec::new();
+    let mut ran = 0;
     for program in golden_programs() {
         let file_name = program.file_name().unwrap().to_str().unwrap();
-        let output = bazz("run", &program);
-
         let expected_stdout = read_or_empty(&program.with_extension("out"));
         let expected_stderr_path = program.with_extension("err");
         let must_fail = expected_stderr_path.exists();
         let expected_stderr = read_or_empty(&expected_stderr_path);
+        let later_phase = blocks(&expected_stderr)
+            .iter()
+            .any(|block| code(block).is_some_and(|code| !IMPLEMENTED.contains(&code)));
+        if later_phase {
+            continue;
+        }
+        ran += 1;
+        let output = bazz("run", &program);
 
         let stdout = String::from_utf8_lossy(&output.stdout);
         let stderr = String::from_utf8_lossy(&output.stderr);
@@ -199,4 +212,5 @@ fn golden_programs_produce_the_expected_output() {
         }
     }
     assert!(failures.is_empty(), "\n{}", failures.join("\n"));
+    assert!(ran > 0, "no golden program ran");
 }

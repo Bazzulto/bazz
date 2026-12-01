@@ -50,7 +50,7 @@ warning[W0011]: this switch leaves out `Color.Blue`
   --> 11-feature-checks.bazz:24:12
    |
 24 | var name = c switch {              // Blue is missing
-   |            ^ a Color that no arm matches panics here
+   |            ^ a Color that no arm matches throws a SwitchError here
    |
    = help: add an arm for it, or `_ => ...` for every other value
 

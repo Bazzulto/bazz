@@ -21,9 +21,9 @@ The rules, each with an example:
 
 **Give the why before the what.** A rule without a reason is hard to remember.
 
-- Do: "Bazz has no exceptions, so you can always see where a function can
-  fail: it returns an `Error`."
-- Don't: "Bazz does not support exceptions. Functions return `Error`."
+- Do: "Code that calls a function should know that it can fail, so a
+  function that can throw says so: it is marked `throws`."
+- Don't: "Functions that can throw must be annotated with `throws`."
 
 **Show an example before the abstraction.**
 
@@ -210,7 +210,7 @@ checks them, so the compiler and the spec agree from the first day.
 | E0039 | a `static` field that is not `readonly` | [6](spec/06-classes.md) |
 | E0040 | an override that changes the visibility of the base method | [6](spec/06-classes.md) |
 | E0041 | a class or interface inherits from itself through its bases | [6](spec/06-classes.md) |
-| E0042 | a base that cannot be one there: a class after the first base, a class after an interface's `:` or a struct's, a struct as a base, or a type that is not a class or interface | [6](spec/06-classes.md) |
+| E0042 | a base that cannot be one there: a class after the first base, a class after an interface's `:` or a struct's, a struct as a base, or a type that is not a class or interface (until classes could derive from them, `Error` and its built-in classes were such types; that part is retired: they are classes now) | [6](spec/06-classes.md) |
 | E0043 | a value whose type does not fit where it is used: a `var` with a type, an argument, a `return`, a condition | [3](spec/03-types.md) |
 | E0044 | a call with the wrong number of arguments, or a generic with the wrong number of type arguments | [4](spec/04-declarations.md) |
 | E0045 | an operator that does not apply to the types of its operands (until Range became a type, it also covered a range outside a `for`; that part is retired) | [5](spec/05-statements-and-expressions.md) |
@@ -239,6 +239,13 @@ checks them, so the compiler and the spec agree from the first day.
 | E0068 | an object initializer leaves a field with no value: no initial value, not set by the constructor, not listed | [6](spec/06-classes.md) |
 | E0069 | in a format template known at compile time: a placeholder with no argument, or a brace that is not a placeholder, `{{` or `}}` | [5](spec/05-statements-and-expressions.md) |
 | E0070 | an accessor whose own visibility is not narrower than its property's | [6](spec/06-classes.md) |
+| E0071 | code that can throw where nothing handles the exception: a call of a `throws` function, or a `throw`, outside a `try` with `catch (e: Error)`, a `try` expression and a `throws` function | [10](spec/10-exceptions.md) |
+| E0072 | `throw` alone outside a `catch` block | [10](spec/10-exceptions.md) |
+| E0073 | a `catch` whose type is not `Error` or one of its classes, the library's or a class of the program | [10](spec/10-exceptions.md) |
+| E0074 | a `catch` that can never run: an earlier `catch` of the same class, or of a base of it | [10](spec/10-exceptions.md) |
+| E0075 | an override, or an interface implementation, marked `throws` where the method it replaces is not | [10](spec/10-exceptions.md) |
+| E0076 | `return`, `break`, `continue` or `.Try()` that would leave a `finally` block | [10](spec/10-exceptions.md) |
+| E0077 | a `switch` on an open enum of the library with no `_` arm, even one that names every value the enum has now | [5](spec/05-statements-and-expressions.md), [13](spec/13-the-bazzulto-namespace.md) |
 | W0001 | a file's namespace does not match its folder | [11](spec/11-namespaces-and-visibility.md) |
 | W0002 | an import is never used | [11](spec/11-namespaces-and-visibility.md) |
 | W0003 | `internal` on a top-level declaration, where it is already the default | [11](spec/11-namespaces-and-visibility.md) |
@@ -249,7 +256,7 @@ checks them, so the compiler and the spec agree from the first day.
 | W0008 | `public` on an interface method, where it is already the default | [6](spec/06-classes.md) |
 | W0009 | `internal` on a method of an internal interface, where it is already the effect | [6](spec/06-classes.md) |
 | W0010 | a `///` doc comment that documents nothing: no declaration follows it | [2](spec/02-lexical-structure.md) |
-| W0011 | a `switch` on an enum that leaves out a value, with no `_` arm | [5](spec/05-statements-and-expressions.md) |
+| W0011 | a `switch` on a closed enum that leaves out a value, with no `_` arm | [5](spec/05-statements-and-expressions.md) |
 
-A panic is not a diagnostic and has no code: it happens while the program
-runs, not before. See [chapter 10](spec/10-panics.md).
+An exception is not a diagnostic and has no code: it happens while the
+program runs, not before. See [chapter 10](spec/10-exceptions.md).

@@ -273,6 +273,7 @@ impl Checker<'_> {
             );
             return;
         }
+        self.adds_throws(node, false, &format!("Object.{name}"));
         let fits = same_parameters
             && signature.is_none_or(|signature| self.same(signature.result, wanted.result));
         if !fits {
@@ -297,6 +298,28 @@ impl Checker<'_> {
                 .with_help(format!("keep the same visibility: `{usual}`")),
             );
         }
+    }
+
+    /// E0075: a method marked `throws` that replaces one that is not, the
+    /// `replaced` method. Code that calls the base method was told it
+    /// cannot throw, and the override would break that promise. Dropping
+    /// `throws` is fine: the override then promises more.
+    pub(crate) fn adds_throws(&mut self, node: &ast::Function, base_throws: bool, replaced: &str) {
+        let Some(throws) = node.throws.filter(|_| !base_throws) else {
+            return;
+        };
+        let name = self.text(node.name);
+        self.report(
+            Diagnostic::error(
+                "E0075",
+                format!("`{name}` is marked `throws`, but `{replaced}` is not"),
+                throws,
+                format!("code that calls `{replaced}` does not expect an exception"),
+            )
+            .with_help(format!(
+                "remove `throws` and handle the exception inside `{name}`, or mark `{replaced}` `throws` too"
+            )),
+        );
     }
 
     pub(crate) fn is_instance_method(&self, member: SymbolId) -> bool {
@@ -386,6 +409,13 @@ impl Checker<'_> {
             );
             return;
         }
+        let base_throws = self
+            .context
+            .program
+            .signatures
+            .get(&base)
+            .is_some_and(|signature| signature.throws);
+        self.adds_throws(node, base_throws, &format!("{owner}.{name}"));
         let (own, wanted) = (
             self.context.program.symbol(method).visibility,
             self.context.program.symbol(base).visibility,
@@ -445,6 +475,7 @@ impl Checker<'_> {
                 .collect(),
             result: self.substitute(signature.result, &map),
             params: signature.params,
+            throws: signature.throws,
         })
     }
 

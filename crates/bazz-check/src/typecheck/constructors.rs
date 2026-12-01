@@ -20,6 +20,7 @@ use crate::symbols::SymbolId;
 use crate::types::{Type, TypeId};
 
 use super::calls::Callee;
+use super::signatures::Constructor;
 use super::Checker;
 
 impl Checker<'_> {
@@ -94,7 +95,13 @@ impl Checker<'_> {
         let Some(callee) = self.choose(overloads, arguments, span) else {
             return ty;
         };
+        self.record_constructor(Some(&callee), span);
         self.check_arguments(&callee, &[], arguments, span);
+        if callee.throws {
+            let what = format!("new {}(...)", self.text(written.span));
+            let label = format!("the constructor of {} is marked `throws`", self.show(ty));
+            self.throwing(span, &what, label, self.short(span));
+        }
         match callee.result == self.common.maybe_error {
             true => {
                 let pair = self.intern(Type::Tuple(vec![ty, self.common.error]));
@@ -143,18 +150,32 @@ impl Checker<'_> {
         constructors
             .iter()
             .zip(visible)
-            .filter(|&(_, visible)| visible || !any_visible)
-            .map(|(constructor, _)| {
+            .enumerate()
+            .filter(|&(_, (_, visible))| visible || !any_visible)
+            .map(|(index, (constructor, _))| {
                 let result = match constructor.fallible {
                     true => self.common.maybe_error,
                     false => self.common.nothing,
                 };
                 Callee {
                     params: constructor.params,
+                    constructor: Some(index),
+                    throws: constructor.throws,
                     ..Callee::new(&name, constructor.parameters.clone(), result)
                 }
             })
             .collect()
+    }
+
+    /// Writes down which constructor the `new` or `base(...)` at `span`
+    /// calls, for the stages after the checker.
+    pub(crate) fn record_constructor(&mut self, callee: Option<&Callee>, span: Span) {
+        if let Some(index) = callee.and_then(|callee| callee.constructor) {
+            self.context
+                .program
+                .constructor_calls
+                .insert((self.file, span), index);
+        }
     }
 
     /// `base(...)`: the constructors of the base class, from a constructor.
@@ -170,6 +191,12 @@ impl Checker<'_> {
             return None;
         }
         let base = self.base_type(span)?;
+        if let Some(callee) = self.library_constructor(base) {
+            // `base(message)` of a class derived from `Error` or one of
+            // its built-in classes (spec chapter 10).
+            self.base_called = true;
+            return Some(vec![callee]);
+        }
         let Type::Class { symbol, .. } = self.get(base) else {
             return None;
         };
@@ -182,6 +209,45 @@ impl Checker<'_> {
                 .map(|callee| callee.substitute(self, &map))
                 .collect(),
         )
+    }
+
+    /// E0071 for a base constructor marked `throws` that runs by itself,
+    /// with no `base(...)`: the constructor that runs it must be marked
+    /// `throws` too, and a class needs one to be.
+    fn base_throws_by_itself(
+        &mut self,
+        class: &ast::Class,
+        constructor: Option<&ast::Constructor>,
+        base: SymbolId,
+    ) {
+        let (name, base_name) = (self.text(class.name), self.name_of(base).to_string());
+        let label = format!("the constructor of {base_name} is marked `throws`, and runs here");
+        let diagnostic = match constructor {
+            Some(constructor) => Diagnostic::error(
+                "E0071",
+                format!("the constructor of `{name}` can throw, and is not marked `throws`"),
+                self.new_keyword(constructor),
+                label,
+            )
+            .with_help("mark the constructor `new(...) throws`"),
+            None => Diagnostic::error(
+                "E0071",
+                format!("`{name}` has no constructor marked `throws` to run its base"),
+                class.name,
+                label,
+            )
+            .with_help("add a constructor marked `throws`: `public new() throws { }`"),
+        };
+        self.report(diagnostic);
+    }
+
+    /// The word `new` of a constructor, where its diagnostics point.
+    fn new_keyword(&self, constructor: &ast::Constructor) -> Span {
+        let source = &self.files[self.file].source;
+        let at = source[constructor.span.start..]
+            .find("new")
+            .map_or(constructor.span.start, |at| constructor.span.start + at);
+        Span::new(at, at + 3)
     }
 
     /// E0059: a derived class whose base constructor needs arguments, or
@@ -202,31 +268,41 @@ impl Checker<'_> {
         else {
             return;
         };
-        let Some(base_constructors) = self.tables.constructors.get(&base) else {
-            return;
+        // `Error` and its built-in classes take a message: their one
+        // constructor never runs by itself.
+        let library_base: Vec<Constructor> = Vec::new();
+        let base_constructors = match self.tables.constructors.get(&base) {
+            Some(constructors) => constructors,
+            None if self.context.program.class_info(base).is_none()
+                && self.context.program.is_error_class(base) =>
+            {
+                &library_base
+            }
+            None => return,
         };
         // One constructor that takes nothing and cannot fail runs by itself.
-        let needs_call = !base_constructors
+        let by_itself = base_constructors
             .iter()
-            .any(|constructor| constructor.parameters.is_empty() && !constructor.fallible);
-        if !needs_call || (constructor.is_some() && self.base_called) {
+            .find(|constructor| constructor.parameters.is_empty() && !constructor.fallible);
+        if constructor.is_some() && self.base_called {
+            return;
+        }
+        if let Some(by_itself) = by_itself {
+            let throws = constructor.is_some_and(|constructor| constructor.throws.is_some());
+            if by_itself.throws && !throws {
+                self.base_throws_by_itself(class, constructor, base);
+            }
             return;
         }
         let (name, base_name) = (self.text(class.name), self.name_of(base).to_string());
         let diagnostic = match constructor {
-            Some(constructor) => {
-                let source = &self.files[self.file].source;
-                let at = source[constructor.span.start..]
-                    .find("new")
-                    .map_or(constructor.span.start, |at| constructor.span.start + at);
-                Diagnostic::error(
-                    "E0059",
-                    format!("the constructor of `{name}` does not call `base(...)`"),
-                    Span::new(at, at + 3),
-                    format!("the constructor of {base_name} needs to run"),
-                )
-                .with_help("call it first thing in the constructor: `base(...)`")
-            }
+            Some(constructor) => Diagnostic::error(
+                "E0059",
+                format!("the constructor of `{name}` does not call `base(...)`"),
+                self.new_keyword(constructor),
+                format!("the constructor of {base_name} needs to run"),
+            )
+            .with_help("call it first thing in the constructor: `base(...)`"),
             None => Diagnostic::error(
                 "E0059",
                 format!("`{name}` has no constructor to call `base(...)`"),

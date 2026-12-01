@@ -167,7 +167,7 @@ class File {
 
 var f, err = new File("/etc/motd")             // (File, Error)
 var g = new File("/etc/motd").Try()            // or propagate it
-var h = new File("/nope").OrPanic("no file")   // or panic
+var h = new File("/nope").OrThrow("no file")   // or throw it
 ```
 
 With a fallible constructor, `new File(path)` gives a `(File, Error)`
@@ -249,6 +249,52 @@ class LoggedFile : File {
 }
 ```
 
+A constructor can also throw, when it is marked `throws`:
+`public new(path: String) throws { ... }`. If the base constructor is
+marked `throws`, the derived constructor must be marked `throws` too
+([chapter 10](10-exceptions.md#constructors)).
+
+### The order of construction
+
+An object of a derived class is built from the root down. For
+`new Circle(1.5)`:
+
+1. the base class is built completely first: its own base the same way,
+   then the initial values of `Shape`'s fields, in source order, then the
+   body of `Shape`'s constructor;
+2. then the initial values of `Circle`'s fields, in source order;
+3. then the rest of the body of `Circle`'s constructor.
+
+`base(...)` is the first thing a constructor does, so step 1 happens
+there; a constructor that does not call it runs the base constructor that
+takes nothing, before steps 2 and 3. If the base constructor fails, the
+construction stops: steps 2 and 3 do not run.
+
+The object is a `Circle` from the start. So a method the base constructor
+calls is the derived class's override, as in C#. That override may read a
+field of `Circle` that has no value yet, since steps 2 and 3 have not run.
+Bazz has no implicit default values, so reading such a field throws an
+`UnsetFieldError` ([chapter 10](10-exceptions.md)), never a `null` or a 0
+in disguise:
+
+```bazz
+class Base {
+  public new() { Console.WriteLine(Show()) }
+  public function Show() String { return "base" }
+}
+
+class Derived : Base {
+  label: String = "derived"
+  public new() { }
+  public override function Show() String { return label }
+}
+
+var d = new Derived()   // throws: `label` is read before it is set
+```
+
+Keep base constructors from calling methods a derived class may
+override, or make those methods read only what the base sets.
+
 ### abstract and override
 
 ```bazz
@@ -301,6 +347,9 @@ A derived class replaces a base method with `override`. The rules:
   see the override the same way, wherever it calls it.
 - A method with the same name as a base method it can see, but no
   `override`, is error E0056. You never replace a method by accident.
+- An override may drop the `throws` of the base method, but may not add
+  one: code that calls the base method does not expect an exception
+  (E0075, [chapter 10](10-exceptions.md#overrides-and-interfaces)).
 - `static` functions cannot be `abstract` or `override` (E0053).
 - An abstract method must be visible to derived classes, so it cannot be
   `private` (E0053). `protected` is the usual choice.
@@ -371,7 +420,9 @@ by a property of the same name and type. A class has at
 most one base class but may implement many interfaces. The base class comes
 first: `class Circle : Shape, IDescribable, IDrawable`. A class anywhere
 else in the list is error E0042, and so is a type that is neither a class
-nor an interface, such as `Int`:
+nor an interface, such as `Int`. `Error` and its built-in classes are the
+library's classes you may derive from
+([chapter 10](10-exceptions.md#error-classes-of-your-own)):
 
 ```text
 error[E0042]: `Shape2` is a class, but only the first base can be a class
@@ -387,6 +438,11 @@ A class that does not implement every method of its interfaces, with the
 same signature, is error E0057, unless it is abstract; so is one that
 leaves out an abstract method it inherits. You cannot create an instance
 of an interface (E0047).
+
+An interface method may be marked `throws`, as a function is:
+`function Load() String throws`. A method that implements one not marked
+`throws` may not add it (E0075,
+[chapter 10](10-exceptions.md#overrides-and-interfaces)).
 
 ```text
 error[E0057]: `Circle` does not implement `Shape.Area`
@@ -584,6 +640,11 @@ A property comes in three shapes:
 
 Auto accessors and accessors with a body do not mix in one property:
 either the compiler stores the value, or your code does.
+
+An accessor cannot be marked `throws`, so reading or assigning a property
+never needs a `try`; code that can throw inside one must be handled there
+([chapter 10](10-exceptions.md#properties-indexers-and-initial-values)).
+The same holds for indexers.
 
 An accessor may have a visibility of its own: `{ get; private set; }` can
 be read by everyone who sees the property and assigned only inside its
@@ -810,14 +871,18 @@ number, nothing more.
 
 An enum has no constructor: `new Color()` is error E0047, and its values
 cannot be assigned (E0049). A [`switch`](05-statements-and-expressions.md#switch)
-over an enum is checked for the values it leaves out.
+over an enum is checked for the values it leaves out. Every enum you
+declare is closed: its values are the ones you wrote. Some enums of the
+library are open, and a `switch` over one needs a `_`
+([chapter 13](13-the-bazzulto-namespace.md#open-and-closed-enums)).
 
 ## The members of Object
 
 Every class derives from `Object`, the root of every type
 ([chapter 3](03-types.md#object)), even when it names no base class. So
 every object has its three members: `ToString()`, which gives its text,
-`Point { x: 3, y: 4 }` by default; `Equals(other: Object?)`, which `==`
+`Point { x: 3, y: 4 }` by default (the type, then its fields in order;
+`Point {}` for a class with no fields); `Equals(other: Object?)`, which `==`
 calls, true by default only for the same object; and `HashCode()`, a
 number equal objects share. `Console.WriteLine(p)`, an interpolation
 `"{p}"` and `String.Format` all use `ToString`.

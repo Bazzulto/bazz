@@ -8,11 +8,22 @@ use crate::tests::{resolved, run};
 fn the_library_namespace_holds_the_built_in_types() {
     let program = run(&[("main.bazz", "")]).program;
     for name in [
-        "Object", "Int", "Float", "Bool", "String", "Error", "List", "Type", "Console", "Runtime",
+        "Object",
+        "Int",
+        "Float",
+        "Bool",
+        "String",
+        "Error",
+        "List",
+        "Type",
+        "Console",
+        "Debug",
+        "IndexError",
+        "UnsetFieldError",
     ] {
         assert!(program.library.contains_key(name), "{name}");
     }
-    for gone in ["Print", "Panic", "ParseInt"] {
+    for gone in ["Print", "Panic", "ParseInt", "Runtime"] {
         assert!(!program.library.contains_key(gone), "{gone}");
     }
 }

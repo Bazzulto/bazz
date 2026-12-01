@@ -33,12 +33,12 @@ explains the format. To add one:
 1. Write `tests/golden/NN-name.bazz`, with the next free number.
 2. Write `NN-name.out` with the exact stdout. It may be empty.
 3. If the program must fail, write `NN-name.err` with the exact stderr:
-   the diagnostics, or the panic message.
-4. Run `cargo test`. The harness checks that every program has its `.out`.
-
-Until the interpreter exists, the test that runs the programs is ignored.
-You can still run it to see where things stand:
-`cargo test -- --ignored`.
+   the diagnostics, or the uncaught exception or fatal error with its
+   stack trace.
+4. Run `cargo test`. The harness runs every program with `bazz run` and
+   compares stdout, stderr and the exit status. A program that expects a
+   diagnostic of a checker phase not built yet is left out of the run
+   until that phase lands (tests/README.md).
 
 ## Spec, tests and code change together
 

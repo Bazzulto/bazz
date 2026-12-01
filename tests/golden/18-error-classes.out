@@ -1,0 +1,7 @@
+missing `port` in app.conf
+ConfigError: ?: the path is empty; look at ?
+loaded notes.conf
+MissingKeyError, derived from ConfigError: app.conf: no key `port`
+SlotError: slot 5 is empty
+err = ?: the path is empty
+starting: app.conf: no key `port`, wrapping a MissingKeyError

@@ -1,0 +1,64 @@
+// The order of construction, generic code while it runs, and an exception
+// whose message spec chapter 10 fixes word for word.
+function Note(text: String) Int {
+  Console.WriteLine(text)
+  return 0
+}
+
+class Base {
+  first: Int = Note("1. base field")
+
+  public new() {
+    Note("2. base body")
+    Console.WriteLine("   Describe() runs {Describe()}")
+  }
+
+  public function Describe() String { return "Base.Describe" }
+}
+
+class Safe : Base {
+  second: Int = Note("3. derived field")
+
+  public new() {
+    base()
+    Note("4. derived body")
+  }
+
+  public override function Describe() String { return "Safe.Describe" }
+}
+
+class Box<T> {
+  public value: T
+
+  public new(value: T) { this.value = value }
+
+  public function Kind() String { return typeof(T).Name }
+}
+
+class Names : Box<List<String>> {
+  public new() { base(["a"]) }
+}
+
+function KindOf<T>(value: T) String {
+  return typeof(T).Name
+}
+
+var safe = new Safe()
+Console.WriteLine("{new Names().Kind()} {KindOf(1.5)} {KindOf([new Box<Int>(1)])}")
+var fs: List<() => Int> = []
+for i in 0..3 {
+  fs.Add(() => i * 10)
+}
+Console.WriteLine(fs.Map(f => f()))
+
+class Unsafe : Base {
+  label: String = "set too late"
+
+  public new() { }
+
+  public override function Describe() String { return label }
+}
+
+// The base constructor calls the override before `label` has a value.
+var broken = new Unsafe()
+Console.WriteLine("never printed")

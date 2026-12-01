@@ -21,9 +21,10 @@ Console.WriteLine("err: {err}")
 var _, wrapped = Connect("bazzulto.local", "0").MapError(e => new Error("connect failed: " + e.Message))
 Console.WriteLine(wrapped)
 
-var port = ParsePort("443").OrPanic("bad port")
+var port = ParsePort("443").OrThrow("bad port")
 Console.WriteLine("port = {port}")
 
-// The next line panics on purpose: panics cannot be caught.
-ParsePort("oops").OrPanic("config broken")
+// The next line throws on purpose: nothing catches the exception, so the
+// program stops and prints where it was thrown.
+ParsePort("oops").OrThrow("config broken")
 Console.WriteLine("never printed")

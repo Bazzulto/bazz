@@ -16,15 +16,20 @@ if err != null {
 }
 ```
 
-Bazz has no exceptions. A function that can fail says so in its return
-type, and returns the failure as an ordinary value of type `Error`. `null`
-in the Error position means "no error".
+A function that can fail in a way you expect says so in its return type,
+and returns the failure as an ordinary value of type `Error`. `null` in
+the Error position means "no error".
 
-Why? With exceptions, any call might jump out of your function, and you
-cannot see which ones by reading the code. With errors as values, every
-place that can fail is visible in a signature, and the compiler makes sure
-each failure is handled somewhere. This is the Go approach. Bazz adds a few
-tools on top so handling errors stays short.
+Why? If any call could jump out of your function, you could not see which
+ones by reading the code. With errors as values, every place that can fail
+is visible in a signature, and the compiler makes sure each failure is
+handled somewhere. This is the Go approach. Bazz adds a few tools on top so
+handling errors stays short.
+
+The same `Error` can also be thrown, as an exception, for what should not
+happen and for code that cannot go on ([chapter 10](10-exceptions.md)).
+Use a result for the failures you expect: a missing file, bad input, a
+network that is down.
 
 ## Error
 
@@ -92,7 +97,7 @@ This is the same flow narrowing as for nullable types
 - inside `if err == null { ... }`;
 - in the `else` of `if err != null { ... }`;
 - after an `if err != null { ... }` block that always leaves, with `return`,
-  `break`, `continue` or a panic.
+  `break`, `continue` or `throw`.
 
 ```bazz
 function ReadAll(path: String) (String, Error) {
@@ -106,11 +111,13 @@ function ReadAll(path: String) (String, Error) {
 
 The rule holds for every value position of a result, such as `a` and `b` in
 `var a, b, err = Split(text)`, and for a result you keep whole and take apart
-later. With `.Try()`, `.OrElse(...)` or `.OrPanic(...)` there is nothing to
+later. With `.Try()`, `.OrElse(...)` or `.OrThrow(...)` there is nothing to
 check: they give the plain value directly.
 
 A [fallible constructor](06-classes.md#constructors-that-can-fail) gives a
-result too: `new File(path)` has type `(File, Error)`.
+result too: `new File(path)` has type `(File, Error)`. So does the
+[`try` expression](10-exceptions.md#the-try-expression), which turns an
+exception into a result: `var text, err = try Load(path)`.
 
 ## .Try(): pass the error on
 
@@ -129,7 +136,10 @@ function ParsePort(text: String) (Int, Error) {
 
 `Int.Parse(text).Try()` gives the Int when there is no error. When there is
 one, it makes `ParsePort` return right away, with that Error as its Error
-result.
+result, and `null` in each value position: `ParsePort("http")` returns
+`(null, invalid integer "http")`. The values next to an Error mean nothing
+([above](#check-the-error-before-you-use-the-value)), and `null` says so
+for every type. Deferred calls run before it returns, as on any return.
 
 `.Try()` is the only method the compiler treats specially (a compiler
 **intrinsic**): no ordinary method can make its caller return. That is why
@@ -143,6 +153,11 @@ it has a rule ordinary methods do not:
   `(n: Int) (Int, Error) => { ... }`. A lambda that infers its result is
   E0015 even where the place it goes expects an Error: whether a lambda
   can make its caller return should be visible in the lambda itself.
+- Inside a `finally` block, `.Try()` is error E0076: a `finally` always
+  runs to its end ([chapter 10](10-exceptions.md#finally)).
+
+`.Try()` returns; it does not throw. A `finally` around it runs, as for
+any return, and a `try` expression around it does not take it.
 
 ```bazz
 function Half(n: Int) Int {
@@ -157,37 +172,41 @@ error[E0015]: `.Try()` is used in a lambda that does not declare an Error result
 2 | var half = (n: Int) => Divide(n, 2).Try()
   |                                     ^^^^^ this lambda does not write its result
   |
-  = help: write the result after the parameters, such as `(x: Int) (Int, Error) => ...`, or handle the Error here with .OrElse(...) or .OrPanic(...)
+  = help: write the result after the parameters, such as `(x: Int) (Int, Error) => ...`, or handle the Error here with .OrElse(...) or .OrThrow(...)
 ```
 
 On a result with several values, `.Try()` gives them all, as a tuple:
 `Split(text).Try()` on a `(String, String, Error)` gives a
 `(String, String)`.
 
-## OrElse, OrPanic and MapError
+## OrElse, OrThrow and MapError
 
 These are ordinary methods on a result. Each one turns it into something
 simpler:
 
 ```bazz
 var m = Divide(1, 0).OrElse(-1)            // the value, or -1 on error
-var k = Divide(4, 2).OrPanic("bad input")  // the value, or a panic
+var k = Divide(4, 2).OrThrow("bad input")  // the value, or an exception
 var r = Divide(1, 0).MapError(e => new Error("calc: " + e.Message))
 ```
 
 | Method | On success | On error |
 |--------|-----------|----------|
 | `OrElse(default)` | the value | `default` (same type as the value) |
-| `OrPanic(message)` | the value | a [panic](10-panics.md) with `message: error text` |
+| `OrThrow(message)` | the value | throws an [exception](10-exceptions.md): an `Error` whose message is `message: error text` and whose `Inner` is the Error of the result |
 | `MapError(f)` | the same result | the result with its Error replaced by `f(error)` |
+
+`OrThrow` needs no `throws` on the function it is in, like the exceptions
+the library throws by itself ([chapter 10](10-exceptions.md#who-must-handle-what-can-throw)),
+and can be caught like any exception.
 
 A function whose only result is `Error`, such as `function Save() Error`,
 returns an `Error?`: there is no value next to it. `.Try()` and
-`.OrPanic(message)` work on it too; `.OrPanic` then gives nothing, and only
-stops the program when there is an Error:
+`.OrThrow(message)` work on it too; `.OrThrow` then gives nothing, and
+only throws when there is an Error:
 
 ```bazz
-Save().OrPanic("cannot save the settings")
+Save().OrThrow("cannot save the settings")
 ```
 
 `MapError` is how you add context to an error before passing it on:
@@ -198,9 +217,10 @@ var _, wrapped = Connect("bazzulto.local", "0")
 Console.WriteLine(wrapped)  // connect failed: port 0 out of range
 ```
 
-Use `OrPanic` only when an error would mean a bug in your program, such as a
-configuration that ships with it. For anything the outside world controls
-(files, user input, the network), handle the error.
+Use `OrThrow` only when an error would mean a bug in your program, such as
+a configuration that ships with it, or when the code that can deal with
+the failure is far away. For anything the outside world controls (files,
+user input, the network), prefer handling the error where it happens.
 
 ## Discarding an Error is an error
 
@@ -216,7 +236,7 @@ The fixes, from most to least common:
 
 1. Handle it: `var q, err = Divide(10, 0)`, then check `err`.
 2. Pass it on: `Divide(10, 0).Try()`.
-3. Replace it: `.OrElse(...)` or `.OrPanic(...)`.
+3. Replace it: `.OrElse(...)` or `.OrThrow(...)`.
 4. Discard it on purpose (see below).
 
 ### Discarding an Error on purpose

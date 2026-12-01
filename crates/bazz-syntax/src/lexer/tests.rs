@@ -442,6 +442,28 @@ fn else_on_its_own_line_continues_the_if() {
 }
 
 #[test]
+fn catch_and_finally_on_their_own_line_continue_the_try() {
+    let source = "try {\n  F()\n}\ncatch (e: Error) {\n}\nfinally {\n}\n";
+    let tokens = kinds(source);
+    for keyword in [crate::token::Keyword::Catch, crate::token::Keyword::Finally] {
+        let at = tokens
+            .iter()
+            .position(|kind| *kind == Keyword(keyword))
+            .unwrap();
+        assert_eq!(tokens[at - 1], RightBrace, "{keyword:?}");
+    }
+}
+
+#[test]
+fn throw_and_throws_can_end_a_line() {
+    // `throw` alone throws again what a `catch` caught; `throws` ends a
+    // signature with no body, as in an interface.
+    let tokens = kinds("throw\nfunction Read() throws\n");
+    let semicolons = tokens.iter().filter(|kind| **kind == SEMI).count();
+    assert_eq!(semicolons, 2);
+}
+
+#[test]
 fn a_line_starting_with_an_operator_continues() {
     assert_eq!(
         kinds("var ok = a\n  > b\n")
@@ -524,7 +546,7 @@ fn the_valid_golden_programs_have_no_lexical_errors() {
         "02-classes",
         "03-anonymous-types",
         "04-errors-as-values",
-        "05-try-orelse-orpanic",
+        "05-try-orelse-orthrow",
         "06-fallible-constructor",
         "07-lambdas",
         "08-compile-checks",

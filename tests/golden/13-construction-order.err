@@ -1,0 +1,4 @@
+uncaught UnsetFieldError: `label` is read before it is set
+  at Unsafe.Describe (13-construction-order.bazz:59:55)
+  at Base.new (13-construction-order.bazz:13:44)
+  at the script (13-construction-order.bazz:63:14)

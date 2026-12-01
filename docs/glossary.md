@@ -25,6 +25,10 @@ operands. Higher binds tighter: `*` has more than `+`.
 **Checker.** The stage that checks the program makes sense: names exist,
 types match, the language rules hold.
 
+**Closure.** A function value that carries the variables of the place it
+was written: a lambda plus its environment. The variables live as long as
+the closure does.
+
 **Contextual keyword.** A word that is special only in one place, like `as`
 in an import. Everywhere else it can be used as a name.
 
@@ -43,12 +47,30 @@ documentation, in Markdown, kept by the compiler with the declaration.
 **Enum.** A type with a fixed list of named values, such as
 `enum Color { Red, Green, Blue }`, each backed by an Int.
 
+**Environment.** The variables of one block or call while the program
+runs, with a link to the environment around it.
+
 **Error recovery.** Carrying on after a mistake, so one error does not hide
 the others.
+
+**Exception.** An Error that is thrown instead of returned. It leaves the
+code it was thrown in, and every call around it, until a `catch` or a
+`try` expression takes it; a function that can throw one is marked
+`throws`. See spec chapter 10.
 
 **Expected type.** The type the place an expression goes to asks for: the
 written type of a `var`, the type of a parameter. The checker passes it down
 to the expression.
+
+**Fatal error.** A failure no Bazz code can recover from, so it is not an
+exception: the call stack is full, or memory is exhausted. It stops the
+program at once, with no `catch` and no `finally`.
+
+**Fault.** An exception the library throws by itself, such as an
+`IndexError` for an index outside a list. It needs no `throws`.
+
+**Finally block.** The block after `finally` in a `try` statement: it
+always runs last, whether the block ended, returned or threw.
 
 **Flow narrowing.** A variable's type becoming narrower after a check: after
 `if nick != null`, a `String?` is a `String`.
@@ -57,10 +79,17 @@ to the expression.
 program.
 
 **Garbage collector (GC).** The part of the runtime that frees memory no part
-of the program can reach anymore.
+of the program can reach anymore. Bazz's is a mark-and-sweep collector
+over a heap of handles (`crates/bazz-vm/src/heap.rs`).
 
 **Grammar.** The rules that say how a language is written: a `while` is the
 word `while`, an expression, then a block.
+
+**Handle.** The number of an object's slot on the heap. A value holds a
+handle, never the object itself.
+
+**Heap.** Where the objects of a running program live: Strings, Lists,
+objects of classes, closures.
 
 **Indexer.** A member declared as `this[key: K]: V` that makes `c[i]` work
 on objects of a class.
@@ -83,6 +112,10 @@ scanner or tokenizer.
 
 **Lookahead.** Looking at the next tokens without consuming them, to decide
 which rule to follow.
+
+**Mark and sweep.** A garbage collector in two passes: mark every object
+the roots lead to, then free every object left unmarked. It frees cycles
+too.
 
 **Maximal munch.** The lexer rule "always take the longest token you can",
 so `>=` is one token, not `>` then `=`.
@@ -120,8 +153,14 @@ precedence climbing.
 **Recursive descent.** A way to write a parser with one function per
 grammar rule; a rule that contains another calls its function.
 
+**Root.** A value the running program can name directly, such as a
+variable: where the garbage collector starts marking.
+
+**Rethrow.** `throw` alone inside a `catch`: it throws again the exception
+that `catch` took, with its original stack trace.
+
 **Runtime.** The code a running program needs that you did not write: the
-garbage collector, the built-ins, panic handling.
+garbage collector, the built-ins, exceptions and their stack traces.
 
 **S-expression.** The notation `(+ a (* b c))`: every node is written as
 `(what its-parts...)`. The tests print syntax trees this way.
@@ -135,6 +174,9 @@ Lookup walks it outwards.
 **Script.** The top level of `main.bazz`: its statements run from top to
 bottom.
 
+**Shadow stack.** The interpreter's list of values half way through an
+expression, kept so the garbage collector treats them as roots.
+
 **Shadowing.** A name in an inner scope that hides the same name of an
 outer scope.
 
@@ -143,6 +185,10 @@ a node, where a later stage writes what it found out.
 
 **Span.** A token's or node's position in the source file: where it starts
 and where it ends.
+
+**Stack trace.** The calls an exception went through, innermost first, each
+with the place of the call: what `bazz` prints for an exception nobody
+caught.
 
 **Struct.** A value type: assigning it or passing it copies it, and two
 are equal when their fields are.
@@ -170,6 +216,12 @@ is used.
 
 **Unification.** Lining up two types to find what their unknown parts must
 be. A generic call uses it to infer its type arguments.
+
+**Unwinding.** An exception leaving statements and calls one by one, on its
+way to a `catch`, running every `finally` and deferred call it passes.
+
+**Virtual dispatch.** Choosing, while the program runs, the method of the
+object's own class: the override, not the method of the type written.
 
 **Virtual machine (VM).** A loop that runs bytecode instructions one by one.
 

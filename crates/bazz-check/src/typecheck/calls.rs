@@ -51,6 +51,16 @@ pub(crate) struct Callee {
     /// The last parameter is a `params` List: it collects the arguments
     /// left over, each of its element type (spec chapter 4).
     pub(crate) params: bool,
+    /// For a constructor: its position among the constructors of its
+    /// class, in source order. A constructor has no name, so this is how
+    /// the overload chosen is written down (`Program::constructor_calls`).
+    pub(crate) constructor: Option<usize>,
+    /// Marked `throws`, or a function value of a throwing type: a call
+    /// can throw (spec chapter 10).
+    pub(crate) throws: bool,
+    /// A library method that takes a function, such as `Map`: a call
+    /// throws when a function it is given can throw.
+    pub(crate) rethrows: bool,
 }
 
 impl Callee {
@@ -62,6 +72,9 @@ impl Callee {
             parameters,
             result,
             params: false,
+            constructor: None,
+            throws: false,
+            rethrows: false,
         }
     }
 
@@ -97,6 +110,7 @@ impl Checker<'_> {
             Some(signature) => Callee {
                 type_parameters: signature.type_parameters.clone(),
                 params: signature.params,
+                throws: signature.throws,
                 ..Callee::new(&name, signature.parameters.clone(), signature.result)
             },
             None => Callee::new(&name, Vec::new(), self.common.unknown),
@@ -115,7 +129,14 @@ impl Checker<'_> {
             .unwrap_or("this function")
             .to_string();
         match self.get(ty) {
-            Type::Function { parameters, result } => Some(Callee::new(&name, parameters, result)),
+            Type::Function {
+                parameters,
+                result,
+                throws,
+            } => Some(Callee {
+                throws,
+                ..Callee::new(&name, parameters, result)
+            }),
             Type::Unknown => None,
             Type::Nullable(inner) if matches!(self.get(inner), Type::Function { .. }) => {
                 self.may_be_null(callee, ty);
@@ -159,9 +180,13 @@ impl Checker<'_> {
                 }
                 found
             }
-            ExpressionKind::Base => self
-                .base_constructor(callee.span)
-                .and_then(|overloads| self.choose(overloads, arguments, call.span)),
+            ExpressionKind::Base => {
+                let found = self
+                    .base_constructor(callee.span)
+                    .and_then(|overloads| self.choose(overloads, arguments, call.span));
+                self.record_constructor(found.as_ref(), callee.span);
+                found
+            }
             _ => {
                 let ty = self.expression(callee, None);
                 self.callee_of_value(ty, callee)
@@ -176,12 +201,14 @@ impl Checker<'_> {
         let shown = self.intern(Type::Function {
             parameters: found.parameters.clone(),
             result: found.result,
+            throws: found.throws,
         });
         self.context
             .program
             .expression_types
             .insert((self.file, callee.span), shown);
         let ty = self.check_arguments(&found, &explicit, arguments, call.span);
+        self.call_throws(&found, callee, arguments, call.span);
         if let ExpressionKind::Member { object, .. } = &callee.kind {
             if found.name == "Format" && found.symbol.is_none() {
                 self.format_template(&found, object, arguments);
@@ -229,7 +256,9 @@ impl Checker<'_> {
             return;
         };
         if callee.name == "Try" && self.context.program.types.is_result(receiver) {
-            self.try_allowed(Span::new(name.start, call.end));
+            let span = Span::new(name.start, call.end);
+            self.try_allowed(span);
+            self.leaves_finally(span, "`.Try()`", false);
         }
         let result = self.get(callee.result);
         if callee.name == "Sum" && !is_number(&result) && result != Type::Unknown {
@@ -268,7 +297,7 @@ impl Checker<'_> {
                     span,
                     "this lambda does not write its result",
                 )
-                .with_help("write the result after the parameters, such as `(x: Int) (Int, Error) => ...`, or handle the Error here with .OrElse(...) or .OrPanic(...)"),
+                .with_help("write the result after the parameters, such as `(x: Int) (Int, Error) => ...`, or handle the Error here with .OrElse(...) or .OrThrow(...)"),
             );
             return;
         }
@@ -288,12 +317,12 @@ impl Checker<'_> {
         };
         let help = match name.as_str() {
             _ if name.starts_with("the constructor") => {
-                "declare the constructor `new(...) Error`, or handle the Error here with .OrElse(...) or .OrPanic(...)".to_string()
+                "declare the constructor `new(...) Error`, or handle the Error here with .OrElse(...) or .OrThrow(...)".to_string()
             }
             "the script" => {
-                "handle the Error here with .OrElse(...) or .OrPanic(...)".to_string()
+                "handle the Error here with .OrElse(...) or .OrThrow(...)".to_string()
             }
-            _ => format!("make {name} return {fix}, or handle the Error here with .OrElse(...) or .OrPanic(...)"),
+            _ => format!("make {name} return {fix}, or handle the Error here with .OrElse(...) or .OrThrow(...)"),
         };
         self.report(
             Diagnostic::error(
@@ -367,6 +396,18 @@ impl Checker<'_> {
             }
         }
         self.check_constraints(callee, &variables, &bindings, span);
+        // The type arguments of a call of a generic function or method of
+        // the program, for `typeof(T)` while it runs.
+        if callee.symbol.is_some() && !variables.is_empty() {
+            let arguments = variables
+                .iter()
+                .map(|variable| bindings[variable])
+                .collect();
+            self.context
+                .program
+                .type_arguments
+                .insert((self.file, span), arguments);
+        }
         for ((argument, &parameter), checked) in arguments.iter().zip(&parameters).zip(checked) {
             if let Argument::Checked(ty) = checked {
                 let parameter = self.substitute(parameter, &bindings);

@@ -1,0 +1,30 @@
+Green 1 #00f Color
+Blue null
+Open
+4
+(1, 2) (10, 2) true Point { x: 1, y: 2 }
+Ana (31) A 1990 Ana
+Emma
+many
+42 Int Box<Int>
+countdown 3
+countdown 2
+countdown 1
+0: a
+1: b
+h
+i
+computing the greeting
+hello
+hello
+6 0 9
+body
+deferred second, runs first
+deferred first, runs last
+3.0 3 3.5 -2 98
+200 Byte 24 true
+cart has 3 items
+true
+true
+null
+List<Int>

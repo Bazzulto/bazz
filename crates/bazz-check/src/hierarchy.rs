@@ -89,7 +89,22 @@ impl Walker<'_> {
         for (position, written) in header.bases.iter().enumerate() {
             let ty = self.lower(written);
             let text = self.text(written.span);
-            match self.context.program.types.get(ty).clone() {
+            // `Error` and its built-in classes are library types, but a
+            // class may derive from them as from any class (spec chapter
+            // 10), so here they are classes.
+            let program = &self.context.program;
+            let as_class = match program.types.get(ty).clone() {
+                Type::Error => Type::Class {
+                    symbol: program.error_class(),
+                    arguments: Vec::new(),
+                },
+                Type::BuiltinError(class) => Type::Class {
+                    symbol: program.library[class.name()],
+                    arguments: Vec::new(),
+                },
+                other => other,
+            };
+            match as_class {
                 Type::Interface { symbol, .. } => interfaces.push(symbol),
                 Type::Class { symbol, .. } if self.context.program.is_struct(symbol) => self.report(
                     Diagnostic::error(
@@ -269,7 +284,11 @@ fn find_way_back(
     path: &mut Vec<SymbolId>,
     visited: &mut Vec<SymbolId>,
 ) -> bool {
-    let info = program.class_info(from).expect("a class or interface");
+    // `Error` and its built-in classes have no bases of the program, so no
+    // cycle goes through them.
+    let Some(info) = program.class_info(from) else {
+        return false;
+    };
     for next in info.base.into_iter().chain(info.interfaces.iter().copied()) {
         path.push(next);
         if next == start {

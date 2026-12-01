@@ -62,9 +62,9 @@ fn a_t_fits_a_t_nullable_and_not_the_other_way() {
 fn an_early_exit_narrows_the_rest_of_the_block() {
     let greet = "function Greet(nick: String?) String {\n  if nick == null {\n    return \"hello\"\n  }\n  return \"hello, {nick.Upper()}\"\n}\n";
     assert_eq!(script_codes(greet), OK);
-    let panics =
-        "function F(s: String?) Int {\n  if s == null { Runtime.Panic(\"no\") }\n  return s.Length\n}\n";
-    assert_eq!(script_codes(panics), OK);
+    let throws =
+        "function F(s: String?) Int throws {\n  if s == null { throw new Error(\"no\") }\n  return s.Length\n}\n";
+    assert_eq!(script_codes(throws), OK);
     let in_loop = "function F(xs: List<String?>) {\n  for x in xs {\n    if x == null { continue }\n    Console.WriteLine(x.Length)\n  }\n}\n";
     assert_eq!(script_codes(in_loop), OK);
 }

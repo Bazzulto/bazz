@@ -105,8 +105,9 @@ impl Checker<'_> {
             ExpressionKind::Lambda {
                 parameters,
                 result,
+                throws,
                 body,
-            } => self.lambda(parameters, result.as_ref(), body, expected, span),
+            } => self.lambda(parameters, result.as_ref(), *throws, body, expected, span),
             ExpressionKind::List(items) => self.list(items, expected, span),
             ExpressionKind::Tuple(items) => {
                 let expected = expected.map(|ty| self.context.program.types.non_null(ty));
@@ -146,6 +147,7 @@ impl Checker<'_> {
             }
             ExpressionKind::Parenthesized(inner) => self.expression(inner, expected),
             ExpressionKind::TypeName(_) => self.common.type_,
+            ExpressionKind::Try(inner) => self.try_expression(inner, expected),
         }
     }
 
@@ -234,6 +236,7 @@ impl Checker<'_> {
         self.intern(Type::Function {
             parameters: callee.parameters,
             result: callee.result,
+            throws: callee.throws,
         })
     }
 

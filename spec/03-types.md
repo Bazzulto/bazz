@@ -31,10 +31,10 @@ inside one function never changes the types of another.
 | `Char` | one Unicode character | `'a'` |
 | `String` | text, immutable | `"Hello"` |
 | `Range` | the Ints from one number up to another | `0..10` |
-| `Error` | a failure with a message | `new Error("division by zero")` |
+| `Error` | a failure with a message, returned or thrown; its built-in classes, such as `IndexError`, are the exceptions of the library ([chapter 10](10-exceptions.md)) | `new Error("division by zero")` |
 | `List<T>` | an ordered list of `T` | `[1, 2, 3]` is `List<Int>` |
 | `(T, U, ...)` | a tuple, a fixed group of values | `("Ana", 31)` is `(String, Int)` |
-| `(T) => R` | a function from `T` to `R` | `(x: Int) => x * 2` is `(Int) => Int` |
+| `(T) => R` | a function from `T` to `R`; `(T) throws => R` for one that can throw | `(x: Int) => x * 2` is `(Int) => Int` |
 | `Type` | the description of a type | `typeof 42` |
 | `T?` | a `T`, or `null` | `String?`, `Circle?` |
 
@@ -70,38 +70,54 @@ Every type has the three members of `Object`, as in C#:
 use to show a value. A class may override all three
 ([chapter 6](06-classes.md#the-members-of-object)).
 
+A String's text is the String itself, and a Char's is the character. A
+value inside another one, such as an element of a List or a field of an
+object, keeps its quotes, so you can tell `["a, b"]` from `["a", "b"]`:
+Strings show in double quotes and Chars in single quotes, with `\n`,
+`\t`, `\"` and `\\` written as escapes, as in a literal:
+
+```bazz
+Console.WriteLine(["a", "b\nc"])          // ["a", "b\nc"]
+Console.WriteLine((1, 'x'))               // (1, 'x')
+Console.WriteLine(new { name = "Ana" })   // { name: "Ana" }
+```
+
 ## Numbers
 
 ### Int
 
 An `Int` is a 64-bit signed integer: from `-9223372036854775808` to
 `9223372036854775807`. A result outside that range is an **overflow**, and
-an overflow is a [panic](10-panics.md):
+an overflow throws an `OverflowError` ([chapter 10](10-exceptions.md)):
 
 ```bazz
 var big = 9223372036854775807
-var bigger = big + 1      // panic: the result does not fit in an Int
+var bigger = big + 1      // throws: the result does not fit in an Int
 ```
 
-Why panic instead of wrapping around to a negative number, as C and Java do?
-Because a wrapped number is almost always a bug, and a wrong number that
-keeps flowing through a program is much harder to find than a program that
-stops at the line that overflowed. Bazz v1 has no wrapping or checked
+Why throw instead of wrapping around to a negative number, as C and Java
+do? Because a wrapped number is almost always a bug, and a wrong number
+that keeps flowing through a program is much harder to find than an
+exception at the line that overflowed. Bazz v1 has no wrapping or checked
 arithmetic operations: every `+`, `-`, `*` and `/` on Ints follows this rule.
 
 `Int / Int` stays an Int and drops the fraction: `7 / 2` is `3`. Integer
-division by zero, with `/` or `%`, is a panic.
+division by zero, with `/` or `%`, throws a `DivideByZeroError`.
 
 ### Float
 
 A `Float` is a 64-bit IEEE 754 floating-point number, the `double` of C and
-C#. It follows IEEE 754 exactly, so division by zero does not panic: it
+C#. It follows IEEE 754 exactly, so division by zero does not throw: it
 gives infinity or NaN ("not a number").
 
 ```bazz
 var a = 1.0 / 0    // positive infinity
 var b = 0.0 / 0    // NaN
 ```
+
+A Float is shown with a decimal point even when it is whole, so it never
+reads like an Int: `7.0`, `6.28318`. The three values that are not numbers
+show as `Infinity`, `-Infinity` and `NaN`.
 
 ### Sized numbers
 
@@ -197,7 +213,8 @@ can stop fitting without anyone noticing. Converting yourself is one call,
 and it shows where the size changes.
 
 Every sized number overflows the way `Int` does: a result outside its range
-is a [panic](10-panics.md). `-x` works on the signed types and the floats;
+throws an `OverflowError` ([chapter 10](10-exceptions.md)). `-x` works on
+the signed types and the floats;
 an unsigned number has no negative values to give, so `-x` on one is
 E0045.
 
@@ -217,7 +234,7 @@ If either side of an operator is a Float, the result is a Float.
 The other way loses the fraction, so you write it yourself with `ToInt()`.
 `ToInt()` truncates toward zero: `2.9.ToInt()` is `2` and `(-2.9).ToInt()`
 is `-2`. A NaN, or a value outside the Int range (infinity included), has no
-Int to become, so `ToInt()` panics.
+Int to become, so `ToInt()` throws a `ConversionError`.
 
 Using a Float where an Int is expected is error E0032:
 
@@ -242,7 +259,8 @@ var rough = 2.75.ToInt32()           // 2, an Int32
 
 A conversion to an integer type truncates toward zero, like `ToInt()`. A
 value that does not fit the target (a NaN, or a number outside its range)
-has nothing to become, so the conversion panics. `ToInt()` and `Round()`
+has nothing to become, so the conversion throws a `ConversionError`.
+`ToInt()` and `Round()`
 belong to Float only: they are the everyday names, and on an Int there is
 nothing to round or truncate.
 
@@ -332,7 +350,7 @@ if nick != null {
 
 The same works the other way round, with an early exit. After an
 `if x == null` block that always leaves (with `return`, `break`,
-`continue` or a panic), `x` is a `T` for the rest of the block:
+`continue` or `throw`), `x` is a `T` for the rest of the block:
 
 ```bazz
 function Greet(nick: String?) String {

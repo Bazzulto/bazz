@@ -12,7 +12,7 @@ error[E0015]: `.Try()` is used in a function that does not return an Error
 18 |   return Divide(n, 2).Try()       // Half does not return an Error
    |                       ^^^^^ Half returns Int, so there is no Error to pass back
    |
-   = help: make Half return (Int, Error), or handle the Error here with .OrElse(...) or .OrPanic(...)
+   = help: make Half return (Int, Error), or handle the Error here with .OrElse(...) or .OrThrow(...)
 
 error[E0012]: the Error from Divide(...) is discarded
   --> 08-compile-checks.bazz:21:1

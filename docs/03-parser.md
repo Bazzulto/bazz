@@ -40,7 +40,7 @@ file reads in one sitting:
 | `parser.rs` | `parse`, the `Parser` struct, looking at tokens, reporting, recovering |
 | `parser/declarations.rs` | the file, classes, interfaces, functions, constants, generics |
 | `parser/modifiers.rs` | `public`, `static`, `readonly`..., and which declaration takes which |
-| `parser/statements.rs` | `var`, `if`, loops, `defer`, `import`, assignments, blocks |
+| `parser/statements.rs` | `var`, `if`, loops, `defer`, `throw`, `try`, `import`, assignments, blocks |
 | `parser/expressions.rs` | operators (Pratt parsing), calls, lambdas, `new` |
 | `parser/literals.rs` | numbers and strings |
 | `parser/types.rs` | `Int`, `List<T>`, `T?`, tuples, function types |
@@ -148,6 +148,7 @@ Bazz's precedence levels, from spec chapter 5, loosest first:
 
 | Level | Operators | Associativity |
 |-------|-----------|---------------|
+| 0 | `try` (prefix) | starts a whole expression |
 | 1 | `\|\|` | left |
 | 2 | `&&` | left |
 | 3 | `==` `!=` | none: they do not chain |
@@ -162,6 +163,19 @@ Bazz's precedence levels, from spec chapter 5, loosest first:
 quietly meaning `(a < b) < c`, which compares a Bool with `c`. The help
 line suggests `a < b && b < c`, built from the code as written. Spec
 chapter 5 states the rule, with a chaining column in its operator table.
+
+`try` sits below every level (spec chapter 10). `expression`, the entry
+point, checks for it before it calls `binary`: after `try` comes a whole
+expression again, so `try a / b` is `(try (/ a b))`. An operand inside
+`binary` is read with `unary`, which does not know `try`, so `1 + try f()`
+is "expected an expression, found `try`", with a help line that says to
+write `(try f())`. Hiding which part of an operation is caught would be
+easy to misread, so the grammar does not allow it.
+
+A statement that starts with `try` is one of two things, and the token
+after it decides: `try {` starts a `try` statement, with its `catch` and
+`finally` blocks; anything else is an expression statement, such as
+`try Save()`, which the checker then reports as a discarded Error (E0012).
 
 ### Why not one function per level?
 
@@ -268,6 +282,16 @@ lambda's own `=>`. The return type of a lambda is therefore read with
 always starts the body. A lambda that returns a function puts its return
 type in parentheses, `() ((Int) => Int) => ...`, which works because
 parentheses around one type only group it.
+
+`throws` may stand between the result and the `=>`, as on a function:
+`(p: String) String throws => Read(p)`, or right after the `)`, `(p:
+String) throws => Read(p)`. `starts_lambda` steps over it too. In a type,
+`throws` before the `=>` makes a throwing function type, `(String) throws
+=> Int`; `lambda_result` never reads it, so the `throws` of a lambda stays
+the lambda's. Putting `throws` before the `=>` of a type, and after the
+result of a function, is what keeps the two apart: in `function F() (Int)
+=> Int throws`, `F` throws; in `function F() (Int) throws => Int`, `F`
+returns a function that throws.
 
 ## Spans flow from tokens into nodes
 
@@ -460,6 +484,29 @@ takes a block of arms, not one operand. `binary` checks for it right after
 each operand, so it binds looser than `-x` and tighter than `*`, as in C#.
 A pattern is read by hand, not as an expression, because `x => ...` would
 otherwise read as a lambda.
+
+## Exceptions: throw, try and throws
+
+The statements of exceptions (spec chapter 10) follow the same pattern
+as the others, one function per rule:
+
+```text
+throw-statement = "throw" [ expression ]
+try-statement   = "try" block { catch } [ "finally" block ]
+catch           = "catch" "(" name ":" type ")" block
+```
+
+`throw` alone is the end of a statement, like `return` alone, so the
+lexer inserts a `;` after it at the end of a line, and after `throws`,
+which can end a signature in an interface. `catch` and `finally` are on
+the lexer's list of words that continue the line before, like `else`, so
+`}` and `catch` may sit on two lines. A `try` with no `catch` and no
+`finally` is E0050: it would do nothing. Which types a `catch` may take,
+and in which order, is the checker's question.
+
+`throws` comes after the result of a function or a constructor, and before
+its `where`. The result is optional, so the parser stops reading a result
+when it meets `throws`, as it does at `{` or `where`.
 
 Each declaration asks `take_doc` (`parser/docs.rs`) for the doc comment
 that ends on the line above it, and the comments no one takes become

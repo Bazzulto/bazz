@@ -23,6 +23,7 @@ pub(crate) fn type_of(source: &str, expression: &str) -> String {
 mod calls;
 mod classes;
 mod enums;
+mod exceptions;
 mod expressions;
 mod inference;
 mod iteration;

@@ -6,7 +6,7 @@
 
 use super::Parser;
 use crate::ast::*;
-use crate::token::TokenKind;
+use crate::token::{Keyword, TokenKind};
 
 impl<'source> Parser<'source> {
     /// type = ( named-type | parenthesized-type ) [ "?" ]
@@ -65,11 +65,12 @@ impl<'source> Parser<'source> {
         }
     }
 
-    /// parenthesized-type = "(" [ type { "," type } ] ")" [ "=>" type ]
+    /// parenthesized-type = "(" [ type { "," type } ] ")" [ [ "throws" ] "=>" type ]
     ///
     /// Three types start with `(`:
     ///
-    /// - with `=>` after the `)`, a function type: `(Int) => Int`;
+    /// - with `=>` after the `)`, a function type: `(Int) => Int`, or
+    ///   `(String) throws => Int` for a function that can throw;
     /// - with two or more types, a tuple: `(Int, Error)`;
     /// - with one type, that type, only grouped: `(Int)` is `Int`.
     ///
@@ -79,11 +80,18 @@ impl<'source> Parser<'source> {
         let open = self.advance();
         let elements = self.comma_list(open, TokenKind::RightParen, Parser::ty);
         let span_end = self.span_from(open.span);
+        let throws = function_arrow
+            && self.at(TokenKind::Keyword(Keyword::Throws))
+            && self.peek_at(1).kind == TokenKind::Arrow;
+        if throws {
+            self.advance();
+        }
         if function_arrow && self.eat(TokenKind::Arrow).is_some() {
             return Type {
                 kind: TypeKind::Function {
                     parameters: elements,
                     result: Box::new(self.ty()),
+                    throws,
                 },
                 span: self.span_from(open.span),
             };
