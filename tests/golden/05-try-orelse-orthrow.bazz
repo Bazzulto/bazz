@@ -1,30 +1,31 @@
-// .Try() returns the value or makes the function return the error.
-function ParsePort(text: String) (Int, Error) {
-  var n = Int.Parse(text).Try()
+// The helpers of a result: OrElse gives a default, MapError replaces the
+// Error, OrThrow throws a new Error that wraps it.
+function ParsePort(text: String) Int throws {
+  var n = Int.Parse(text)
   if n < 1 || n > 65535 {
-    return 0, new Error("port {n} out of range")
+    throw new Error("port {n} out of range")
   }
-  return n, null
+  return n
 }
 
-function Connect(host: String, portText: String) (String, Error) {
-  var p = ParsePort(portText).Try()
-  return "connected to {host}:{p}", null
+function Connect(host: String, portText: String) String throws {
+  var p = ParsePort(portText)    // not caught here: it goes on to the caller
+  return "connected to {host}:{p}"
 }
 
-Console.WriteLine(Connect("bazzulto.local", "8080").OrElse("offline"))
-Console.WriteLine(Connect("bazzulto.local", "99999").OrElse("offline"))
+Console.WriteLine((try Connect("bazzulto.local", "8080")).OrElse("offline"))
+Console.WriteLine((try Connect("bazzulto.local", "99999")).OrElse("offline"))
 
-var msg, err = Connect("bazzulto.local", "http")
+var msg, err = try Connect("bazzulto.local", "http")
 Console.WriteLine("err: {err}")
 
-var _, wrapped = Connect("bazzulto.local", "0").MapError(e => new Error("connect failed: " + e.Message))
+var _, wrapped = (try Connect("bazzulto.local", "0")).MapError(e => new Error("connect failed: " + e.Message))
 Console.WriteLine(wrapped)
 
-var port = ParsePort("443").OrThrow("bad port")
+var port = (try ParsePort("443")).OrThrow("bad port")
 Console.WriteLine("port = {port}")
 
 // The next line throws on purpose: nothing catches the exception, so the
 // program stops and prints where it was thrown.
-ParsePort("oops").OrThrow("config broken")
+(try ParsePort("oops")).OrThrow("config broken")
 Console.WriteLine("never printed")

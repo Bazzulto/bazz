@@ -1,10 +1,7 @@
 # 13. The Bazzulto namespace
 
 ```bazz
-var n, err = Int.Parse("42")
-if err != null {
-  throw new Error("not a number: {err}")
-}
+var n = Int.Parse("42")
 Console.WriteLine(String.Format("\{0} doubled is \{1}", n, n * 2))
 ```
 
@@ -66,7 +63,7 @@ these members too.
 
 | Member | Signature | What it does |
 |--------|-----------|--------------|
-| `Int.Parse` | `static Parse(text: String) (Int, Error)` | reads an Int from a String; an Error when the text is not one |
+| `Parse` | `static Parse(text: String) Int throws`, and the same on every number type with its own type: `Float.Parse(text: String) Float throws`, `Byte.Parse(text: String) Byte throws`... | reads a number from a String ([below](#reading-a-value-from-text-iparsablet)); throws a `FormatError` when the text does not write one, and a `ConversionError` when it writes one outside the type |
 | `Round` | `Round(digits: Int) Float`, on a Float | rounds to that many decimal places: `3.14159.Round(2)` is `3.14`; a value exactly half way rounds away from zero, so `2.5.Round(0)` is `3.0` and `(-2.5).Round(0)` is `-3.0` |
 | `ToInt` | `ToInt() Int`, on a Float | truncates toward zero; throws a `ConversionError` on NaN or outside the Int range ([chapter 3](03-types.md#converting-between-numbers)) |
 | `ToByte` ... `ToFloat64` | `ToByte() Byte`, `ToInt8() Int8`, `ToInt16() Int16`, `ToInt32() Int32`, `ToInt64() Int`, `ToUInt16() UInt16`, `ToUInt32() UInt32`, `ToUInt64() UInt64`, `ToFloat32() Float32`, `ToFloat64() Float`, on every number | the value as that type; to an integer type it truncates toward zero, and it throws a `ConversionError` when the value does not fit |
@@ -78,7 +75,8 @@ One Unicode character ([chapter 3](03-types.md#char)).
 | Member | Signature | What it does |
 |--------|-----------|--------------|
 | `Code` | `Code Int` | the number of the character: `'a'.Code` is `97` |
-| `Char.FromCode` | `static FromCode(code: Int) (Char, Error)` | the character with this number; an Error when it is not a Unicode scalar value |
+| `Char.FromCode` | `static FromCode(code: Int) Char throws` | the character with this number; throws a `ConversionError` when it is not a Unicode scalar value: negative, above `1114111`, or a surrogate, `55296` to `57343` |
+| `Char.Parse` | `static Parse(text: String) Char throws` | the one character of `text` ([below](#reading-a-value-from-text-iparsablet)); throws a `FormatError` when it holds none, or more than one |
 | `IsDigit` | `IsDigit() Bool` | whether it is a decimal digit, `0` to `9` |
 | `IsLetter` | `IsLetter() Bool` | whether it is a letter, in any alphabet |
 | `IsWhiteSpace` | `IsWhiteSpace() Bool` | whether it is a space, a tab, a line break or another blank |
@@ -101,7 +99,9 @@ The Ints from `Start` up to, not including, `End`: what `a..b` makes
 
 ### Bool
 
-A Bool has only the members every type has.
+| Member | Signature | What it does |
+|--------|-----------|--------------|
+| `Bool.Parse` | `static Parse(text: String) Bool throws` | `true` for `"true"`, `false` for `"false"` ([below](#reading-a-value-from-text-iparsablet)); throws a `FormatError` for any other text |
 
 ### String
 
@@ -155,7 +155,7 @@ The methods of [chapter 5](05-statements-and-expressions.md#lists):
 A method that takes a function takes one that may throw, and a call of it
 throws when the function given can
 ([chapter 10](10-exceptions.md#lambdas-and-function-types)). So does
-`MapError` on a result.
+`MapError` on a result ([chapter 9](09-errors.md#orelse-orthrow-and-maperror)).
 
 ### IEnumerable and IEnumerator
 
@@ -170,32 +170,77 @@ The two interfaces of iteration ([chapter 5](05-statements-and-expressions.md#it
 `for x in e` works on any `IEnumerable<T>`. Lists, Strings and Ranges
 implement it, and so can your classes.
 
+### Reading a value from text: IParsable<T>
+
+```bazz
+function ReadAll<T>(lines: List<String>) List<T> throws where T : IParsable<T> {
+  return lines.Map(line => T.Parse(line))
+}
+
+var ports = ReadAll<Int>(["80", "443"])
+var versions = ReadAll<Version>(["1.2", "2.0"])
+```
+
+`IParsable<T>` is the interface of the types that can be read from text.
+It has one member, a [static method](06-classes.md#static-methods-in-interfaces):
+
+| Interface | Member | Signature |
+|-----------|--------|-----------|
+| `IParsable<T>` | `Parse` | `static Parse(text: String) T throws` |
+
+Every number type implements it with its own type (`Int` is an
+`IParsable<Int>`, `Byte` an `IParsable<Byte>`), and so do `Bool` and
+`Char`. A class of yours implements it with a public static `Parse`, and
+a generic constrained by it calls `T.Parse(text)`
+([chapter 7](07-generics.md#static-methods-through-a-type-parameter)).
+
+Each `Parse` of the library reads exactly one form of text, the same on
+every machine, and nothing more: no spaces around it, no `_`, no prefix
+such as `0x`.
+
+| Type | The text it reads |
+|------|-------------------|
+| `Int` and every sized integer | an optional `+` or `-`, then one or more digits `0` to `9`: `"42"`, `"-7"`, `"+300"` |
+| `Float`, `Float32` | the same, then optionally a `.` and one or more digits, then optionally `e` or `E`, an optional sign and one or more digits: `"0.5"`, `"-2.5e3"`, `"7"`; or one of the three texts a Float shows that are not numbers: `"NaN"`, `"Infinity"`, `"-Infinity"` |
+| `Bool` | `"true"` or `"false"` |
+| `Char` | exactly one character: `"a"`, `"ñ"` |
+
+A text of another form throws a `FormatError`: `Int.Parse("1.5")` throws
+`"1.5" is not an Int`. A number written right but outside its type throws
+a `ConversionError`: `Byte.Parse("300")` throws `"300" does not fit in a
+Byte`, and so does `Float.Parse("1e400")`, too large for a Float. A Float
+too small to tell from zero reads as zero. [Chapter
+10](10-exceptions.md#the-messages) gives every message word for word.
+
+Every `Float.Parse` reads back the text a Float shows: `ToString` and
+`Parse` agree.
+
 ### Error
 
-A class: a failure with a message, returned in a result
-([chapter 9](09-errors.md)) or thrown as an exception
-([chapter 10](10-exceptions.md)).
+A class: a failure with a message, which code throws when it cannot go
+on ([chapter 9](09-errors.md)).
 
 | Member | Signature | What it does |
 |--------|-----------|--------------|
 | constructor | `new Error(message: String)` | an Error with this message |
 | `Message` | `Message String` | the message |
-| `Inner` | `Inner Error?` | the Error this one wraps, or `null`: `.OrThrow(...)` wraps the Error of the result |
+| `Inner` | `Inner Error?` | the Error this one wraps, or `null`: `.OrThrow(...)` on a result wraps its Error |
 | `Error.Format` | `static Format(template: String, params args: List<Object>) Error` | an Error whose message is `template` filled with `args` |
 
-A result, `(T, Error)`, has its own methods: `.Try()`, `.OrElse(...)`,
-`.OrThrow(...)` and `.MapError(...)` ([chapter 9](09-errors.md)).
+A result, what a `try` expression gives, has its own methods:
+`.OrElse(...)`, `.OrThrow(...)` and `.MapError(...)`
+([chapter 9](09-errors.md#orelse-orthrow-and-maperror)).
 
-The library derives a class from `Error` for each exception it throws by
-itself. Each one has the members of `Error`, and the constructor
+The library derives a class from `Error` for each kind of failure it
+throws. Each one has the members of `Error`, and the constructor
 `new IndexError(message: String)`, with its own name:
 
 | Class | What throws it |
 |-------|----------------|
 | `AssertionError` | `Debug.Assert` with a false condition |
-| `ConversionError` | a conversion of a number that does not fit its target |
+| `ConversionError` | a conversion of a value that does not fit its target: a number to another type, a number written right but outside its type to `Parse`, a code to `Char.FromCode`, a number to `FromInt` |
 | `DivideByZeroError` | an integer division by zero |
-| `FormatError` | a template read while the program runs, with a mistake |
+| `FormatError` | a text that is not written the way it must be: a template read while the program runs, with a mistake, or a text given to `Parse` |
 | `IndexError` | an index outside a List or a String |
 | `NotFoundError` | `First()` that finds no element |
 | `OverflowError` | an arithmetic result outside its type |
@@ -204,7 +249,7 @@ itself. Each one has the members of `Error`, and the constructor
 
 [Chapter 10](10-exceptions.md#the-built-in-exceptions) gives each
 exception's exact message. A class of your own may derive from `Error` or
-from any of these ([chapter 10](10-exceptions.md#error-classes-of-your-own)).
+from any of these ([chapter 9](09-errors.md#error-classes-of-your-own)).
 
 ### Type
 
@@ -241,8 +286,8 @@ Every build is a debug build, unless it is a release build:
 `Debug.Assert` does nothing, and its arguments are not evaluated, so a
 check that is slow, or that has an effect, costs nothing there.
 `--release` changes nothing the checker reports. Use `Debug.Assert` for
-what must be true if the program is correct, never to check input: input
-is checked with [errors](09-errors.md).
+what must be true if the program is correct, never to check input: code
+that finds bad input throws an [Error](09-errors.md).
 
 `Console` and `Debug` have no instances: `new Console()` is
 error E0047, as is `new` of a built-in type such as `Int`.

@@ -61,7 +61,7 @@ fn the_own_namespace_wins_over_an_import() {
 #[test]
 fn the_library_namespace_is_visible_everywhere_but_can_be_declared_over() {
     assert_eq!(
-        script_codes("var n = Int.Parse(\"1\").OrElse(0)\nConsole.WriteLine(new Error(\"x\"))\nthrow new IndexError(\"stop\")\n"),
+        script_codes("var n = (try Int.Parse(\"1\")).OrElse(0)\nConsole.WriteLine(new Error(\"x\"))\nthrow new IndexError(\"stop\")\n"),
         [] as [&str; 0]
     );
     // A class of your own called `Console` comes before the implicit

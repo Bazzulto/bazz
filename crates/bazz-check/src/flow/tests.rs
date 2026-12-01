@@ -31,7 +31,9 @@ fn a_variable_read_before_any_assignment_is_e0013() {
     // A variable with a value, a parameter, a `for` variable and a
     // destructured name always have one.
     assert_eq!(
-        in_function("var a = 1\nvar q, err = Int.Parse(\"1\")\nfor x in xs { a += x }\nreturn a"),
+        in_function(
+            "var a = 1\nvar q, err = try Int.Parse(\"1\")\nfor x in xs { a += x }\nreturn a"
+        ),
         OK
     );
 }
@@ -220,13 +222,13 @@ fn a_class_without_a_constructor_sets_nothing() {
 }
 
 #[test]
-fn a_failing_constructor_makes_no_object() {
-    let class = "class File {\n  path: String\n  public new(path: String) Error {\n    if path == \"\" { return new Error(\"no path\") }\n    this.path = path\n  }\n}\nvar f, err = new File(\"a\")\n";
+fn a_throwing_constructor_makes_no_object() {
+    // A path that throws makes no object, so it may leave a field unset.
+    let class = "class File {\n  path: String\n  public new(path: String) throws {\n    if path == \"\" { throw new Error(\"no path\") }\n    this.path = path\n  }\n}\nvar f, err = try new File(\"a\")\n";
     assert_eq!(script_codes(class), OK);
-    let maybe = "class File {\n  path: String\n  public new(path: String) Error {\n    if path == \"\" { return null }\n    this.path = path\n  }\n}\nvar f, err = new File(\"a\")\n";
-    assert_eq!(script_codes(maybe), ["E0013"]);
-    let tries = "function Check(p: String) Error { return null }\nclass File {\n  path: String\n  public new(path: String) Error {\n    Check(path).Try()\n    this.path = path\n  }\n}\nvar f, err = new File(\"a\")\n";
-    assert_eq!(script_codes(tries), OK);
+    // A `return` makes it, unset field and all.
+    let early = "class File {\n  path: String\n  public new(path: String) {\n    if path == \"\" { return }\n    this.path = path\n  }\n}\nvar f = new File(\"a\")\n";
+    assert_eq!(script_codes(early), ["E0013"]);
 }
 
 #[test]

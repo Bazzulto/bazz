@@ -38,10 +38,9 @@ impl<'a> Interpreter<'a> {
         let flow = self.run_statement(statement);
         self.stack.truncate(height);
         // A value leaving the statement must outlive it: the result of a
-        // `return`, the Error a `.Try()` carries to the call, or the Error
-        // thrown.
+        // `return`, or the Error thrown.
         match &flow {
-            Ok(Flow::Return(value)) | Err(super::Stop::Fail(value)) => {
+            Ok(Flow::Return(value)) => {
                 self.root(*value);
             }
             Err(super::Stop::Throw(thrown)) => {
@@ -65,7 +64,7 @@ impl<'a> Interpreter<'a> {
                     self.declare_named(*name, value);
                     return Ok(Flow::Normal);
                 }
-                // `var q, err = Divide(10, 2)`: take the tuple apart.
+                // `var q, err = try Divide(10, 2)`: take the tuple apart.
                 let items = self.tuple_items(value);
                 for (name, item) in names.iter().zip(items) {
                     self.declare_named(*name, item);

@@ -1,2 +1,2 @@
-uncaught Error: config broken: invalid integer "oops"
-  at the script (05-try-orelse-orthrow.bazz:29:19)
+uncaught Error: config broken: "oops" is not an Int
+  at the script (05-try-orelse-orthrow.bazz:30:25)

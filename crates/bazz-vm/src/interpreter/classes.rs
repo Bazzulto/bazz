@@ -338,18 +338,17 @@ impl<'a> Interpreter<'a> {
     // ----- Making objects -----
 
     /// `new C(arguments)`: a new object of `class`, typed `ty`, built by
-    /// the constructor at `constructor`. Returns the object, and the Error
-    /// of a constructor that failed (or `null`).
+    /// the constructor at `constructor`.
     pub(crate) fn construct(
         &mut self,
         class: SymbolId,
         ty: TypeId,
         constructor: Option<usize>,
         arguments: Vec<Value>,
-    ) -> Run<(Value, Value)> {
+    ) -> Run<Value> {
         let object = self.blank_object(class, ty)?;
-        let error = self.run_constructor(class, constructor, object, arguments)?;
-        Ok((object, error))
+        self.run_constructor(class, constructor, object, arguments)?;
+        Ok(object)
     }
 
     /// A new object of `class` whose slots are all unset: construction
@@ -392,8 +391,8 @@ impl<'a> Interpreter<'a> {
         Ok(())
     }
 
-    /// Runs constructor number `constructor` of `class` on `object`, and
-    /// gives back its Error, or `null`. The order is spec chapter 6, "The
+    /// Runs constructor number `constructor` of `class` on `object`. The
+    /// order is spec chapter 6, "The
     /// order of construction": the base class completely first (its own
     /// initial values and constructor, and so on up), then the initial
     /// values of `class`'s fields, then the body of its constructor. When
@@ -405,7 +404,7 @@ impl<'a> Interpreter<'a> {
         constructor: Option<usize>,
         object: Value,
         arguments: Vec<Value>,
-    ) -> Run<Value> {
+    ) -> Run<()> {
         let data = &self.index.classes[&class];
         let file = data.file;
         let base = self.program.class_info(class).and_then(|info| info.base);
@@ -422,19 +421,14 @@ impl<'a> Interpreter<'a> {
         let calls_base = chosen.is_some_and(|constructor| calls_base(&constructor.body));
         if !calls_base {
             if let Some(base) = base.filter(|base| self.index.classes.contains_key(base)) {
-                let error = self.run_constructor(base, None, object, Vec::new())?;
-                if !matches!(error, Value::Null) {
-                    return Ok(error);
-                }
+                self.run_constructor(base, None, object, Vec::new())?;
             }
             self.initialize_fields(class, object)?;
         }
         let Some(constructor) = chosen else {
-            return Ok(Value::Null);
+            return Ok(());
         };
         let parameters = self.parameter_symbols(file, &constructor.parameters);
-        // A constructor that can fail gives back its Error, or `null`.
-        let result = constructor.result.as_ref().map(|_| self.common.error);
         let bindings = self.bind(parameters, arguments);
         self.call_body(Call {
             code: Code::Constructor(class),
@@ -445,8 +439,9 @@ impl<'a> Interpreter<'a> {
             arguments: bindings,
             types: Vec::new(),
             body: Body::Block(&constructor.body),
-            result,
-        })
+            result: None,
+        })?;
+        Ok(())
     }
 
     /// Where the arguments of constructor `constructor` of `class` that a

@@ -17,122 +17,22 @@ try {
 }
 ```
 
-An **exception** is an [Error](09-errors.md) that is *thrown* instead of
-returned. `throw` stops the code where it is, and the exception travels
-out of the statements and calls around it until a `catch` takes it. On its
-way out, every `finally` block and every deferred call it leaves runs. If
+An **exception** is an [Error](09-errors.md) on its way out of the code
+that threw it. `throw` stops the code where it is, and the exception
+travels out of the statements and calls around it until a `catch` or a
+[`try` expression](09-errors.md#the-try-expression) takes it. On its way
+out, every `finally` block and every deferred call it leaves runs. If
 nothing takes it, the program stops and prints it, with the calls it went
 through.
 
+[Chapter 9](09-errors.md) says what an Error is, how you throw one and how
+the `try` expression gives you one as a value. This chapter is about the
+journey: how a `catch` takes an exception, what runs on the way out, which
+code must say `throws`, and what the program prints when nothing takes
+it.
+
 `Load` says in its signature that it can throw: `throws`. Whoever calls it
 must do something about that, as the [rules below](#throws) say.
-
-## One Error, two ways to travel
-
-Bazz has two ways to fail, and both carry the same `Error`:
-
-- **Returned**, in a result `(T, Error)` ([chapter 9](09-errors.md)): for
-  failures you expect and handle where they happen, such as a missing
-  file, bad user input or a network that is down. The caller sees the
-  Error in the signature and checks it.
-- **Thrown**, as an exception: for what should not happen, and for code
-  that cannot go on and has nobody nearby to tell. An index outside a
-  list, a division by zero and a broken assumption are thrown by the
-  library itself, and your own code can throw too.
-
-Why both? A result makes every failure visible, but checking one after
-every list read or every division would bury the code that matters. An
-exception reaches the one place that can deal with it, however far away,
-and still leaves a mark in every signature it can come through: `throws`.
-
-The two convert into each other. `.OrThrow(message)` turns a result's
-Error into an exception ([chapter 9](09-errors.md#orelse-orthrow-and-maperror)),
-and the [`try` expression](#the-try-expression) turns an exception into a
-result.
-
-## The Error classes
-
-`Error` is the class of every exception. The library derives a class
-from it for each kind of exception it throws by itself, such as
-`IndexError` for an index outside a list. The [table at the
-end](#the-built-in-exceptions) lists them. Each one derives directly from
-`Error`, has its members (`Message` and `Inner`, [chapter
-13](13-the-bazzulto-namespace.md#error)), and its constructor:
-
-```bazz
-var e = new IndexError("slot 7 is empty")
-Console.WriteLine(typeof(e).Base)    // Error
-```
-
-### Error classes of your own
-
-A class of your own may derive from `Error`, or from one of its built-in
-classes, to say what went wrong with a class and fields of its own:
-
-```bazz
-class ConfigError : Error {
-  public readonly path: String
-
-  public new(path: String, reason: String) {
-    base("{path}: {reason}")
-    this.path = path
-  }
-}
-
-class SlotError : IndexError {
-  public new(slot: Int) { base("slot {slot} is empty") }
-}
-```
-
-Such a class is an Error: it can be thrown, caught, returned in a result
-and passed where an `Error` is expected. The rules:
-
-- `Error`, and each of its built-in classes, has one constructor, which
-  takes the message. It never runs by itself, so every constructor of the
-  derived class calls `base(message)` (E0059), and a class with no
-  constructor is E0059 too. The message is set before the rest of the
-  constructor runs, as any base is built first
-  ([chapter 6](06-classes.md#the-order-of-construction)).
-- The members of `Error`, `Message` and `Inner`, are members of every
-  derived object: `e.Message` outside the class, `this.Message` or
-  `base.Message` inside it. As for the members every class inherits from
-  `Object` ([chapter 6](06-classes.md#the-members-of-object)), a bare
-  `Message` is not one of its names.
-- Shown as text, with no `ToString` of its own, the object shows its
-  message, as an `Error` does; a class may override `ToString`.
-- `typeof(e).Base` is the class it derives from, up to `Error`.
-- Only a class may derive from `Error`: a struct or an interface that
-  names it is E0042, like any class there.
-
-## throw
-
-```bazz
-throw new Error("the cache is corrupt")
-```
-
-`throw` takes an Error, or a value of one of its classes. Anything else is
-error E0043:
-
-```text
-error[E0043]: an Int is thrown, but only an Error can be
- --> main.bazz:1:7
-  |
-1 | throw 3
-  |       ^ `3` is an Int
-  |
-  = help: throw an Error, such as `throw new Error("...")`, or one of its classes, such as `IndexError`
-```
-
-`throw` is a statement, and the code after it on the same path never
-runs. So, like `return`, a block that ends with it always leaves, and what
-the condition of an `if` said about `null` holds after it
-([chapter 3](03-types.md#checking-for-null)).
-
-`throw` alone, with no value, throws again the exception the `catch` it
-is in caught, with the stack trace it had: the trace still says where it
-was first thrown. It is valid only in the block of a `catch`, not in a
-lambda written there (error E0072). `throw e`, with the caught `e`,
-throws the same Error with a new trace that starts at that line.
 
 ## try, catch and finally
 
@@ -186,18 +86,25 @@ error[E0074]: this `catch` of IndexError can never run
 A `catch` takes only what its `try` block throws. An exception thrown
 inside a `catch` block, or inside the `finally`, goes on out of the `try`.
 
+### Throwing again
+
+`throw` alone, with no value, throws again the exception the `catch` it
+is in caught, with the stack trace it had: the trace still says where it
+was first thrown. It is valid only in the block of a `catch`, not in a
+lambda written there (error E0072). `throw e`, with the caught `e`,
+throws the same Error with a new trace that starts at that line.
+
 ### finally
 
 The `finally` block runs last, whatever happened: the block ended, it
-left with `return`, `break`, `continue` or a [`.Try()`](09-errors.md)
-that returns, a `catch` took an exception, or an exception goes on. Then
-what was happening goes on: the return returns, the loop goes on, the
-exception keeps travelling.
+left with `return`, `break` or `continue`, a `catch` took an exception,
+or an exception goes on. Then what was happening goes on: the return
+returns, the loop goes on, the exception keeps travelling.
 
-So nothing may jump out of a `finally`: `return`, `break`, `continue` or
-`.Try()` there would silently drop what was going on. That is error
-E0076. A `break` or `continue` of a loop that is itself inside the
-`finally` is fine.
+So nothing may jump out of a `finally`: `return`, `break` or `continue`
+there would silently drop what was going on. That is error E0076. A
+`break` or `continue` of a loop that is itself inside the `finally` is
+fine.
 
 ```text
 error[E0076]: `return` cannot leave a `finally` block
@@ -269,51 +176,6 @@ sequenceDiagram
 A deferred call that throws replaces the exception going on, and the
 deferred calls left still run.
 
-## The try expression
-
-```bazz
-var text, err = try Load(path)
-var q, divideErr = try a / b
-```
-
-`try` in front of an expression turns an exception the expression throws
-into a value: a result, as [chapter 9](09-errors.md) describes. When the
-expression throws, the result holds the Error, and `null` in every value
-position; when it does not, the result holds its value and a `null`
-Error. A built-in exception becomes an Error object of its class.
-
-`try` is looser than every operator, and reaches as far right as the
-expression goes: `try a / b` is `try (a / b)`. It only starts a whole
-expression, so in the middle of an operation it needs parentheses: `1 +
-try f()` is error E0050, and the help says to write `(try f())`.
-
-The type it gives depends on the type of the expression:
-
-| The expression | `try` gives |
-|----------------|-------------|
-| a `T` | `(T, Error)` |
-| a tuple `(A, B)` | `(A, B, Error)`: the Error comes after the values |
-| a call that gives nothing | `Error`, which means `Error?`, as for a function whose only result is `Error` |
-| a result `(T, Error)` or `(A, B, Error)` | the same result: its Error is the one returned or the one thrown, whichever came |
-
-So `try` never nests results: `try ParsePort(text)`, where `ParsePort`
-returns `(Int, Error)` and may also throw, is one `(Int, Error)` that
-holds either failure.
-
-A `try` expression is a result like any other. Its value is usable only
-after its Error is checked (E0037), discarding its Error is error E0012,
-and its methods work on it. Since `try` reaches as far right as it can,
-a method after it needs parentheses:
-
-```bazz
-var n = (try Load(path)).OrElse("")
-var m = (try Load(path)).Try()        // in a function that returns an Error
-```
-
-A `.Try()` inside the expression is not an exception: it makes the
-function return, as always, and `try` does not take it. Neither does `try`
-take a [fatal error](#fatal-errors).
-
 ## throws
 
 A function that can throw says so after its result, or after its
@@ -332,19 +194,22 @@ exception may come out, not which one, as in Swift.
 
 These can throw an exception to the code around them:
 
-- a call of a function, method or constructor marked `throws`;
+- a call of a function, method or constructor marked `throws`, the
+  library's included, such as `Int.Parse` ([chapter
+  13](13-the-bazzulto-namespace.md));
 - a call of a function value whose type throws
   ([below](#lambdas-and-function-types));
 - a call of a library method given a function that can throw, such as
   `paths.Map(Read)`;
-- `throw`, with a value or alone.
+- `throw`, with a value or alone, and `.OrThrow(...)` on a result
+  ([chapter 9](09-errors.md#orelse-orthrow-and-maperror)).
 
 Each one must be in a place that handles the exception, or it is error
 E0071. A place handles it when it is:
 
 1. inside the block of a `try` with a `catch (e: Error)`, which takes
    every exception;
-2. inside a `try` expression;
+2. inside a [`try` expression](09-errors.md#the-try-expression);
 3. in a function, method, constructor or lambda marked `throws`, which
    passes it on to its caller;
 4. in the script of `main.bazz`, where an exception that is not caught
@@ -366,11 +231,14 @@ error[E0071]: `Read(...)` can throw, and nothing here handles it
   = help: mark `Load` with `throws`, catch it with `try { ... } catch (e: Error) { ... }`, or write `try Read("a.txt")` to get a result
 ```
 
-The exceptions the library throws by itself, such as a division by zero
-or an index outside a list, need no `throws` and no `try`: every function
-that divides or reads a list would need one, and the mark would mean
-nothing. `.OrThrow(...)` and `Debug.Assert(...)` need none either. All of
-them can still be caught.
+The exceptions the library throws by itself, in the middle of an
+operation, such as a division by zero or an index outside a list, need no
+`throws` and no `try`: every function that divides or reads a list would
+need one, and the mark would mean nothing. `Debug.Assert(...)` needs none
+either: it checks what must be true if the program is correct. All of
+them can still be caught. A library function that fails on what it is
+given, such as `Int.Parse` on a text that is not a number, is marked
+`throws` and follows the rule like any other.
 
 ### Lambdas and function types
 
@@ -396,8 +264,8 @@ and then needs the parentheses: `(p: String) String throws => Read(p)`, or
   `(String) throws => String`.
 
 The library methods that take a function, `Map`, `Filter`, `Reduce`,
-`Count`, `First`, `FirstOrNull`, `ForEach` and `MapError`, take one that
-may throw. A call of one of them throws when the function it is given
+`Count`, `First`, `FirstOrNull`, `ForEach`, and `MapError` on a result,
+take one that may throw. A call of one of them throws when the function it is given
 can, and is then subject to the rule above. Your own functions say it in
 the type of their parameter.
 
@@ -419,14 +287,16 @@ error[E0075]: `Name` is marked `throws`, but `Store.Name` is not
 ```
 
 An interface method may be marked `throws`: `function Load() String
-throws`. A method a class inherits, marked `throws`, does not implement an
-interface method that is not (E0057).
+throws`, or `static function Parse(text: String) T throws`. A method a
+class inherits, marked `throws`, does not implement an interface method
+that is not (E0057).
 
 ### Constructors
 
-A constructor is marked after its parameters, or after its `Error`
-result: `public new(path: String) throws { ... }`, or `public new(path:
-String) Error throws { ... }`. Then `new File(path)` can throw.
+A constructor that cannot build its object throws, and is marked after
+its parameters: `public new(path: String) throws { ... }`. Then
+`new File(path)` can throw, and nobody ever sees the object that failed
+to build ([chapter 6](06-classes.md#constructors-that-can-fail)).
 
 `base(...)` of a constructor marked `throws` builds part of the object
 being made; if it throws, the object is only half built. So only `throws`
@@ -440,7 +310,9 @@ and a class with no constructor cannot have such a base (E0071).
 The accessors of a property or an indexer cannot be marked `throws`, so
 reading `shape.Area` never needs a `try`. Code that can throw inside an
 accessor must be handled there. The same holds for the initial value of a
-field, `static` or not: set it in a constructor marked `throws` instead.
+field, `static` or not: set it in a constructor marked `throws` instead,
+or take what it throws with a `try` expression, such as
+`(try Int.Parse(text)).OrElse(0)`.
 
 Exceptions of the library can still come out of all of them. A
 `static readonly` field whose initial value throws throws when it is
@@ -470,10 +342,10 @@ uncaught <class>: <message>
 
 `<class>` is `Error` or one of its classes. Then comes the **stack
 trace**: one `at` line per call the exception went through, innermost
-first. The first line is where it was thrown: the word `throw`, the name
-`OrThrow`, or the place the [table below](#the-messages) gives for a
-built-in exception. Each next line is where that code called the one
-before. `<code>` names what was running:
+first. The first line is where it was thrown: the word `throw`, or the
+place the [table below](#the-messages) gives for an exception of the
+library, such as the name `OrThrow` or `Parse`. Each next line is where
+that code called the one before. `<code>` names what was running:
 
 | Code | Shown as |
 |------|----------|
@@ -519,21 +391,23 @@ leaves room for fewer.
 
 ## The built-in exceptions
 
-Each built-in class, and what throws it:
+The library throws these classes of `Error`, and only these. Each
+built-in class, and what throws it:
 
 | Class | Thrown by |
 |-------|-----------|
 | `AssertionError` | `Debug.Assert(condition, message)` with a false condition, in a debug build ([chapter 13](13-the-bazzulto-namespace.md#debug)) |
-| `ConversionError` | a conversion between numbers, such as `ToInt()`, `ToByte()` or `ToInt32()`, of a value that does not fit the target, or of a NaN ([chapter 3](03-types.md#converting-between-numbers)) |
+| `ConversionError` | a conversion of a value that does not fit its target: between numbers, such as `ToInt()`, `ToByte()` or `ToInt32()`, of a value outside the target or of a NaN ([chapter 3](03-types.md#converting-between-numbers)); a `Parse` of a number written right but outside its type; `Char.FromCode` of a number that is not the code of a character; `FromInt` of a number no value of the enum has ([chapter 6](06-classes.md#enums)) |
 | `DivideByZeroError` | an integer division by zero, with `/` or `%` (a Float division by zero gives infinity or NaN instead) |
-| `FormatError` | `String.Format`, `Error.Format` or `text.Format` with a template read while the program runs that has a placeholder with no argument, or a brace that is not a placeholder, `{{` or `}}` ([chapter 5](05-statements-and-expressions.md#formatting)) |
+| `FormatError` | a text that is not written the way it must be: `String.Format`, `Error.Format` or `text.Format` with a template read while the program runs that has a placeholder with no argument, or a brace that is not a placeholder, `{{` or `}}` ([chapter 5](05-statements-and-expressions.md#formatting)); a `Parse` of a text that does not write a value of its type ([chapter 13](13-the-bazzulto-namespace.md#reading-a-value-from-text-iparsablet)) |
 | `IndexError` | a list index outside the list, reading or assigning, or a String index outside the String |
 | `NotFoundError` | `First()` on an empty list, or with no element that matches (`FirstOrNull()` returns `null` instead) |
 | `OverflowError` | an Int result that does not fit in 64 bits ([chapter 3](03-types.md#int)), and the same for every [sized number](03-types.md#sized-numbers): a result outside its range |
 | `SwitchError` | a [`switch`](05-statements-and-expressions.md#switch) where no arm matches the value |
 | `UnsetFieldError` | reading a field while its object is being built, before the field has a value ([chapter 6](06-classes.md#the-order-of-construction)) |
 
-`.OrThrow(message)` throws an `Error`. A `null` never throws: the compiler
+`.OrThrow(message)` throws an `Error`, and your own code throws the
+classes it chooses. A `null` never throws: the compiler
 only lets you use a member of a nullable value after you check it
 ([chapter 3](03-types.md#checking-for-null)).
 
@@ -544,8 +418,14 @@ word. Like an [error code](../STYLE.md#stable-error-codes), a message is a
 promise: it never changes meaning, so a test may compare it. The parts in
 angle brackets are filled in: `<value>` is the value as it shows inside a
 List ([chapter 3](03-types.md#object)), so a String keeps its quotes, and
-`<type>` is the type with its article, such as `an Int` or `a Byte`. The
-last column says where the first line of the trace points.
+`<type>` is the type with its article, as Bazz shows it, such as `an Int`
+or `a Byte` (so `Int64.Parse` says `an Int`, and `UInt8.Parse` says
+`a Byte`). `<text>` is the text given to a `Parse`, shown as a `<value>`:
+with its quotes. The last column says where the first line of the trace
+points.
+
+The library takes every one of these texts from one place, so the table
+and the program cannot drift apart.
 
 | Class | Message | When | Points at |
 |-------|---------|------|-----------|
@@ -563,6 +443,10 @@ last column says where the first line of the trace points.
 | `FormatError` | ``the template has `{<text>}`, which is not a placeholder`` | the same, with braces around something that is not a number | the name `Format` |
 | `FormatError` | ``the template has a `{` that opens no placeholder`` | the same, with a `{` that is never closed | the name `Format` |
 | `FormatError` | ``the template has a `}` that closes no placeholder`` | the same, with a lone `}` | the name `Format` |
+| `FormatError` | `<text> is not <type>` | a `Parse` of a text that does not write a value of its type, such as `Int.Parse("http")`, whose message is `"http" is not an Int` | the name `Parse` |
+| `ConversionError` | `<text> does not fit in <type>` | a `Parse` of a number written right but outside its type, such as `Byte.Parse("300")`, whose message is `"300" does not fit in a Byte` | the name `Parse` |
+| `ConversionError` | `<code> is not the code of a character` | `Char.FromCode(code)` with a negative number, one above `1114111`, or a surrogate, `55296` to `57343` | the name `FromCode` |
+| `ConversionError` | `no value of <enum> has the number <n>` | `FromInt(n)` on an enum, such as `Color.FromInt(7)`, whose message is `no value of Color has the number 7` | the name `FromInt` |
 | `UnsetFieldError` | `` `<field>` is read before it is set `` | a field or an auto property read while its object is being built, before it has a value; showing the object with its default `ToString` reads every field | the name read; for `ToString`, what shows the object |
 
 The two fatal errors have the messages `the call stack is full` and

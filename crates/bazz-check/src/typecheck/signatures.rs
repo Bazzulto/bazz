@@ -57,11 +57,10 @@ pub(crate) struct Tables<'a> {
     pub(crate) unstable: HashSet<SymbolId>,
 }
 
-/// A constructor: what `new C(...)` takes, and whether it can fail.
+/// A constructor: what `new C(...)` takes, and whether it can throw.
 #[derive(Clone)]
 pub(crate) struct Constructor {
     pub(crate) parameters: Vec<TypeId>,
-    pub(crate) fallible: bool,
     /// Marked `throws` (spec chapter 10).
     pub(crate) throws: bool,
     /// The last parameter is `params`.
@@ -71,7 +70,7 @@ pub(crate) struct Constructor {
     pub(crate) span: Span,
 }
 
-/// A value taken from a result, `q` in `var q, err = Divide(1, 0)`: it
+/// A value taken from a result, `q` in `var q, err = try Divide(1, 0)`: it
 /// means something only where `err` is known to be `null`.
 #[derive(Clone)]
 pub(crate) struct Guard {
@@ -80,7 +79,7 @@ pub(crate) struct Guard {
     /// What may have failed, for the message: `Divide`.
     pub(crate) origin: String,
     /// Another way to take the value, for the help line, when there is a
-    /// simple one: `Divide(1, 0).OrElse(0)`.
+    /// simple one: `(try Divide(1, 0)).OrElse(0)`.
     pub(crate) fallback: Option<String>,
 }
 
@@ -165,10 +164,7 @@ impl<'a> Reader<'a, '_> {
             .collect();
         let parameters = self.parameters(&function.parameters);
         let result = match &function.result {
-            Some(ty) => {
-                let written = self.written(ty);
-                self.context.program.types.result(written)
-            }
+            Some(ty) => self.written(ty),
             None => self.context.program.types.intern(Type::Nothing),
         };
         self.constraints(&function.constraints);
@@ -179,6 +175,7 @@ impl<'a> Reader<'a, '_> {
             result,
             params,
             throws: function.throws.is_some(),
+            is_static: function.is_static,
         };
         self.context.program.signatures.insert(symbol, signature);
     }
@@ -293,7 +290,6 @@ impl<'a> Reader<'a, '_> {
                         .or_default()
                         .push(Constructor {
                             parameters,
-                            fallible: constructor.result.is_some(),
                             throws: constructor.throws.is_some(),
                             params,
                             visibility,

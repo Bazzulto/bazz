@@ -8,9 +8,9 @@
 //! (`overloads.rs`).
 //!
 //! A constructor is called like a function, so its arguments are checked
-//! by `check_arguments` like any other. What is special is the result: a
-//! constructor declared `new(...) Error` can fail, so `new File(path)` is
-//! a result, `(File, Error)`, and is used like one (spec chapter 9).
+//! by `check_arguments` like any other. It has no result: `new File(path)`
+//! is a `File`. A constructor that can fail is marked `throws`, and then
+//! `new File(path)` is code that can throw (spec chapter 10).
 
 use bazz_syntax::ast::{self, Expression};
 use bazz_syntax::diagnostic::Diagnostic;
@@ -24,8 +24,8 @@ use super::signatures::Constructor;
 use super::Checker;
 
 impl Checker<'_> {
-    /// `new C(arguments)`: `C`, or `(C, Error)` when its constructor can
-    /// fail. An abstract class and an interface have no instances (E0047).
+    /// `new C(arguments)`, of type `C`. An abstract class and an interface
+    /// have no instances (E0047).
     pub(crate) fn new_object(
         &mut self,
         written: &bazz_syntax::ast::Type,
@@ -102,17 +102,11 @@ impl Checker<'_> {
             let label = format!("the constructor of {} is marked `throws`", self.show(ty));
             self.throwing(span, &what, label, self.short(span));
         }
-        match callee.result == self.common.maybe_error {
-            true => {
-                let pair = self.intern(Type::Tuple(vec![ty, self.common.error]));
-                self.context.program.types.result(pair)
-            }
-            false => ty,
-        }
+        ty
     }
 
-    /// The constructors of `class` this code may call, as callees: their
-    /// result is `Error?` for one that can fail, nothing otherwise. A class
+    /// The constructors of `class` this code may call, as callees that
+    /// give nothing: `new_object` gives the object. A class
     /// that declares none has one that takes nothing. When none of them is
     /// visible here, that is E0021, and all of them are returned, so the
     /// arguments are still checked.
@@ -152,17 +146,11 @@ impl Checker<'_> {
             .zip(visible)
             .enumerate()
             .filter(|&(_, (_, visible))| visible || !any_visible)
-            .map(|(index, (constructor, _))| {
-                let result = match constructor.fallible {
-                    true => self.common.maybe_error,
-                    false => self.common.nothing,
-                };
-                Callee {
-                    params: constructor.params,
-                    constructor: Some(index),
-                    throws: constructor.throws,
-                    ..Callee::new(&name, constructor.parameters.clone(), result)
-                }
+            .map(|(index, (constructor, _))| Callee {
+                params: constructor.params,
+                constructor: Some(index),
+                throws: constructor.throws,
+                ..Callee::new(&name, constructor.parameters.clone(), self.common.nothing)
             })
             .collect()
     }
@@ -193,7 +181,7 @@ impl Checker<'_> {
         let base = self.base_type(span)?;
         if let Some(callee) = self.library_constructor(base) {
             // `base(message)` of a class derived from `Error` or one of
-            // its built-in classes (spec chapter 10).
+            // its built-in classes (spec chapter 9).
             self.base_called = true;
             return Some(vec![callee]);
         }
@@ -250,8 +238,8 @@ impl Checker<'_> {
         Span::new(at, at + 3)
     }
 
-    /// E0059: a derived class whose base constructor needs arguments, or
-    /// can fail, must call `base(...)` in its constructor.
+    /// E0059: a derived class whose base constructor needs arguments must
+    /// call `base(...)` in its constructor.
     pub(crate) fn base_call_required(
         &mut self,
         class: &ast::Class,
@@ -280,10 +268,10 @@ impl Checker<'_> {
             }
             None => return,
         };
-        // One constructor that takes nothing and cannot fail runs by itself.
+        // One constructor that takes nothing runs by itself.
         let by_itself = base_constructors
             .iter()
-            .find(|constructor| constructor.parameters.is_empty() && !constructor.fallible);
+            .find(|constructor| constructor.parameters.is_empty());
         if constructor.is_some() && self.base_called {
             return;
         }
@@ -307,7 +295,7 @@ impl Checker<'_> {
                 "E0059",
                 format!("`{name}` has no constructor to call `base(...)`"),
                 class.name,
-                format!("the constructor of {base_name} needs arguments, or can fail"),
+                format!("the constructor of {base_name} needs arguments"),
             )
             .with_help("add a constructor that calls it: `public new(...) { base(...) }`"),
         };

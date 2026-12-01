@@ -197,12 +197,26 @@ impl Walker<'_> {
     /// nothing visible is the chain tried as a qualified name, such as
     /// `Net.Stream`: so a local variable called `Net` always wins over the
     /// namespace, as lookup order says.
+    ///
+    /// A type parameter before a dot, `T.Parse(text)`, names the type it
+    /// stands for: phase C finds the static method in its constraints
+    /// (spec chapter 7, "Static methods through a type parameter").
     fn dotted(&mut self, names: &[Span]) {
         let first = names[0];
         match self.find(self.text(first), Want::Value) {
             Found::Symbol(symbol) => self.record(first, symbol),
             Found::Ambiguous(symbols) => self.ambiguous(first, &symbols),
             found => {
+                if names.len() > 1 {
+                    if let Found::Symbol(symbol) = self.find(self.text(first), Want::Type) {
+                        if matches!(
+                            self.context.program.symbol(symbol).kind,
+                            crate::symbols::SymbolKind::TypeParameter
+                        ) {
+                            return self.record(first, symbol);
+                        }
+                    }
+                }
                 if self.qualified(names, Want::Value).is_none() {
                     self.report_not_found(found, first, Want::Value);
                 }

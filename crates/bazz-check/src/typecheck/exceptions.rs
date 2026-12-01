@@ -47,7 +47,10 @@ impl Checker<'_> {
     pub(crate) fn throwing(&mut self, span: Span, what: &str, label: String, code: Option<&str>) {
         let Some(frame) = self.frames.last_mut() else {
             // A field's or a constant's initial value: no function to
-            // throw out of.
+            // throw out of, only a `try` expression to take it.
+            if self.covered_outside > 0 {
+                return;
+            }
             let help = format!(
                 "an initial value cannot throw; set it in a constructor marked `throws`, or {}",
                 result_hint(code)
@@ -293,36 +296,36 @@ impl Checker<'_> {
     }
 
     /// `try value`: the value of the expression, or the exception it
-    /// threw, as a result. Its type, with `T` the type of `value`:
+    /// threw, as a result (`Type::Result`). Its type, with `T` the type of
+    /// `value`:
     ///
     /// - `(T, Error)`;
     /// - `(A, B, Error)` for a tuple `(A, B)`;
-    /// - `Error` (an `Error?`) for a call that gives nothing;
-    /// - the same result for a result: `(T, Error)` stays `(T, Error)`,
-    ///   and its Error is the one returned or the one thrown, whichever
-    ///   came.
+    /// - `Error?` for a call that gives nothing;
+    /// - the same result for a result: `try r` cannot throw, so it gives
+    ///   `r` as it is.
     pub(crate) fn try_expression(
         &mut self,
         inner: &Expression,
         expected: Option<TypeId>,
     ) -> TypeId {
-        let hint = expected.and_then(|expected| match self.get(expected) {
-            Type::Tuple(mut elements) if self.context.program.types.is_result(expected) => {
-                elements.pop();
-                match elements.len() {
-                    1 => Some(elements[0]),
-                    _ => Some(self.intern(Type::Tuple(elements))),
-                }
+        let hint = expected.and_then(|expected| {
+            let mut parts = self.context.program.types.result_parts(expected)?;
+            parts.pop();
+            match parts.len() {
+                0 => None,
+                1 => Some(parts[0]),
+                _ => Some(self.intern(Type::Tuple(parts))),
             }
-            _ => None,
         });
         self.in_frame(|frame| frame.covered += 1);
+        self.covered_outside += usize::from(self.frames.is_empty());
         let ty = self.expression(inner, hint);
+        self.covered_outside -= usize::from(self.frames.is_empty());
         self.in_frame(|frame| frame.covered -= 1);
-        let error = self.common.error;
         match self.get(ty) {
             Type::Unknown => ty,
-            Type::Nothing => self.common.maybe_error,
+            Type::Nothing => self.context.program.types.result(Vec::new()),
             Type::Null => {
                 self.cannot_infer_value(
                     inner.span,
@@ -331,21 +334,14 @@ impl Checker<'_> {
                 );
                 self.common.unknown
             }
-            _ if self.context.program.types.is_result(ty) => ty,
-            Type::Tuple(mut elements) => {
-                elements.push(error);
-                let tuple = self.intern(Type::Tuple(elements));
-                self.context.program.types.result(tuple)
-            }
-            _ => {
-                let pair = self.intern(Type::Tuple(vec![ty, error]));
-                self.context.program.types.result(pair)
-            }
+            Type::Result(_) => ty,
+            Type::Tuple(elements) => self.context.program.types.result(elements),
+            _ => self.context.program.types.result(vec![ty]),
         }
     }
 
-    /// E0076: `return`, `break` and `continue` (`jumps_in_loop`), and
-    /// `.Try()`, may not leave a `finally` block. A `finally` runs while
+    /// E0076: `return`, `break` and `continue` (`jumps_in_loop`) may not
+    /// leave a `finally` block. A `finally` runs while
     /// something else is already leaving: a return, or an exception. A
     /// jump out of it would quietly drop that, so it is not allowed.
     pub(crate) fn leaves_finally(&mut self, span: Span, what: &str, jumps_in_loop: bool) {

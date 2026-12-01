@@ -1,7 +1,7 @@
 // Broken on purpose: Bazz rejects this before it runs.
-function Divide(a: Int, b: Int) (Int, Error) {
-  if b == 0 { return 0, new Error("division by zero") }
-  return a / b, null
+function Divide(a: Int, b: Int) Int throws {
+  if b == 0 { throw new Error("division by zero") }
+  return a / b
 }
 
 class Config {
@@ -15,10 +15,10 @@ class Config {
 }
 
 function Half(n: Int) Int {
-  return Divide(n, 2).Try()       // Half does not return an Error
+  return Divide(n, 2)             // Half is not marked throws
 }
 
-Divide(10, 0)                     // Error result discarded
+try Divide(10, 0)                 // the Error of the result discarded
 
 var limit: Int
 Console.WriteLine(limit)          // read before assignment

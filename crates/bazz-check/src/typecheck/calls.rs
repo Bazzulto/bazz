@@ -25,7 +25,7 @@ use bazz_syntax::diagnostic::Diagnostic;
 use bazz_syntax::span::Span;
 
 use crate::lookup::plural;
-use crate::symbols::SymbolId;
+use crate::symbols::{SymbolId, SymbolKind};
 use crate::types::{Type, TypeId};
 
 use super::library::is_number;
@@ -176,7 +176,7 @@ impl Checker<'_> {
                 let member = self.member(object, *name, arguments.len());
                 let found = self.callee_of_member(member, callee, *name, arguments, call.span);
                 if let Some(found) = &found {
-                    self.library_rules(found, object, *name, call.span);
+                    self.library_rules(found, object, *name);
                 }
                 found
             }
@@ -242,10 +242,9 @@ impl Checker<'_> {
         found
     }
 
-    /// The rules of a few library methods that a signature cannot say:
-    /// `.Try()` needs a function that returns an Error (E0015), and `Sum`
+    /// A rule of a library method that a signature cannot say: `Sum`
     /// needs a list of numbers.
-    fn library_rules(&mut self, callee: &Callee, object: &Expression, name: Span, call: Span) {
+    fn library_rules(&mut self, callee: &Callee, object: &Expression, name: Span) {
         let receiver = self
             .context
             .program
@@ -255,11 +254,6 @@ impl Checker<'_> {
         let Some(receiver) = receiver else {
             return;
         };
-        if callee.name == "Try" && self.context.program.types.is_result(receiver) {
-            let span = Span::new(name.start, call.end);
-            self.try_allowed(span);
-            self.leaves_finally(span, "`.Try()`", false);
-        }
         let result = self.get(callee.result);
         if callee.name == "Sum" && !is_number(&result) && result != Type::Unknown {
             if let Type::List(_) = self.get(receiver) {
@@ -275,64 +269,6 @@ impl Checker<'_> {
                 );
             }
         }
-    }
-
-    /// E0015: `.Try()` passes the Error on to the function it is in, so
-    /// that function must return an Error.
-    fn try_allowed(&mut self, span: Span) {
-        let Some(frame) = self.frames.last() else {
-            return;
-        };
-        let (result, written) = (frame.result, frame.written);
-        let is_result = result.is_some_and(|result| self.context.program.types.is_result(result));
-        if is_result && written {
-            return;
-        }
-        let name = frame.name.clone();
-        if !written {
-            self.report(
-                Diagnostic::error(
-                    "E0015",
-                    "`.Try()` is used in a lambda that does not declare an Error result",
-                    span,
-                    "this lambda does not write its result",
-                )
-                .with_help("write the result after the parameters, such as `(x: Int) (Int, Error) => ...`, or handle the Error here with .OrElse(...) or .OrThrow(...)"),
-            );
-            return;
-        }
-        let returns = match result {
-            Some(result) if self.get(result) != Type::Nothing => self.show(result),
-            Some(_) => "nothing".to_string(),
-            None => "a value it infers".to_string(),
-        };
-        let fix = match result.map(|result| self.get(result)) {
-            Some(Type::Nothing) => "Error".to_string(),
-            Some(Type::Tuple(elements)) => {
-                let shown: Vec<String> = elements.iter().map(|&id| self.show(id)).collect();
-                format!("({}, Error)", shown.join(", "))
-            }
-            Some(_) => format!("({returns}, Error)"),
-            None => "a result with an Error".to_string(),
-        };
-        let help = match name.as_str() {
-            _ if name.starts_with("the constructor") => {
-                "declare the constructor `new(...) Error`, or handle the Error here with .OrElse(...) or .OrThrow(...)".to_string()
-            }
-            "the script" => {
-                "handle the Error here with .OrElse(...) or .OrThrow(...)".to_string()
-            }
-            _ => format!("make {name} return {fix}, or handle the Error here with .OrElse(...) or .OrThrow(...)"),
-        };
-        self.report(
-            Diagnostic::error(
-                "E0015",
-                "`.Try()` is used in a function that does not return an Error",
-                span,
-                format!("{name} returns {returns}, so there is no Error to pass back"),
-            )
-            .with_help(help),
-        );
     }
 
     /// Checks the arguments of a call against `callee` and returns the
@@ -502,7 +438,7 @@ impl Checker<'_> {
                 .unwrap_or_default();
             for written in constraints {
                 let constraint = self.substitute(written, bindings);
-                if !self.fits(argument, constraint) {
+                if !self.meets(argument, constraint) {
                     self.unmet_constraint(
                         &callee.name,
                         variable,
@@ -515,6 +451,41 @@ impl Checker<'_> {
         }
     }
 
+    /// Does the type argument `argument` meet `constraint`? It must
+    /// implement it; and when the constraint asks for a static method, it
+    /// must be a type that has one of its own, which an interface is not
+    /// (spec chapter 7, "Static methods through a type parameter").
+    pub(crate) fn meets(&mut self, argument: TypeId, constraint: TypeId) -> bool {
+        self.fits(argument, constraint) && self.static_promise(argument, constraint).is_none()
+    }
+
+    /// The first static method that `constraint`, or an interface it
+    /// extends, asks of an `argument` that is an interface: `IParsable.Parse`.
+    fn static_promise(&mut self, argument: TypeId, constraint: TypeId) -> Option<String> {
+        let (Type::Interface { .. }, Type::Interface { symbol, .. }) =
+            (self.get(argument), self.get(constraint))
+        else {
+            return None;
+        };
+        let mut interfaces = Vec::new();
+        self.all_interfaces(&[symbol], &mut interfaces);
+        for interface in interfaces {
+            let info = self.context.program.class_info(interface)?.clone();
+            let mut names: Vec<_> = info.members.iter().collect();
+            names.sort();
+            for (name, &first) in names {
+                let overloads = self.context.program.overloads_of(first);
+                if overloads.into_iter().any(|member| {
+                    matches!(self.context.program.symbol(member).kind, SymbolKind::Method)
+                        && self.is_static_member(member)
+                }) {
+                    return Some(format!("{}.{name}", self.name_of(interface)));
+                }
+            }
+        }
+        None
+    }
+
     pub(crate) fn unmet_constraint(
         &mut self,
         owner: &str,
@@ -523,6 +494,23 @@ impl Checker<'_> {
         (written, constraint): (TypeId, TypeId),
         span: Span,
     ) {
+        if let Some(promise) = self.static_promise(argument, constraint) {
+            let (shown, parameter) = (self.show(argument), self.name_of(variable).to_string());
+            self.report(
+                Diagnostic::error(
+                    "E0034",
+                    format!("`{shown}` is an interface, and has no `{promise}` of its own"),
+                    span,
+                    format!("here `{parameter}` is {shown}"),
+                )
+                .with_help(format!(
+                    "{owner} may call `{parameter}.{}`: pass a type that implements {} itself, such as a class",
+                    promise.rsplit('.').next().unwrap_or(&promise),
+                    self.show(constraint)
+                )),
+            );
+            return;
+        }
         let (argument, written, constraint) = (
             self.show(argument),
             self.show(written),

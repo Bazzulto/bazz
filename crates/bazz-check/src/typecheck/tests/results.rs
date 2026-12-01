@@ -1,12 +1,13 @@
-//! Errors as values: results, E0012, E0015, E0037 and the result methods
-//! (spec chapter 9), and fallible constructors (chapter 6).
+//! Results, what a `try` expression gives: taking one apart, E0012, E0037
+//! and the result methods (spec chapter 9). A tuple you write, even one
+//! that holds an Error, is ordinary data, and a constructor has no result.
 
 use super::type_of;
 use crate::tests::{rendered, script_codes};
 
 const OK: [&str; 0] = [];
 
-const DIVIDE: &str = "function Divide(a: Int, b: Int) (Int, Error) {\n  if b == 0 { return 0, new Error(\"division by zero\") }\n  return a / b, null\n}\n";
+const DIVIDE: &str = "function Divide(a: Int, b: Int) Int throws {\n  if b == 0 { throw new Error(\"division by zero\") }\n  return a / b\n}\n";
 
 fn with_divide(script: &str) -> Vec<&'static str> {
     script_codes(&format!("{DIVIDE}{script}"))
@@ -14,148 +15,182 @@ fn with_divide(script: &str) -> Vec<&'static str> {
 
 #[test]
 fn a_result_is_taken_apart_with_a_nullable_error() {
-    let source = format!("{DIVIDE}var q, err = Divide(10, 2)\nif err != null {{\n  Console.WriteLine(err.Message)\n}} else {{\n  Console.WriteLine(q)\n}}\nvar r = Divide(7, 2)\n");
+    let source = format!("{DIVIDE}var q, err = try Divide(10, 2)\nif err != null {{\n  Console.WriteLine(err.Message)\n}} else {{\n  Console.WriteLine(q)\n}}\nvar r = try Divide(7, 2)\n");
     assert_eq!(script_codes(&source), OK);
-    assert_eq!(type_of(&source, "Divide(7, 2)"), "(Int, Error)");
+    assert_eq!(type_of(&source, "try Divide(7, 2)"), "(Int, Error)");
     assert_eq!(
-        with_divide("var q, err = Divide(1, 2)\nConsole.WriteLine(err.Message)\n"),
+        with_divide("var q, err = try Divide(1, 2)\nConsole.WriteLine(err.Message)\n"),
         ["E0031"]
+    );
+    // The approved way to pass it on: `throw err`, after the check.
+    let passed_on = "function Half(n: Int) Int throws {\n  var q, err = try Divide(n, 2)\n  if err != null { throw err }\n  return q\n}\n";
+    assert_eq!(with_divide(passed_on), OK);
+    // `return err` from a function that gives an Int is a type error.
+    let returned = "function Half(n: Int) Int {\n  var q, err = try Divide(n, 2)\n  if err != null { return err }\n  return q\n}\n";
+    assert_eq!(with_divide(returned), ["E0043"]);
+    let text = rendered(&[("main.bazz", &format!("{DIVIDE}{returned}"))]);
+    assert!(
+        text.contains(
+            "help: to pass the Error on, throw it: `throw err`, in a function marked `throws`"
+        ),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_result_with_no_value_is_its_error() {
+    let source = "function Save() throws { }\nvar err = try Save()\nif err != null { Console.WriteLine(err.Message) }\n";
+    assert_eq!(script_codes(source), OK);
+    assert_eq!(type_of(source, "try Save()"), "Error?");
+}
+
+#[test]
+fn a_tuple_with_an_error_is_ordinary_data() {
+    // Declared, returned and taken apart like any tuple: its Error is not
+    // nullable, it has no result methods, and dropping it is no mistake.
+    let source = "function Last() (Int, Error) { return 1, new Error(\"x\") }\nvar n, e = Last()\nConsole.WriteLine(n + e.Message.Length)\nLast()\n";
+    assert_eq!(script_codes(source), OK);
+    assert_eq!(
+        script_codes("function Last() (Int, Error) { return 1, null }\n"),
+        ["E0030"]
+    );
+    assert_eq!(
+        script_codes(
+            "function Last() (Int, Error?) { return 1, null }\nvar n = Last().OrElse(0)\n"
+        ),
+        ["E0010"]
+    );
+    assert_eq!(
+        script_codes("function Check() Error? { return null }\nCheck()\n"),
+        OK
     );
 }
 
 #[test]
 fn a_discarded_error_is_e0012() {
     assert_eq!(
-        rendered(&[("main.bazz", &format!("{DIVIDE}Divide(10, 0)\n"))]),
+        rendered(&[("main.bazz", &format!("{DIVIDE}try Divide(10, 0)\n"))]),
         "\
-error[E0012]: the Error from Divide(...) is discarded
+error[E0012]: the Error from `try Divide(10, 0)` is discarded
  --> main.bazz:5:1
   |
-5 | Divide(10, 0)
-  | ^^^^^^^^^^^^^ this returns (Int, Error)
+5 | try Divide(10, 0)
+  | ^^^^^^^^^^^^^^^^^ this gives (Int, Error)
   |
-  = help: handle it, use .Try(), or write `_ = Divide(10, 0)`
+  = help: check it: `var value, err = try Divide(10, 0)`, or discard it on purpose: `_ = try Divide(10, 0)`
 "
     );
-    assert_eq!(with_divide("_ = Divide(5, 0)\n"), OK);
+    assert_eq!(with_divide("_ = try Divide(5, 0)\n"), OK);
     assert_eq!(
-        script_codes("function Check() Error { return null }\nCheck()\n"),
+        script_codes("function Check() throws { }\ntry Check()\n"),
         ["E0012"]
     );
+    assert_eq!(with_divide("(try Divide(5, 0))\n"), ["E0012"]);
 }
 
 #[test]
 fn the_value_of_a_result_waits_for_its_error_e0037() {
     assert_eq!(
-        with_divide("var q, err = Divide(1, 0)\nConsole.WriteLine(q)\n"),
+        with_divide("var q, err = try Divide(1, 0)\nConsole.WriteLine(q)\n"),
         ["E0037"]
     );
     assert_eq!(
-        with_divide("var q, err = Divide(1, 0)\nif err == null { Console.WriteLine(q) }\n"),
+        with_divide("var q, err = try Divide(1, 0)\nif err == null { Console.WriteLine(q) }\n"),
         OK
     );
-    let early = "function F() Int {\n  var q, err = Divide(1, 0)\n  if err != null { return 0 }\n  return q\n}\n";
+    let early = "function F() Int {\n  var q, err = try Divide(1, 0)\n  if err != null { return 0 }\n  return q\n}\n";
     assert_eq!(with_divide(early), OK);
     assert_eq!(
-        with_divide("var r = Divide(7, 2)\nvar v, e = r\nConsole.WriteLine(v)\n"),
+        with_divide("var r = try Divide(7, 2)\nvar v, e = r\nConsole.WriteLine(v)\n"),
         ["E0037"]
     );
+    // `_` in the place of the Error discards it on purpose; the value
+    // next to it then means nothing.
     assert_eq!(
-        with_divide("var q, _ = Divide(1, 0)\nConsole.WriteLine(q)\n"),
+        with_divide("var q, _ = try Divide(1, 0)\nConsole.WriteLine(q)\n"),
         ["E0037"]
     );
+    assert_eq!(with_divide("var q, _ = try Divide(1, 0)\n"), OK);
 }
 
 #[test]
-fn try_needs_a_function_that_returns_an_error_e0015() {
-    let good = "function F() (Int, Error) {\n  var n = Divide(1, 2).Try()\n  return n, null\n}\n";
-    assert_eq!(with_divide(good), OK);
-    assert_eq!(
-        rendered(&[(
-            "main.bazz",
-            &format!("{DIVIDE}function Half(n: Int) Int {{\n  return Divide(n, 2).Try()\n}}\n")
-        )]),
-        "\
-error[E0015]: `.Try()` is used in a function that does not return an Error
- --> main.bazz:6:23
-  |
-6 |   return Divide(n, 2).Try()
-  |                       ^^^^^ Half returns Int, so there is no Error to pass back
-  |
-  = help: make Half return (Int, Error), or handle the Error here with .OrElse(...) or .OrThrow(...)
-"
-    );
-    assert_eq!(with_divide("var n = Divide(1, 2).Try()\n"), ["E0015"]);
+fn try_is_not_a_method_any_more() {
+    assert_eq!(with_divide("var n = (try Divide(1, 2)).Try()\n"), ["E0010"]);
 }
 
 #[test]
 fn or_else_or_throw_and_map_error_have_their_types() {
-    let source = format!("{DIVIDE}var x = Divide(1, 0).OrElse(-1)\nvar y = Divide(4, 2).OrThrow(\"bad\")\nvar z = Divide(1, 0).MapError(e => new Error(\"calc: \" + e.Message))\n");
+    let source = format!("{DIVIDE}var x = (try Divide(1, 0)).OrElse(-1)\nvar y = (try Divide(4, 2)).OrThrow(\"bad\")\nvar z = (try Divide(1, 0)).MapError(e => new Error(\"calc: \" + e.Message))\n");
     assert_eq!(script_codes(&source), OK);
-    assert_eq!(type_of(&source, "Divide(1, 0).OrElse(-1)"), "Int");
+    assert_eq!(type_of(&source, "(try Divide(1, 0)).OrElse(-1)"), "Int");
     assert_eq!(
         type_of(
             &source,
-            "Divide(1, 0).MapError(e => new Error(\"calc: \" + e.Message))"
+            "(try Divide(1, 0)).MapError(e => new Error(\"calc: \" + e.Message))"
         ),
         "(Int, Error)"
     );
     assert_eq!(
-        with_divide("var x = Divide(1, 0).OrElse(\"x\")\n"),
+        with_divide("var x = (try Divide(1, 0)).OrElse(\"x\")\n"),
         ["E0043"]
     );
 }
 
 #[test]
-fn a_fallible_constructor_gives_a_result() {
-    let file = "class File {\n  public new(path: String) Error {\n    if path == \"\" { return new Error(\"empty\") }\n  }\n}\n";
-    let source = format!("{file}var f, err = new File(\"/etc\")\nvar r = new File(\"x\")\n");
-    assert_eq!(script_codes(&source), OK);
-    assert_eq!(type_of(&source, "new File(\"x\")"), "(File, Error)");
-    let logged = format!("{file}class Logged : File {{\n  public new(path: String) Error {{\n    base(path).Try()\n  }}\n}}\n");
-    assert_eq!(script_codes(&logged), OK);
-    let not_fallible = format!("{file}class Logged : File {{\n  public new(path: String) {{\n    base(path).Try()\n  }}\n}}\n");
-    assert_eq!(script_codes(&not_fallible), ["E0015"]);
-    let dropped = format!("{file}class Logged : File {{\n  public new(path: String) Error {{\n    base(path)\n  }}\n}}\n");
-    assert_eq!(script_codes(&dropped), ["E0012"]);
+fn or_throw_throws_so_it_needs_a_place_that_handles_it() {
+    let inside =
+        "function Half(n: Int) Int {\n  return (try Divide(n, 2)).OrThrow(\"halving\")\n}\n";
+    assert_eq!(with_divide(inside), ["E0071"]);
+    let marked =
+        "function Half(n: Int) Int throws {\n  return (try Divide(n, 2)).OrThrow(\"halving\")\n}\n";
+    assert_eq!(with_divide(marked), OK);
+    // OrElse never throws.
+    let fallback = "function Half(n: Int) Int {\n  return (try Divide(n, 2)).OrElse(0)\n}\n";
+    assert_eq!(with_divide(fallback), OK);
 }
 
 #[test]
 fn or_throw_works_on_a_bare_error_too() {
-    let source = "function Save() Error { return null }\nSave().OrThrow(\"cannot save\")\n";
-    assert_eq!(script_codes(source), Vec::<&str>::new());
+    let source = "function Save() throws { }\n(try Save()).OrThrow(\"cannot save\")\n";
+    assert_eq!(script_codes(source), OK);
     assert_eq!(
-        type_of(source, "Save().OrThrow(\"cannot save\")"),
+        type_of(source, "(try Save()).OrThrow(\"cannot save\")"),
         "nothing"
     );
-}
-
-#[test]
-fn try_in_a_lambda_needs_a_written_error_result_e0015() {
-    let written = format!("{DIVIDE}var f = (n: Int) (Int, Error) => {{\n  var q = Divide(n, 2).Try()\n  return q, null\n}}\n");
-    assert_eq!(script_codes(&written), OK);
-    let inferred = format!("{DIVIDE}var f = (n: Int) => Divide(n, 2).Try()\n");
-    assert_eq!(script_codes(&inferred), ["E0015"]);
-    // Even where the place it goes expects an Error result.
-    let expected = format!("{DIVIDE}function Run(f: (Int) => (Int, Error)) {{ }}\nRun(n => {{\n  var q = Divide(n, 2).Try()\n  return q, null\n}})\n");
-    assert_eq!(script_codes(&expected), ["E0015"]);
     assert_eq!(
-        rendered(&[("main.bazz", &inferred)]),
-        "\
-error[E0015]: `.Try()` is used in a lambda that does not declare an Error result
- --> main.bazz:5:34
-  |
-5 | var f = (n: Int) => Divide(n, 2).Try()
-  |                                  ^^^^^ this lambda does not write its result
-  |
-  = help: write the result after the parameters, such as `(x: Int) (Int, Error) => ...`, or handle the Error here with .OrElse(...) or .OrThrow(...)
-"
+        script_codes("function Save() throws { }\nvar x = (try Save()).OrElse(1)\n"),
+        ["E0010"]
     );
 }
 
 #[test]
-fn try_on_a_result_with_two_values_gives_both() {
-    let source = "function Split(s: String) (String, String, Error) { return s, s, null }\nfunction F() Error {\n  var parts = Split(\"a\").Try()\n  return null\n}\n";
+fn a_result_of_two_values_gives_both() {
+    let source = "function Split(s: String) (String, String) throws { return s, s }\nvar a, b, err = try Split(\"a\")\nvar parts = (try Split(\"a\")).OrElse((\"\", \"\"))\n";
     assert_eq!(script_codes(source), OK);
-    assert_eq!(type_of(source, "Split(\"a\").Try()"), "(String, String)");
+    assert_eq!(
+        type_of(source, "(try Split(\"a\")).OrElse((\"\", \"\"))"),
+        "(String, String)"
+    );
+}
+
+#[test]
+fn a_constructor_has_no_result() {
+    let source = "class File {\n  public new(path: String) Error { }\n}\n";
+    assert_eq!(
+        rendered(&[("main.bazz", source)]),
+        "\
+error[E0050]: expected `{` or `throws`, found the name `Error`
+ --> main.bazz:2:28
+  |
+2 |   public new(path: String) Error { }
+  |                            ^^^^^ expected `{` or `throws`
+  |
+  = help: a constructor has no result; one that can fail is marked `throws` and throws: `new(path: String) throws { ... }`
+"
+    );
+    let throwing = "class File {\n  public new(path: String) throws {\n    if path == \"\" { throw new Error(\"empty\") }\n  }\n}\nvar f, err = try new File(\"/etc\")\n";
+    assert_eq!(script_codes(throwing), OK);
+    assert_eq!(type_of(throwing, "try new File(\"/etc\")"), "(File, Error)");
+    let returned = "class File {\n  public new(path: String) {\n    if path == \"\" { return new Error(\"empty\") }\n  }\n}\n";
+    assert_eq!(script_codes(returned), ["E0043"]);
 }

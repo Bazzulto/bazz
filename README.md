@@ -48,42 +48,44 @@ class Circle : Shape {
 Console.WriteLine(new Circle(1.5).Describe())  // circle with area 7.07
 ```
 
-Errors you expect are values. A function that can fail says so in its
-return type, and the compiler does not let you ignore the Error:
+There is one way to fail: throw an `Error`. A function that can fail says
+so with `throws`, and the compiler does not let its caller ignore it. The
+caller catches the Error, or takes it as a value with the `try`
+expression:
 
 ```bazz
-function ParsePort(text: String) (Int, Error) {
-  var n = Int.Parse(text).Try()      // on error, return it to the caller
+function ParsePort(text: String) Int throws {
+  var n = Int.Parse(text)            // throws if text is not a number
   if n < 1 || n > 65535 {
-    return 0, new Error("port {n} out of range")
+    throw new Error("port {n} out of range")
   }
-  return n, null
-}
-
-var port, err = ParsePort("8080")    // handle it yourself
-var safe = ParsePort("http").OrElse(80)
-ParsePort("443")                     // error E0012: the Error is discarded
-```
-
-The same Error can be thrown, as an exception, for what should not happen.
-A function that can throw says so with `throws`, and the library throws
-its own exceptions, such as an `IndexError`, which you can catch by class:
-
-```bazz
-function Load(path: String) String throws {
-  if path == "" { throw new FormatError("the path is empty") }
-  return "contents of {path}"
+  return n
 }
 
 try {
-  Console.WriteLine(Load(""))
+  Console.WriteLine(ParsePort("http"))
 } catch (e: FormatError) {
-  Console.WriteLine("bad path: {e.Message}")
+  Console.WriteLine("not a number: {e.Message}")
 } finally {
   Console.WriteLine("done")
 }
 
-var text, err = try Load("notes.txt")   // or turn the exception into a result
+var port, err = try ParsePort("8080")    // the Error as a value
+var safe = (try ParsePort("http")).OrElse(80)
+try ParsePort("443")                     // error E0012: the Error is discarded
+```
+
+The library throws its own classes of Error, such as an `IndexError` or
+the `FormatError` above, which you catch by class. And a generic can read
+any type from text through `IParsable<T>`, whose `Parse` is a static
+method of the interface:
+
+```bazz
+function ReadAll<T>(lines: List<String>) List<T> throws where T : IParsable<T> {
+  return lines.Map(line => T.Parse(line))
+}
+
+Console.WriteLine(ReadAll<Int>(["80", "443"]))   // [80, 443]
 ```
 
 ## Status

@@ -15,8 +15,8 @@ use bazz_check::symbols::{SymbolId, SymbolKind};
 use bazz_check::types::{Type, TypeId};
 use bazz_syntax::span::Span;
 
-use super::numbers::convert;
-use super::{Interpreter, Run, Stop};
+use super::numbers::{convert, parse};
+use super::{Interpreter, Run};
 use crate::object::Object;
 use crate::value::Value;
 
@@ -34,7 +34,7 @@ impl<'a> Interpreter<'a> {
         arguments: Vec<Value>,
     ) -> Run<Value> {
         match (owner, receiver) {
-            (Some(owner), _) => self.static_native(owner, name, at, ty, arguments),
+            (Some(owner), _) => self.static_native(owner, name, at, arguments),
             (None, Some(receiver)) => self.method_native(receiver, name, at, ty, arguments),
             (None, None) => unreachable!("a library call has a type or a value before the dot"),
         }
@@ -45,7 +45,6 @@ impl<'a> Interpreter<'a> {
         owner: SymbolId,
         name: &str,
         at: Span,
-        ty: TypeId,
         arguments: Vec<Value>,
     ) -> Run<Value> {
         if let SymbolKind::Enum(_) = self.program.symbol(owner).kind {
@@ -53,14 +52,23 @@ impl<'a> Interpreter<'a> {
             let Value::Int(number) = arguments[0] else {
                 unreachable!("FromInt takes an Int")
             };
-            let enumeration = self.program.symbol(owner).name.clone();
             return match self.enum_from_int(owner, number)? {
-                Some(value) => Ok(self.result(ty, value, Value::Null)),
+                Some(value) => Ok(value),
                 None => {
-                    let error =
-                        self.error(format!("no value of {enumeration} has the number {number}"));
-                    Ok(self.result(ty, Value::Null, error))
+                    let enumeration = &self.program.symbol(owner).name;
+                    self.throw_fault(super::faults::no_enum_value(enumeration, number), at)
                 }
+            };
+        }
+        if name == "Parse" {
+            // `Int.Parse`, `Byte.Parse`, `Bool.Parse`...: the Parse of every
+            // type that implements `IParsable<T>`.
+            let parsed = self.type_of(self.index.named_types[&owner]);
+            let text = self.string(arguments[0]).to_string();
+            let shown = self.show(arguments[0], at)?;
+            return match parse(&text, &parsed, &shown) {
+                Ok(value) => Ok(value),
+                Err(fault) => self.throw_fault(fault, at),
             };
         }
         let owner = self.program.symbol(owner).name.as_str();
@@ -81,16 +89,6 @@ impl<'a> Interpreter<'a> {
                 }
                 _ => Ok(Value::Null),
             },
-            ("Int" | "Int64", "Parse") => {
-                let text = self.string(arguments[0]).to_string();
-                match text.parse::<i64>() {
-                    Ok(number) => Ok(self.result(ty, Value::Int(number), Value::Null)),
-                    Err(_) => {
-                        let error = self.error(format!("invalid integer \"{text}\""));
-                        Ok(self.result(ty, Value::Null, error))
-                    }
-                }
-            }
             ("String", "Format") => {
                 let template = self.string(arguments[0]).to_string();
                 let text = self.format(&template, &arguments[1..], at)?;
@@ -106,12 +104,8 @@ impl<'a> Interpreter<'a> {
                     unreachable!("FromCode takes an Int")
                 };
                 match u32::try_from(code).ok().and_then(char::from_u32) {
-                    Some(character) => Ok(self.result(ty, Value::Char(character), Value::Null)),
-                    None => {
-                        let error =
-                            self.error(format!("{code} is not the code of a Unicode character"));
-                        Ok(self.result(ty, Value::Null, error))
-                    }
+                    Some(character) => Ok(Value::Char(character)),
+                    None => self.throw_fault(super::faults::not_a_character_code(code), at),
                 }
             }
             _ => unreachable!("the checker knows every static function of the library"),
@@ -165,9 +159,9 @@ impl<'a> Interpreter<'a> {
         }
     }
 
-    /// `.Try()`, `.OrElse(...)`, `.OrThrow(...)` and `.MapError(...)` on a
-    /// result (spec chapter 9). `None` when the value is not a result or
-    /// the name is not one of them.
+    /// `.OrElse(...)`, `.OrThrow(...)` and `.MapError(...)` on a result,
+    /// what a `try` expression gives (spec chapter 9). `None` when the
+    /// value is not a result or the name is not one of them.
     fn result_method(
         &mut self,
         receiver: Value,
@@ -176,11 +170,11 @@ impl<'a> Interpreter<'a> {
         ty: TypeId,
         arguments: &[Value],
     ) -> Run<Option<Value>> {
-        if !matches!(name, "Try" | "OrElse" | "OrThrow" | "MapError") {
+        if !matches!(name, "OrElse" | "OrThrow" | "MapError") {
             return Ok(None);
         }
         // A result is a tuple whose last element is the Error, or the bare
-        // `Error?` of a function with no other result.
+        // `Error?` of code that gives nothing.
         let (values, error) = match receiver {
             Value::Null => (None, Value::Null),
             _ if self.error_part(receiver).is_some() => (None, receiver),
@@ -203,8 +197,6 @@ impl<'a> Interpreter<'a> {
             }),
         };
         Ok(Some(match name {
-            "Try" if failed => return Err(Stop::Fail(error)),
-            "Try" => value(self),
             "OrElse" if failed => arguments[0],
             "OrElse" => value(self),
             // An Error that wraps the one of the result: what was being
@@ -225,7 +217,7 @@ impl<'a> Interpreter<'a> {
                 let Object::Tuple { ty, items } =
                     self.heap.get(receiver.handle().expect("a result"))
                 else {
-                    unreachable!("MapError applies to a tuple result")
+                    unreachable!("MapError applies to a result with values")
                 };
                 let (ty, mut items) = (*ty, items.clone());
                 *items.last_mut().expect("a result has an Error") = replaced;
@@ -494,14 +486,6 @@ impl<'a> Interpreter<'a> {
             class: None,
             message,
             inner: Value::Null,
-        })
-    }
-
-    /// A result `(value, error)` of type `ty`.
-    fn result(&mut self, ty: TypeId, value: Value, error: Value) -> Value {
-        self.allocate(Object::Tuple {
-            ty,
-            items: vec![value, error],
         })
     }
 }

@@ -111,7 +111,7 @@ error[E0006]: the name `año` contains `ñ`, which is not an ASCII letter
 Strings and comments may hold any UTF-8 text: `Console.WriteLine("año")` is fine.
 
 The name `_` is special: assigning to it throws the value away on purpose.
-See [chapter 9](09-errors.md).
+See [chapter 9](09-errors.md#discarding-an-error-on-purpose).
 
 ## Naming
 
@@ -179,7 +179,7 @@ the warning tells you the name to use instead:
 warning[W0006]: the function `parse_port` does not follow the naming rule
  --> main.bazz:1:10
   |
-1 | function parse_port(text: String) (Int, Error) {
+1 | function parse_port(text: String) Int throws {
   |          ^^^^^^^^^^ functions use PascalCase
   |
   = help: rename it to `ParsePort`

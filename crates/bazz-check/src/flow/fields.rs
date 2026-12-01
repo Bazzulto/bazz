@@ -13,11 +13,9 @@
 //! A constructor is walked like any body, with its own fields in the
 //! `unassigned` set from the start. `x = ...` and `this.x = ...` take a
 //! field out. The states where the object is made are collected in
-//! `Frame::ends`: the closing `}`, a `return` with no value, and, in a
-//! constructor that can fail, a `return` of a value that may be `null`.
-//! `return new Error(...)` makes no object, nor does `.Try()` when it
-//! returns, nor an exception, so those paths do not count. A field still
-//! in `unassigned` at one of those ends can be left unset.
+//! `Frame::ends`: the closing `}` and a `return`. An exception makes no
+//! object, so the paths it takes do not count. A field still in
+//! `unassigned` at one of those ends can be left unset.
 //!
 //! Why check at `new`, and not at the constructor? Because a constructor
 //! that leaves a field to an object initializer is fine:
@@ -125,21 +123,11 @@ impl<'a> Flow<'a> {
     }
 
     /// Does this `return` end a constructor with the object made? Only a
-    /// constructor collects its ends. In one that can fail, `return null`
-    /// does, and so may a value of type `Error?`; a plain `Error` does not.
+    /// constructor collects its ends, and a constructor returns no value
+    /// (a `return` with one is E0043 in phase C).
     pub(super) fn makes_object(&self, values: &[Expression]) -> bool {
         let frame = self.frames.last().expect("a frame");
-        if !frame.is_constructor {
-            return false;
-        }
-        match values {
-            [] => true,
-            [value] => matches!(
-                self.type_of(value.span),
-                Some(Type::Null | Type::Nullable(_))
-            ),
-            _ => false,
-        }
+        frame.is_constructor && values.is_empty()
     }
 
     /// The class a written type names, when it is a class of the program.

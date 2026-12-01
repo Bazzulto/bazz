@@ -59,8 +59,8 @@ fn the_try_expression_reaches_as_far_right_as_it_can() {
         "(var (q err) (try (/ a b)))"
     );
     assert_eq!(
-        tree("var n = (try Read(path)).Try()"),
-        "(var n (call (. (paren (try (call Read path))) Try)))"
+        tree("var n = (try Read(path)).OrElse(\"\")"),
+        "(var n (call (. (paren (try (call Read path))) OrElse) (string)))"
     );
     // A statement that starts with `try` and no `{` is an expression.
     assert_eq!(tree("_ = try F()"), "(= _ (try (call F)))");

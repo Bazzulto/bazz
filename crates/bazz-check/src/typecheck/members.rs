@@ -59,6 +59,11 @@ impl Checker<'_> {
             Some(SymbolKind::Class(_) | SymbolKind::Interface(_) | SymbolKind::Enum(_)) => {
                 self.static_member(qualifier.expect("a class"), name)
             }
+            // `T.Parse(text)`: a static method the constraints of `T`
+            // promise, run on the type `T` stands for.
+            Some(SymbolKind::TypeParameter) => {
+                self.static_through_parameter(qualifier.expect("a type parameter"), name)
+            }
             // `Console.WriteLine`, `Int.Parse`: a static function of the
             // library, through its type.
             Some(SymbolKind::BuiltinType) => {
@@ -214,10 +219,11 @@ impl Checker<'_> {
                 .get(&member)
                 .is_some_and(|field| field.is_static),
             SymbolKind::Method => self
-                .tables
-                .functions
+                .context
+                .program
+                .signatures
                 .get(&member)
-                .is_some_and(|(_, function)| function.is_static),
+                .is_some_and(|signature| signature.is_static),
             SymbolKind::Property => self
                 .tables
                 .properties
@@ -235,20 +241,27 @@ impl Checker<'_> {
         if self.is_static_member(member) {
             let text = self.text(name);
             let class = self.show(receiver);
-            self.no_object(
-                name,
-                format!("`{text}` is static: it belongs to the class, not to an object"),
-                format!("this is reached through {}", a(&class)),
-                &format!(
-                    "use it through the class: `{}.{text}`",
-                    self.name_of(
+            // A static method of an interface runs through the type that
+            // keeps the promise: `T.Parse`, not `IParsable.Parse` (E0081).
+            let through = match self.get(receiver) {
+                Type::Parameter(parameter) if self.is_interface_method(member) => {
+                    self.name_of(parameter).to_string()
+                }
+                _ => self
+                    .name_of(
                         self.context
                             .program
                             .symbol(member)
                             .parent
-                            .expect("a member")
+                            .expect("a member"),
                     )
-                ),
+                    .to_string(),
+            };
+            self.no_object(
+                name,
+                format!("`{text}` is static: it belongs to the class, not to an object"),
+                format!("this is reached through {}", a(&class)),
+                &format!("use it through the class: `{through}.{text}`"),
             );
         }
         let owner = self
@@ -276,12 +289,11 @@ impl Checker<'_> {
         }
     }
 
-    /// `Color.FromInt(n)`, which every enum has: the value numbered `n`,
-    /// or an Error when no value has that number (spec chapter 6).
+    /// `Color.FromInt(n)`, which every enum has: the value numbered `n`.
+    /// It throws a `ConversionError` when no value has that number (spec
+    /// chapter 6), so it is marked `throws`.
     fn enum_from_int(&mut self, enumeration: TypeId) -> Callee {
-        let pair = self.intern(Type::Tuple(vec![enumeration, self.common.error]));
-        let result = self.context.program.types.result(pair);
-        Callee::new("FromInt", vec![self.common.int], result)
+        super::library::throwing(Callee::new("FromInt", vec![self.common.int], enumeration))
     }
 
     /// `Shape.Largest`: a static member reached through its class.
@@ -303,8 +315,85 @@ impl Checker<'_> {
                 format!("`{text}` belongs to each {class_name}, not to the class"),
                 "use it through an object, such as one made with `new`",
             );
+        } else if self.is_interface_method(member) {
+            self.static_without_body(member, name);
         }
         self.declared_member(member, &Bindings::new())
+    }
+
+    /// Is `member` a method declared by an interface?
+    fn is_interface_method(&self, member: SymbolId) -> bool {
+        let program = &self.context.program;
+        matches!(program.symbol(member).kind, SymbolKind::Method)
+            && program
+                .symbol(member)
+                .parent
+                .is_some_and(|owner| matches!(program.symbol(owner).kind, SymbolKind::Interface(_)))
+    }
+
+    /// E0081: `IParsable.Parse(...)`. A static method of an interface is a
+    /// promise each class keeps with its own; the interface has no body
+    /// to run.
+    fn static_without_body(&mut self, member: SymbolId, name: Span) {
+        let text = self.text(name).to_string();
+        let owner = self.owner_name(member);
+        self.report(
+            Diagnostic::error(
+                "E0081",
+                format!("`{owner}.{text}` is a static method of an interface, called through the interface"),
+                name,
+                format!("`{owner}.{text}` has no body to run"),
+            )
+            .with_help(format!(
+                "call it through a class that implements {owner}, or through a type parameter constrained by it: `T.{text}(...)`"
+            )),
+        );
+    }
+
+    /// `T.Parse(text)`: a static method of an interface that a `where`
+    /// constraint of `T` names (spec chapter 7). Every type argument `T`
+    /// stands for has it, so the call runs that type's own. An instance
+    /// method there needs an object (E0048); a name no constraint
+    /// declares is E0035.
+    fn static_through_parameter(&mut self, parameter: SymbolId, name: Span) -> Member {
+        let text = self.text(name);
+        let receiver = self.intern(Type::Parameter(parameter));
+        let constraints = self
+            .tables
+            .constraints
+            .get(&parameter)
+            .cloned()
+            .unwrap_or_default();
+        for constraint in constraints {
+            let Type::Interface { symbol, .. } = self.get(constraint) else {
+                continue;
+            };
+            let Some(member) = self.context.program.find_member(symbol, text) else {
+                continue;
+            };
+            self.visible_member(member, name);
+            if !self.is_static_member(member) {
+                let parameter_name = self.name_of(parameter).to_string();
+                self.no_object(
+                    name,
+                    format!("`{text}` needs an object, but `{parameter_name}` is a type"),
+                    format!("`{text}` belongs to each {parameter_name}, not to the type"),
+                    &format!("call it on a value of type `{parameter_name}`"),
+                );
+            }
+            let owner = self
+                .context
+                .program
+                .symbol(member)
+                .parent
+                .expect("a member has an interface");
+            let map = match self.instance_of(receiver, owner) {
+                Some(instance) => self.arguments_of(instance),
+                None => Bindings::new(),
+            };
+            return self.declared_member(member, &map);
+        }
+        self.missing_from_constraints(parameter, name)
     }
 
     /// A bare name that phase B found among the members of the class:
@@ -419,6 +508,12 @@ impl Checker<'_> {
         if let Some(callee) = self.object_member(text) {
             return Member::Method(callee);
         }
+        self.missing_from_constraints(parameter, name)
+    }
+
+    /// E0035: no constraint of the type parameter declares `name`.
+    fn missing_from_constraints(&mut self, parameter: SymbolId, name: Span) -> Member {
+        let text = self.text(name);
         let parameter_name = self.name_of(parameter).to_string();
         let owner = self
             .context

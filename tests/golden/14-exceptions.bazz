@@ -87,17 +87,21 @@ var q, divideErr = try 7 / zero
 Console.WriteLine("divideErr = {divideErr}")
 Console.WriteLine((try 7 / 2).OrElse(0))
 
-// A result from `try` works with .Try() like any other.
-function LoadLength(path: String) (Int, Error) {
-  var contents = (try Load(path)).Try()
-  return contents.Length, null
+// `throw err` passes on the Error of a result, after a look at it.
+function LoadLength(path: String) Int throws {
+  var contents, loadErr = try Load(path)
+  if loadErr != null {
+    Console.WriteLine("LoadLength passes on: {loadErr}")
+    throw loadErr
+  }
+  return contents.Length
 }
-Console.WriteLine(LoadLength("b.txt"))
-Console.WriteLine(LoadLength(""))
+Console.WriteLine(try LoadLength("b.txt"))
+Console.WriteLine(try LoadLength(""))
 
 // OrThrow throws an Error that wraps the one of the result.
 try {
-  var port = Int.Parse("http").OrThrow("reading the port")
+  var port = (try Int.Parse("http")).OrThrow("reading the port")
   Console.WriteLine(port)
 } catch (e: Error) {
   Console.WriteLine(e)

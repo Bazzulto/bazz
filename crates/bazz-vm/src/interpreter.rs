@@ -12,7 +12,7 @@
 //! - `exceptions`: `throw`, `try`, the `try` expression, stack traces and
 //!   the fatal errors of the machine (spec chapter 10);
 //! - `expressions`: everything that computes a value;
-//! - `calls`: calls, function bodies, closures, virtual dispatch, `.Try()`;
+//! - `calls`: calls, function bodies, closures, virtual dispatch;
 //! - `classes`: the index of declarations, object layouts, fields,
 //!   properties, indexers, constructors, statics and enums;
 //! - `library`: the namespace `Bazzulto` (spec chapter 13), written in Rust;
@@ -89,9 +89,6 @@ pub(crate) enum Stop {
     /// a `catch` or a `try` expression takes it. Boxed, because it carries
     /// a stack trace and most results are `Ok`.
     Throw(Box<Thrown>),
-    /// `.Try()` found an Error. The nearest function call catches it and
-    /// returns it as its own Error result (spec chapter 9).
-    Fail(Value),
 }
 
 pub(crate) type Run<T> = Result<T, Stop>;
@@ -117,7 +114,8 @@ pub(crate) struct Frame {
     pub(crate) file: FileId,
     /// The class whose code runs, for `base(...)`.
     pub(crate) class: Option<SymbolId>,
-    /// The declared result, which `.Try()` builds its result from.
+    /// The declared result, which a `return` of several values builds
+    /// its tuple with.
     pub(crate) result: Option<TypeId>,
     /// The calls of `defer`, already prepared, in the order they were
     /// deferred; they run backwards when the function returns.
@@ -283,9 +281,6 @@ fn interpret<'a>(
     let result = match result {
         Ok(Ok(())) => Ok(()),
         Ok(Err(Stop::Throw(thrown))) => Err(interpreter.uncaught(*thrown)),
-        // The checker allows `.Try()` only where an Error can be returned,
-        // and the script returns none (E0015).
-        Ok(Err(Stop::Fail(_))) => unreachable!("`.Try()` in the script is E0015"),
         Err(payload) => match payload.downcast::<exceptions::Fatal>() {
             Ok(fatal) => Err(fatal.0),
             Err(payload) => std::panic::resume_unwind(payload),

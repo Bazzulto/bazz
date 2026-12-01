@@ -102,11 +102,10 @@ is used. So `new Point()`, with no
 when its constructor can reach its end with a field still unset. (An object
 initializer finishes the job itself: what it must list is E0068.) The
 paths that count are the ones that make the object: the end of the
-constructor and its `return`s. In a [constructor that can
-fail](06-classes.md#constructors-that-can-fail), a `return` of a plain
-Error, such as `return new Error("...")`, and a `.Try()` that returns make
-no object, so a field may still be unset there; a `return null` does make
-one. A class with no constructor sets none of its fields. A field of a
+constructor and its `return`s. A path that throws makes no object
+([constructors that can fail](06-classes.md#constructors-that-can-fail)),
+so a field may still be unset there. A class with no constructor sets
+none of its fields. A field of a
 base class is the base constructor's to set, so the same rule applies to
 `base(...)`, and to the base constructor that takes nothing when a
 constructor does not call `base(...)` or a class has no constructor: the
@@ -128,12 +127,14 @@ error[E0013]: `new Point()` can leave `x` without a value
 
 ### Several variables from one value
 
-A function can return several values (see below), and so can a tuple. You
-take them apart with one `var` and several names:
+A function can return several values (see below), a tuple holds several,
+and so does the result of a [`try` expression](09-errors.md#the-try-expression).
+You take them apart with one `var` and several names:
 
 ```bazz
-var q, err = Divide(10, 2)
-var _, wrapped = Connect("host", "0").MapError(...)   // `_` skips a value
+var low, high = MinMax(scores)
+var q, err = try Divide(10, 2)
+var _, wrapped = (try Connect("host", "0")).MapError(...)   // `_` skips a value
 ```
 
 This is called **destructuring**. The number of names must match the number
@@ -241,15 +242,14 @@ any block. In a block it follows the same [scope](#scopes) rule as a
 variable: it is visible from its declaration to the end of that block.
 
 ```bazz
-function Retry(action: () => Error) Error {
+function Retry(action: () throws => String) String throws {
   const ATTEMPTS = 3              // visible only inside Retry
-  var err: Error? = null
-  for i in 0..ATTEMPTS {
-    err = action()
-    if err == null { return null }
-    Console.WriteLine("attempt {i + 1} failed")
+  for i in 1..ATTEMPTS {
+    var text, err = try action()
+    if err == null { return text }
+    Console.WriteLine("attempt {i} failed: {err}")
   }
-  return err
+  return action()                 // the last attempt: its Error goes on
 }
 ```
 
@@ -301,17 +301,20 @@ The return type has three shapes:
 ```bazz
 function Log(msg: String) { ... }                     // returns nothing
 function Area() Float { ... }                         // one value
-function Divide(a: Int, b: Int) (Int, Error) { ... }  // several values
+function MinMax(xs: List<Int>) (Int, Int) { ... }    // several values
 ```
 
 A function with several results returns them separated by commas:
 
 ```bazz
-function Divide(a: Int, b: Int) (Int, Error) {
-  if b == 0 {
-    return 0, new Error("division by zero")
+function MinMax(xs: List<Int>) (Int, Int) {
+  var low = xs[0]
+  var high = xs[0]
+  for x in xs {
+    if x < low { low = x }
+    if x > high { high = x }
   }
-  return a / b, null
+  return low, high
 }
 ```
 
@@ -350,13 +353,11 @@ error[E0044]: `Square` takes 1 argument, but 2 are given
   = help: pass one value for each parameter: Square(Float)
 ```
 
-The most common use of several results is `(T, Error)`, a value or a
-failure. It has [its own chapter](09-errors.md).
-
-A function that can throw an exception says so after its result, or after
-its parameters when it has none: `function Read(path: String) String
-throws`, `function Save() throws`. Exceptions and the rules about
-`throws` are in [chapter 10](10-exceptions.md).
+A function that can fail throws an Error, and says so after its result,
+or after its parameters when it has none: `function Read(path: String)
+String throws`, `function Save() throws`. Errors have [their own
+chapter](09-errors.md), and the rules about `throws` are in
+[chapter 10](10-exceptions.md).
 
 ### Overloading
 

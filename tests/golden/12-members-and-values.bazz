@@ -110,9 +110,9 @@ function Steps() {
 
 var c = Color.Green
 Console.WriteLine("{c} {c.ToInt()} {Color.Blue.ToHex()} {typeof c}")
-var d, err = Color.FromInt(2)
+var d, err = try Color.FromInt(2)
 if err == null { Console.WriteLine("{d} {err}") }
-Console.WriteLine(Door.FromInt(7).OrElse(Door.Open))
+Console.WriteLine((try Door.FromInt(7)).OrElse(Door.Open))
 Console.WriteLine("{Door.Closed.ToInt()}")
 
 var a = new Point { x = 1, y = 2 }

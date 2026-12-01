@@ -16,8 +16,8 @@ Console.WriteLine("sum = {total}")
 To run `total += p`, the interpreter reads `total`, reads `p`, adds them,
 and stores the result back in `total`. That is all a tree-walker is. The
 interesting parts are around it: where values live, how a call works, how
-`.Try()` makes a function return, how an exception finds its `catch`, and
-who frees the memory.
+an exception finds its `catch`, how `T.Parse` finds the class `T` stands
+for, and who frees the memory.
 
 The code is in `crates/bazz-vm`. Its entry point is `run`, in
 `src/interpreter.rs`. `bazz run` calls it after the checker found no
@@ -155,36 +155,32 @@ statement and returns a `Flow`: `Normal` to go on, or a jump, `Break`,
 `Continue` or `Return(value)`. A loop stops `Break` and `Continue`; a call
 stops `Return`.
 
-Two things stop evaluation in the middle of an expression, so they travel
-as the error of a Rust `Result`, `Stop`:
-
-- **An exception** (spec chapter 10), `Stop::Throw`. It travels out of
-  expressions, statements and calls until a `catch` or a `try` expression
-  takes it ([Exceptions](#exceptions), below). If nothing does, it leaves
-  `run`, and `bazz` prints it with its stack trace.
-- **`.Try()` found an Error**, `Stop::Fail`. It must make the function it
-  is in return that Error (spec chapter 9). It travels out of the
-  expression, out of the statements, up to the nearest call, which turns
-  it into its result: the Error itself, or a tuple with `null` in every
-  value position.
+One thing stops evaluation in the middle of an expression, so it travels
+as the error of a Rust `Result`, `Stop`: **an exception** (spec chapters 9
+and 10), `Stop::Throw`. Bazz has one way to fail, so this is the only
+kind of stop. It travels out of expressions, statements and calls until a
+`catch` or a `try` expression takes it ([Exceptions](#exceptions),
+below). If nothing does, it leaves `run`, and `bazz` prints it with its
+stack trace.
 
 ```mermaid
 sequenceDiagram
-    participant Connect
+    participant Script
     participant ParsePort
     participant Parse as Int.Parse
-    Connect->>ParsePort: ParsePort("http")
+    Script->>ParsePort: try ParsePort("http")
     ParsePort->>Parse: Int.Parse("http")
-    Parse-->>ParsePort: (null, Error)
-    Note over ParsePort: .Try() stops with Stop::Fail(Error)
-    ParsePort-->>Connect: returns (null, Error)
+    Note over Parse: Stop::Throw(FormatError)
+    Parse-->>ParsePort: the exception goes on
+    ParsePort-->>Script: the exception goes on
+    Note over Script: the try expression stops it: (null, FormatError)
 ```
 
 Every call runs through one function, `call_body`: it makes the
 environment, pushes a **frame** (the record of one running call: what
 runs, for a stack trace, its environment, its file, its result type, its
-deferred calls), runs the body, catches a `Stop::Fail`, runs the deferred
-calls last first, and pops the frame. The deferred calls run on the way
+deferred calls), runs the body, runs the deferred calls last first, and
+pops the frame. The deferred calls run on the way
 out of an exception too; one that throws replaces the exception going on,
 and the others still run.
 
@@ -285,7 +281,7 @@ flowchart TD
     tryblock -->|no| call["call_body: run the deferred calls, then go on"]
     finally --> call
     call --> tryexpr{"a try expression around?"}
-    tryexpr -->|yes| result["a result (T, Error): stopped"]
+    tryexpr -->|yes| result["a result, (T, Error): stopped"]
     tryexpr -->|no| script{"left the script?"}
     script -->|yes| uncaught["Failure::Uncaught, printed with its trace"]
     script -->|no| stmt
@@ -301,11 +297,31 @@ lambda`. `throw` alone throws again the exception of the innermost `catch`
 running, kept in `Interpreter::caught`, with the trace it had.
 
 The library throws its own exceptions, the **faults**, from places that
-only read the heap, such as an index outside a list. So a fault travels as
-a `Fault`, a class and a message, and becomes an Error object on the heap
-only when a `catch` or a `try` expression needs one (`materialize`). Every
-fault lives in `faults.rs`, one function per message, and spec chapter 10
-lists them word for word, with their classes and where each one points. A
+only read the heap, such as an index outside a list, and from its
+functions marked `throws`, such as `Int.Parse` on a text that is not a
+number. So a fault travels as a `Fault`, a class and a message, and
+becomes an Error object on the heap only when a `catch` or a `try`
+expression needs one (`materialize`). Every fault lives in `faults.rs`,
+one function per message, and spec chapter 10 lists them word for word,
+with their classes and where each one points. What each `Parse` reads is
+`numbers.rs`, `parse`: one function for every type of `IParsable<T>`.
+
+A result, what a `try` expression gives, is an ordinary `Object::Tuple`
+of the values with the Error last, or the bare Error (or `null`) of code
+that gives nothing. Only the checker tells it from a tuple you write.
+`OrElse`, `OrThrow` and `MapError` (`library.rs`, `result_method`) look
+at its last item.
+
+## Static methods through a type parameter
+
+`T.Parse(text)` names no class: the class is whatever `T` stands for in
+the running call, which the environment knows (`generics.rs`,
+`bound_type`). `static_owner` turns the type into the owner of the call:
+a class of the program, or a library type such as `Int`. The checker
+resolved `Parse` to the interface method, which has no body, so
+`static_of` finds what runs: the class's own static `Parse` (searched in
+the class and its bases, like an override, by `find_in_class`), or, for a
+library type, the native `Int.Parse`. A
 message is a promise, like an error code: it never changes meaning. A
 fault raised where no span is at hand, such as reading an unset field,
 points at `Interpreter::at`, the expression being evaluated.

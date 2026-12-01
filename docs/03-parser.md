@@ -164,7 +164,7 @@ quietly meaning `(a < b) < c`, which compares a Bool with `c`. The help
 line suggests `a < b && b < c`, built from the code as written. Spec
 chapter 5 states the rule, with a chaining column in its operator table.
 
-`try` sits below every level (spec chapter 10). `expression`, the entry
+`try` sits below every level (spec chapter 9). `expression`, the entry
 point, checks for it before it calls `binary`: after `try` comes a whole
 expression again, so `try a / b` is `(try (/ a b))`. An operand inside
 `binary` is read with `unary`, which does not know `try`, so `1 + try f()`
@@ -308,7 +308,7 @@ var total = price * 2 + Tax(price)
             ^^^^^^^^^^^^^^^^^^^^^^    their merge: the whole expression
 ```
 
-This is what lets the checker underline exactly `Divide(10, 0)` in E0012,
+This is what lets the checker underline exactly `try Divide(10, 0)` in E0012,
 or exactly the `null` in E0030, long after the tokens are gone.
 
 ## Strings with interpolation
@@ -504,9 +504,17 @@ the lexer's list of words that continue the line before, like `else`, so
 `finally` is E0050: it would do nothing. Which types a `catch` may take,
 and in which order, is the checker's question.
 
-`throws` comes after the result of a function or a constructor, and before
-its `where`. The result is optional, so the parser stops reading a result
-when it meets `throws`, as it does at `{` or `where`.
+`throws` comes after the result of a function, or after the parameters of
+a constructor, and before its `where`. The result is optional, so the
+parser stops reading a result when it meets `throws`, as it does at `{`
+or `where`. A constructor has no result at all (spec chapter 6): a type
+after its parameters is E0050, read and dropped so its body still parses
+(`constructor_result`).
+
+An interface member may be `static`, but only a method: the static
+promise of `IParsable<T>` (spec chapter 6). `check_modifiers` allows the
+word on an interface method and reports it on an interface property
+(E0053).
 
 Each declaration asks `take_doc` (`parser/docs.rs`) for the doc comment
 that ends on the line above it, and the comments no one takes become

@@ -35,4 +35,5 @@ mod overloads;
 mod properties;
 mod results;
 mod statements;
+mod statics;
 mod structs;

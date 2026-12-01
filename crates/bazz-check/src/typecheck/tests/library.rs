@@ -10,7 +10,7 @@ const OK: [&str; 0] = [];
 fn the_static_functions_are_reached_through_their_types() {
     let source = "Console.WriteLine(\"hi\")\nConsole.Write(1)\nvar n = Int.Parse(\"12\")\nvar e = new Error(\"x\")\nvar m = e.Message\n";
     assert_eq!(script_codes(source), OK);
-    assert_eq!(type_of(source, "Int.Parse(\"12\")"), "(Int, Error)");
+    assert_eq!(type_of(source, "Int.Parse(\"12\")"), "Int");
     assert_eq!(type_of(source, "new Error(\"x\")"), "Error");
     assert_eq!(script_codes("var n = Int.Nope(\"1\")\n"), ["E0010"]);
     assert_eq!(script_codes("var c = new Console()\n"), ["E0047"]);
@@ -163,7 +163,7 @@ error[E0069]: the template has a placeholder {1}, but 1 argument is given
 #[test]
 fn a_library_name_can_be_qualified_with_bazzulto() {
     let own = "class Console {\n  public static function WriteLine(value: Int) { }\n}\n";
-    let source = format!("{own}Console.WriteLine(1)\nBazzulto.Console.WriteLine(\"text\")\nvar n: Bazzulto.Int = Bazzulto.Int.Parse(\"1\").OrElse(0)\nvar e = new Bazzulto.Error(\"no\")\n");
+    let source = format!("{own}Console.WriteLine(1)\nBazzulto.Console.WriteLine(\"text\")\nvar n: Bazzulto.Int = Bazzulto.Int.Parse(\"1\")\nvar e = new Bazzulto.Error(\"no\")\n");
     assert_eq!(script_codes(&source), OK);
     assert_eq!(
         script_codes(&format!("{own}Console.WriteLine(\"text\")\n")),

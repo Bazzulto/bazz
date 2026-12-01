@@ -252,6 +252,56 @@ var newest = Max(new Version(2), new Version(3))   // a Version
 implements a generic interface by naming it with its type argument:
 `class Version : IComparable<Version>`.
 
+## Static methods through a type parameter
+
+```bazz
+function ReadAll<T>(lines: List<String>) List<T> throws where T : IParsable<T> {
+  return lines.Map(line => T.Parse(line))
+}
+
+var ports = ReadAll<Int>(["80", "443"])          // [80, 443]
+var versions = ReadAll<Version>(["1", "2"])      // two Versions
+```
+
+A constraint can promise a static method too: `IParsable<T>` promises
+that every `T` has a static `Parse(text: String) T`
+([chapter 6](06-classes.md#static-methods-in-interfaces)). Inside the
+generic there is no object to call it on, so you call it on the type
+parameter itself, `T.Parse(line)`, as you call a static method on a
+class. When the program runs, the call runs the `Parse` of the type `T`
+stands for: `Int.Parse` in the first call above, `Version.Parse` in the
+second.
+
+The rules:
+
+- `T.Name(...)` finds `Name` among the static methods the interfaces of
+  `T`'s constraints declare, and the ones they extend. Its signature is
+  the interface's, with the interface's type arguments filled in, so
+  `T.Parse` gives a `T`. A name no constraint declares is E0035; an
+  instance method of a constraint needs an object, so `T.Area()` is
+  E0048.
+- The call can throw when the interface method is marked `throws`, and
+  follows the rule of [chapter 10](10-exceptions.md#who-must-handle-what-can-throw)
+  like any call.
+- `T` alone is not a value: only `T.` followed by a static method is.
+  `T` without a dot is E0010, as a name with no value.
+- An interface has no body of its own to run, so a type argument that is
+  an interface cannot stand for a type parameter whose constraints
+  declare a static method: `ReadAll<IShape>(...)`, where `IShape` extends
+  `IParsable<IShape>`, is error E0034. Every other type argument that
+  implements the constraint is fine: a class, a number, `Bool` or
+  `Char`, or another type parameter with the same constraint.
+
+```text
+error[E0034]: `IShape` is an interface, and has no `IParsable.Parse` of its own
+ --> main.bazz:5:9
+  |
+5 | var s = Read<IShape>("x")
+  |         ^^^^^^^^^^^^^^^^^ here `T` is IShape
+  |
+  = help: Read may call `T.Parse`: pass a type that implements IParsable<IShape> itself, such as a class
+```
+
 ## Type parameters and null
 
 A type parameter can be made nullable like any type: `T?` is "a `T`, or

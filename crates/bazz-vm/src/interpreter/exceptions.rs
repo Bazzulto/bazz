@@ -334,7 +334,7 @@ impl<'a> Interpreter<'a> {
     /// whose class it is, or derives from; an exception the catches do not
     /// fit, or one thrown inside a `catch`, goes on. Then the `finally`
     /// runs, whatever happened: normal end, `return`, `break`, `continue`,
-    /// a `.Try()` that returns, or an exception. If the `finally` throws,
+    /// or an exception. If the `finally` throws,
     /// its exception replaces what was going on (spec chapter 10).
     pub(crate) fn try_statement(
         &mut self,
@@ -357,7 +357,7 @@ impl<'a> Interpreter<'a> {
         };
         let rooted = self.in_flight.len();
         let carried = match &outcome {
-            Ok(Flow::Return(value)) | Err(Stop::Fail(value)) => Some(*value),
+            Ok(Flow::Return(value)) => Some(*value),
             Err(Stop::Throw(thrown)) => match thrown.error {
                 Exception::Object(value) => Some(value),
                 Exception::Fault(_) => None,
@@ -407,18 +407,23 @@ impl<'a> Interpreter<'a> {
     }
 
     /// `try value`: the value, or the exception it threw, as a result
-    /// (spec chapter 10). A value that is a result already stays one; a
-    /// tuple gets the Error after its values. `.Try()` inside is not an
-    /// exception: it returns from the function, and goes on.
+    /// (spec chapter 9). A result is a tuple of the values with the Error
+    /// last, or the bare `Error?` of code that gives nothing. A value that
+    /// is a result already stays one; a tuple gets the Error after its
+    /// values.
     pub(crate) fn try_expression(&mut self, inner: &'a Expression, span: Span) -> Run<Value> {
         let ty = self.type_at(span);
         let inner_type = self.type_at(inner.span);
-        let elements = match self.type_of(ty) {
-            Type::Tuple(elements) => Some(elements),
-            _ => None,
+        // The tuple inside the result, and its elements; none for `Error?`.
+        let (tuple, elements) = match self.type_of(ty) {
+            Type::Result(inside) => match self.type_of(inside) {
+                Type::Tuple(elements) => (inside, Some(elements)),
+                _ => (inside, None),
+            },
+            _ => (ty, None),
         };
         match self.eval(inner) {
-            Ok(value) if self.types.borrow().is_result(inner_type) => Ok(value),
+            Ok(value) if matches!(self.type_of(inner_type), Type::Result(_)) => Ok(value),
             Ok(value) => {
                 let Some(elements) = elements else {
                     // Code that gives nothing: its result is a bare `Error?`.
@@ -434,7 +439,7 @@ impl<'a> Interpreter<'a> {
                     .map(|(item, &element)| self.store(item, Some(element)))
                     .collect();
                 items.push(Value::Null);
-                Ok(self.allocate(Object::Tuple { ty, items }))
+                Ok(self.allocate(Object::Tuple { ty: tuple, items }))
             }
             Err(Stop::Throw(thrown)) => {
                 let error = self.materialize(&thrown.error);
@@ -443,9 +448,8 @@ impl<'a> Interpreter<'a> {
                 };
                 let mut items = vec![Value::Null; elements.len() - 1];
                 items.push(error);
-                Ok(self.allocate(Object::Tuple { ty, items }))
+                Ok(self.allocate(Object::Tuple { ty: tuple, items }))
             }
-            Err(stop) => Err(stop),
         }
     }
 

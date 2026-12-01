@@ -6,21 +6,21 @@ error[E0014]: the readonly field `path` is assigned outside the constructor
    |
    = help: set `path` in the constructor of Config, or remove `readonly` if it has to change later
 
-error[E0015]: `.Try()` is used in a function that does not return an Error
-  --> 08-compile-checks.bazz:18:23
+error[E0071]: `Divide(...)` can throw, and nothing here handles it
+  --> 08-compile-checks.bazz:18:10
    |
-18 |   return Divide(n, 2).Try()       // Half does not return an Error
-   |                       ^^^^^ Half returns Int, so there is no Error to pass back
+18 |   return Divide(n, 2)             // Half is not marked throws
+   |          ^^^^^^^^^^^^ `Divide` is marked `throws`
    |
-   = help: make Half return (Int, Error), or handle the Error here with .OrElse(...) or .OrThrow(...)
+   = help: mark `Half` with `throws`, catch it with `try { ... } catch (e: Error) { ... }`, or write `try Divide(n, 2)` to get a result
 
-error[E0012]: the Error from Divide(...) is discarded
+error[E0012]: the Error from `try Divide(10, 0)` is discarded
   --> 08-compile-checks.bazz:21:1
    |
-21 | Divide(10, 0)                     // Error result discarded
-   | ^^^^^^^^^^^^^ this returns (Int, Error)
+21 | try Divide(10, 0)                 // the Error of the result discarded
+   | ^^^^^^^^^^^^^^^^^ this gives (Int, Error)
    |
-   = help: handle it, use .Try(), or write `_ = Divide(10, 0)`
+   = help: check it: `var value, err = try Divide(10, 0)`, or discard it on purpose: `_ = try Divide(10, 0)`
 
 error[E0013]: `limit` is read before it is assigned
   --> 08-compile-checks.bazz:24:19

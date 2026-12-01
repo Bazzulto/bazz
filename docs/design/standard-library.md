@@ -26,7 +26,7 @@ are three outcomes:
 - **later**: wanted, but it needs something that does not exist yet, such as
   threads or networking.
 - **not applicable**: a .NET concept Bazz does not have (attributes,
-  exceptions, AppDomains, the full reflection API, unsafe memory).
+  AppDomains, the full reflection API, unsafe memory).
 
 Interfaces take the C# `I` prefix (`IComparable<T>`), as the spec decides
 (chapter 2, "Naming").
@@ -75,7 +75,7 @@ The compiler knows these types: literals and operators produce them.
 | `Uri` | `Uri` | later | Bazz | Comes with networking. |
 | `Lazy<T>` | `Lazy<T>` | later | Bazz | |
 | `GC` | `GC` | later | native | |
-| `Exception` and its subclasses | `Error` and its classes | v1 | native | One class for both ways to fail: returned in a `(T, Error)` result, or thrown as an exception. The library's own exceptions are `IndexError`, `DivideByZeroError` and the others of spec chapter 10; a class of the program may derive from any of them. |
+| `Exception` and its subclasses | `Error` and its classes | v1 | native | The one way to fail: code throws an Error, and a function that can is marked `throws` (spec chapter 9). The library's own classes are `IndexError`, `FormatError`, `ConversionError` and the others of spec chapter 10; a class of the program may derive from any of them. |
 | `Attribute` and its subclasses | | not applicable | | Bazz has no attributes. |
 | `AppDomain`, `MarshalByRefObject`, `Span<T>`, `Memory<T>`, `IntPtr` | | not applicable | | |
 
@@ -89,7 +89,7 @@ The compiler knows these types: literals and operators produce them.
 | `IEnumerable<T>` | `IEnumerable<T>` | v1 | `GetEnumerator()`. Used by `for x in`. In the checker today. |
 | `IEnumerator<T>` | `IEnumerator<T>` | v1 | `MoveNext() Bool`, `Current T`. In the checker today. |
 | `IFormattable` | `IFormattable` | later | Format specifiers such as `{0:N2}`. |
-| `IParsable<T>` | `IParsable<T>` | later | Needs static members in interfaces. |
+| `IParsable<T>` | `IParsable<T>` | v1 | `static Parse(text: String) T throws`, a static interface method. In the spec (chapter 13): the numbers, `Bool` and `Char` implement it. |
 | `IDisposable` | `IDisposable` | later | `defer` covers most uses today. |
 | The numeric operator interfaces (`IAdditionOperators` and the rest) | | not applicable | Bazz has no operator overloading. |
 
@@ -116,7 +116,7 @@ All native or thin Bazz over native, because they talk to the file system.
 
 | Bazz | .NET | v1 | Members in v1 |
 |---|---|---|---|
-| `File` | `File` | v1 | `ReadAllText`, `WriteAllText`, `AppendAllText`, `ReadAllBytes`, `WriteAllBytes`, `ReadAllLines`, `Exists`, `Delete`, `Copy`, `Move`. Every call that can fail returns `(T, Error)`. |
+| `File` | `File` | v1 | `ReadAllText`, `WriteAllText`, `AppendAllText`, `ReadAllBytes`, `WriteAllBytes`, `ReadAllLines`, `Exists`, `Delete`, `Copy`, `Move`. Every call that can fail is marked `throws` and throws a documented class of `Error`, with a message fixed in the spec, as `Int.Parse` does (spec chapter 10, "The messages"). Decided: `NotFoundError` for a path that does not exist, and `IOError` for any other failure of the file system. |
 | `Directory` | `Directory` | v1 | `Create`, `Delete`, `Exists`, `GetFiles`, `GetDirectories`, `Move` |
 | `Path` | `Path` | v1 (Bazz) | `Combine`, `GetFileName`, `GetExtension`, `GetDirectoryName`, `GetFullPath`, `ChangeExtension` |
 | `FileInfo`, `DirectoryInfo` | same | v1 | `Length`, `Name`, `Exists`, modification time |
@@ -126,6 +126,7 @@ All native or thin Bazz over native, because they talk to the file system.
 | `StreamReader`, `StreamWriter` | same | v1 (Bazz) | `ReadLine`, `ReadToEnd`, `Write`, `WriteLine` |
 | `BinaryReader`, `BinaryWriter` | same | later | |
 | `FileMode`, `FileAccess` | enums | later | Enums are in the language now; until these are designed, v1 uses separate methods (`File.Open`, `File.Create`, `File.Append`). `FileMode` is open and `FileAccess` closed (spec chapter 13, "Open and closed enums"). |
+| `IOError` | `IOException` | v1 | Decided: a class of `Bazzulto.IO` derived from `Error`, with the members and constructor of `Error`, thrown for every failure of the file system other than a missing path (which throws `NotFoundError`). It joins the class table of spec chapter 10, with its messages, when `Bazzulto.IO` enters the spec. |
 | `FileSystemWatcher` | same | later | Needs kernel support. |
 
 ## Bazzulto.Text
@@ -160,8 +161,18 @@ Decided since the first draft, and now in the spec: interface names (the
 `I` prefix), iteration (`IEnumerable<T>` and `IEnumerator<T>`), indexers,
 properties, equality and hashing (`Object.Equals`, `Object.HashCode`),
 enums, structs, `Char`, `Range`, dictionary iteration (`(K, V)` tuples),
-`Debug.Assert`, and open and closed enums (an enum of the library that may
-gain values is open, and a `switch` over it needs `_`). Still open:
+`Debug.Assert`, open and closed enums (an enum of the library that may
+gain values is open, and a `switch` over it needs `_`), one failure model
+(a function that can fail throws an `Error` and is marked `throws`; no
+`(T, Error)` results), static methods in interfaces in v1 (with
+`IParsable<T>`; methods only, no static properties in an interface,
+E0053), normative messages for every Error the library throws, `.OrThrow`
+as code that can throw (it needs `throws` or a `catch`), `Float.Parse`
+reading exponents, `ConversionError` for a `Parse` of a number outside
+its type. Decided too, and in the spec once `Bazzulto.IO` enters it:
+`NotFoundError` for a missing path and `IOError` for any other failure
+of the file system.
 
-1. **Static members in interfaces**, needed for `IParsable<T>`: in v1 or
-   later?
+No question is open now. A new member of the library that can fail
+follows the model: it is marked `throws`, names the class of `Error` it
+throws, and adds its exact message to the table of spec chapter 10.

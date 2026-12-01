@@ -173,10 +173,6 @@ fn class(class: &Class, source: &str) -> String {
                 vec![
                     visibility(&constructor.visibility),
                     parameters(&constructor.parameters, source),
-                    constructor
-                        .result
-                        .as_ref()
-                        .map_or(String::new(), |result| ty(result, source)),
                     flag(constructor.throws.is_some(), "throws"),
                     block(&constructor.body, source),
                 ],

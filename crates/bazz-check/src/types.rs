@@ -50,8 +50,7 @@ pub enum Type {
     String,
     /// `a..b`: the Ints from `a` up to, not including, `b`.
     Range,
-    /// The class of every failure, returned in a result or thrown
-    /// (spec chapters 9 and 10).
+    /// The class of every failure: what `throw` throws (spec chapter 9).
     Error,
     /// One of the classes the library derives from `Error` for the
     /// exceptions it throws itself, such as `IndexError` (spec chapter 10).
@@ -65,6 +64,14 @@ pub enum Type {
     List(TypeId),
     /// `(String, Int)`: two or more elements.
     Tuple(Vec<TypeId>),
+    /// What a `try` expression gives, a *result* (spec chapter 9): the
+    /// type inside is a tuple of the values with an `Error?` last, such
+    /// as `(Int, Error?)`, or a lone `Error?` for code that gives nothing.
+    /// Its own type, and not that tuple, because only a result has
+    /// `.OrElse(...)` and the others, and only its Error may not be
+    /// dropped (E0012, E0037): a tuple you write is ordinary data. Like an
+    /// anonymous type, it cannot be written, only inferred.
+    Result(TypeId),
     /// `(Int, Int) => Int`, or `(String) throws => Int` for a function
     /// that can throw (spec chapter 10).
     Function {
@@ -219,6 +226,9 @@ pub struct Signature {
     /// Marked `throws`: a call of it can throw an exception to its caller
     /// (spec chapter 10).
     pub throws: bool,
+    /// Marked `static`: it belongs to its class, or, in an interface, it
+    /// is a promise about the class itself (spec chapter 6).
+    pub is_static: bool,
 }
 
 /// Every type of a program, each stored once. It is `Clone` so the
@@ -263,32 +273,38 @@ impl TypeTable {
         }
     }
 
-    /// The type a written result type means (spec chapter 9): the Error
-    /// of a result is nullable, because `null` there means success. So a
-    /// function that returns `Error` returns an `Error?`, and `(Int, Error)`
-    /// is `(Int, Error?)`. Any other type is returned as it is.
-    pub fn result(&mut self, written: TypeId) -> TypeId {
+    /// The result of a `try` expression whose code gives `values`: the
+    /// values with an `Error?` after them, or a lone `Error?` when there
+    /// are none (spec chapter 9).
+    pub fn result(&mut self, values: Vec<TypeId>) -> TypeId {
         let error = self.intern(Type::Error);
-        match self.get(written).clone() {
-            Type::Error => self.nullable(error),
-            Type::Tuple(mut elements) if elements.last() == Some(&error) => {
-                *elements.last_mut().expect("a tuple has elements") = self.nullable(error);
+        let error = self.nullable(error);
+        let inside = match values.is_empty() {
+            true => error,
+            false => {
+                let mut elements = values;
+                elements.push(error);
                 self.intern(Type::Tuple(elements))
             }
-            _ => written,
-        }
+        };
+        self.intern(Type::Result(inside))
     }
 
-    /// Is this a result, `(T, Error)`, or the `Error?` of a function that
-    /// can fail and has no other result?
+    /// Is this a result, what a `try` expression gives?
     pub fn is_result(&self, id: TypeId) -> bool {
-        match self.get(id) {
-            Type::Nullable(inner) => self.get(*inner) == &Type::Error,
-            Type::Tuple(elements) => elements.last().is_some_and(|&last| {
-                matches!(self.get(last), Type::Nullable(inner) if self.get(*inner) == &Type::Error)
-            }),
-            _ => false,
-        }
+        matches!(self.get(id), Type::Result(_))
+    }
+
+    /// The parts of a result, in order: its values, then its `Error?`.
+    /// `None` for any other type.
+    pub fn result_parts(&self, id: TypeId) -> Option<Vec<TypeId>> {
+        let Type::Result(inside) = self.get(id) else {
+            return None;
+        };
+        Some(match self.get(*inside) {
+            Type::Tuple(elements) => elements.clone(),
+            _ => vec![*inside],
+        })
     }
 
     /// The type as you would write it in Bazz: `List<Int>`, `String?`,
@@ -321,16 +337,19 @@ impl TypeTable {
             Type::Type => "Type".into(),
             Type::Object => "Object".into(),
             Type::List(element) => format!("List<{}>", self.display(*element, program)),
-            // The Error of a result is `Error?`, but everyone writes it
-            // `(Int, Error)` (spec chapter 9), so it is shown that way.
-            Type::Tuple(elements) if self.is_result(id) => {
-                let (_, values) = elements.split_last().expect("a tuple has elements");
-                let mut shown: Vec<String> =
-                    values.iter().map(|&id| self.display(id, program)).collect();
-                shown.push("Error".into());
-                format!("({})", shown.join(", "))
-            }
             Type::Tuple(elements) => format!("({})", list(elements)),
+            // A result is shown the way the spec names it: `(Int, Error)`,
+            // its Error being null on success, or `Error?` alone.
+            Type::Result(inside) => match self.get(*inside) {
+                Type::Tuple(elements) => {
+                    let (_, values) = elements.split_last().expect("a tuple has elements");
+                    let mut shown: Vec<String> =
+                        values.iter().map(|&id| self.display(id, program)).collect();
+                    shown.push("Error".into());
+                    format!("({})", shown.join(", "))
+                }
+                _ => self.display(*inside, program),
+            },
             Type::Function {
                 parameters,
                 result,

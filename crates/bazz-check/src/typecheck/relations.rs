@@ -16,7 +16,9 @@
 //! - an object fits its base classes and the interfaces it implements;
 //! - a tuple fits a tuple whose elements it fits one by one;
 //! - a `List<T>` fits `IEnumerable<T>`, and so do a String (of Chars) and
-//!   a Range (of Ints): the library implements it for them.
+//!   a Range (of Ints): the library implements it for them. The same way,
+//!   an Int fits `IParsable<Int>`, and so does every number, Bool and Char
+//!   of its own type.
 //!
 //! Generic types fit only when their arguments are the same: a
 //! `List<Circle>` is not a `List<Shape>`. If it were, code holding it as a
@@ -57,7 +59,7 @@ impl Checker<'_> {
             (Type::Nullable(inner), Type::Nullable(outer)) => self.fits_with(inner, outer, numbers),
             (_, Type::Nullable(outer)) => self.fits_with(value, outer, numbers),
             // Every built-in exception derives from Error, and so does a
-            // class of your own that names one as its base (spec chapter 10).
+            // class of your own that names one as its base (spec chapter 9).
             (Type::BuiltinError(_), Type::Error) => true,
             (Type::Class { symbol, .. }, Type::Error) => {
                 self.context.program.is_error_class(symbol)
@@ -103,7 +105,12 @@ impl Checker<'_> {
                 | Type::Parameter(_)
                 | Type::List(_)
                 | Type::String
-                | Type::Range,
+                | Type::Range
+                | Type::Int
+                | Type::Float
+                | Type::Sized(_)
+                | Type::Bool
+                | Type::Char,
                 Type::Class { symbol, .. } | Type::Interface { symbol, .. },
             ) => self
                 .instance_of(value, symbol)
@@ -190,6 +197,7 @@ impl Checker<'_> {
                 return self.context.program.types.nullable(inner);
             }
             Type::Tuple(elements) => Type::Tuple(all(self, elements)),
+            Type::Result(inside) => Type::Result(self.substitute(inside, map)),
             Type::Function {
                 parameters,
                 result,
@@ -241,8 +249,15 @@ impl Checker<'_> {
     /// The bases of a type, with its arguments filled in: for
     /// `Version`, `IComparable<Version>`. A type parameter's bases are its
     /// constraints. A List, a String and a Range are `IEnumerable` of their
-    /// elements.
+    /// elements; a number, a Bool and a Char are `IParsable` of themselves.
     fn direct_supertypes(&mut self, ty: TypeId) -> Vec<TypeId> {
+        if super::library::is_parsable(&self.get(ty)) {
+            let parsable = super::library::parsable(&self.context.program);
+            return vec![self.intern(Type::Interface {
+                symbol: parsable,
+                arguments: vec![ty],
+            })];
+        }
         let element = match self.get(ty) {
             Type::List(element) => Some(element),
             Type::String => Some(self.intern(Type::Char)),
@@ -374,7 +389,9 @@ impl Checker<'_> {
         let any = |ids: &[TypeId]| ids.iter().any(|&id| self.mentions(id, variables));
         match self.get(ty) {
             Type::Parameter(parameter) => variables.contains(&parameter),
-            Type::List(inner) | Type::Nullable(inner) => self.mentions(inner, variables),
+            Type::List(inner) | Type::Nullable(inner) | Type::Result(inner) => {
+                self.mentions(inner, variables)
+            }
             Type::Tuple(elements) => any(&elements),
             Type::Function {
                 parameters, result, ..

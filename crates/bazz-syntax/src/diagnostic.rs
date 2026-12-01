@@ -14,13 +14,13 @@
 //! Here is a complete one, as `render` prints it:
 //!
 //! ```text
-//! error[E0012]: the Error from Divide(...) is discarded
+//! error[E0012]: the Error from `try Divide(10, 0)` is discarded
 //!   --> main.bazz:21:1
 //!    |
-//! 21 | Divide(10, 0)
-//!    | ^^^^^^^^^^^^^ this returns (Int, Error)
+//! 21 | try Divide(10, 0)
+//!    | ^^^^^^^^^^^^^^^^^ this gives (Int, Error)
 //!    |
-//!    = help: handle it, use .Try(), or write `_ = Divide(10, 0)`
+//!    = help: check it: `var value, err = try Divide(10, 0)`, or discard it on purpose: `_ = try Divide(10, 0)`
 //! ```
 //!
 //! The layout follows Rust's compiler on purpose: many readers already know

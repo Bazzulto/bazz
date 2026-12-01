@@ -9,23 +9,23 @@ fn span_of(source: &str, needle: &str) -> Span {
 
 #[test]
 fn renders_the_reference_example() {
-    let source = "\n".repeat(20) + "Divide(10, 0)\n";
+    let source = "\n".repeat(20) + "try Divide(10, 0)\n";
     let diagnostic = Diagnostic::error(
         "E0012",
-        "the Error from Divide(...) is discarded",
-        span_of(&source, "Divide(10, 0)"),
-        "this returns (Int, Error)",
+        "the Error from `try Divide(10, 0)` is discarded",
+        span_of(&source, "try Divide(10, 0)"),
+        "this gives (Int, Error)",
     )
-    .with_help("handle it, use .Try(), or write `_ = Divide(10, 0)`");
+    .with_help("check it: `var value, err = try Divide(10, 0)`, or discard it on purpose: `_ = try Divide(10, 0)`");
 
     let expected = "\
-error[E0012]: the Error from Divide(...) is discarded
+error[E0012]: the Error from `try Divide(10, 0)` is discarded
   --> main.bazz:21:1
    |
-21 | Divide(10, 0)
-   | ^^^^^^^^^^^^^ this returns (Int, Error)
+21 | try Divide(10, 0)
+   | ^^^^^^^^^^^^^^^^^ this gives (Int, Error)
    |
-   = help: handle it, use .Try(), or write `_ = Divide(10, 0)`
+   = help: check it: `var value, err = try Divide(10, 0)`, or discard it on purpose: `_ = try Divide(10, 0)`
 ";
     assert_eq!(diagnostic.render("main.bazz", &source), expected);
 }

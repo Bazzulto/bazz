@@ -20,7 +20,7 @@
 //! block forgets, when it ends, what it learned inside, unless every way
 //! out of it agrees.
 //!
-//! The same table answers E0037. In `var q, err = Divide(1, 0)`, `q` is
+//! The same table answers E0037. In `var q, err = try Divide(1, 0)`, `q` is
 //! *guarded* by `err`: reading `q` is fine only where `err` is known null.
 //!
 //! Only local variables and parameters narrow. A field could be changed by

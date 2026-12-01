@@ -1,5 +1,5 @@
 connected to bazzulto.local:8080
 offline
-err: invalid integer "http"
+err: "http" is not an Int
 connect failed: port 0 out of range
 port = 443

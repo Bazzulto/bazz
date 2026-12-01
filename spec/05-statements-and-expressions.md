@@ -180,7 +180,7 @@ total = 0
 total += p      // also -=, *=, /=
 primes[0] = 1   // one element of a list
 counts[i] += 1
-_ = Divide(5, 0)
+_ = try Divide(5, 0)
 ```
 
 Assignment is a statement, not an expression: `if (x = 5)` does not exist.
@@ -209,21 +209,20 @@ error[E0052]: `Area()` cannot be assigned to
 as in Go, so cleanup sits right next to the code that needs it:
 
 ```bazz
-function Copy(from: String, to: String) Error {
-  var source = new File(from).Try()
+function Copy(from: String, to: String) throws {
+  var source = new File(from)
   defer source.Close()
-  var target = new File(to).Try()
+  var target = new File(to)
   defer target.Close()
-  // ... copy; every return below closes both files
-  return null
+  // ... copy; every way out below closes both files
 }
 ```
 
 The rules:
 
-- A deferred call runs on every return from the function, including a
-  return made by `.Try()`, and when an [exception](10-exceptions.md)
-  leaves the function.
+- A deferred call runs on every return from the function, and when an
+  [exception](10-exceptions.md) leaves the function, such as one that
+  `new File(to)` throws above.
 - Deferred calls run in reverse order: the last one deferred runs first.
   Here `target` is closed before `source`, the opposite of how they were
   opened.
@@ -244,13 +243,12 @@ deferred inside a loop, an `if` or a `try` still runs when the function
 returns, not when the block ends.
 
 ```bazz
-function PrintAll(paths: List<String>) Error {
+function PrintAll(paths: List<String>) throws {
   for path in paths {
-    var file = new File(path).Try()
+    var file = new File(path)
     defer file.Close()       // runs when PrintAll returns, not after each round
     Console.WriteLine(file.Read())
   }
-  return null
 }
 ```
 
@@ -279,10 +277,12 @@ try {
 }
 ```
 
-`throw` throws an Error as an exception, `try` with `catch` and `finally`
-takes exceptions and runs cleanup, and the `try` expression turns an
-exception into a result. [Chapter 10](10-exceptions.md) describes them,
-and the `throws` a function that can throw is marked with.
+`throw` throws an Error, `try` with `catch` and `finally` takes what is
+thrown and runs cleanup, and the `try` expression gives what is thrown as
+a value. [Chapter 9](09-errors.md) describes the Error, `throw` and the
+`try` expression; [chapter 10](10-exceptions.md) describes `try` with
+`catch` and `finally`, and the `throws` a function that can throw is
+marked with.
 
 ## Operators
 
@@ -304,7 +304,7 @@ From the loosest to the tightest binding:
 
 So `a + b * c` is `a + (b * c)`, and `x > 1 && x < 10` needs no parentheses.
 `try` reaches as far right as the expression goes: `try a / b` is
-`try (a / b)` ([chapter 10](10-exceptions.md#the-try-expression)).
+`try (a / b)` ([chapter 9](09-errors.md#the-try-expression)).
 
 The last column says what happens when two operators of the same row meet.
 "Left to right" means the pair on the left groups first: `a - b - c` is
@@ -492,7 +492,7 @@ Console.WriteLine(nums.Filter(n => n % 2 == 0))  // [2, 4, 6, 8, 10]
   when there is nothing to infer from, as in `var double = (x: Int) => ...`.
 - The return type comes from the body. You can also write it after the
   parameter list, as for a function: `(x: Int) Int => x * 2`, or
-  `(a: Int, b: Int) (Int, Error) => Divide(a, b)`. It needs the
+  `(a: Int, b: Int) (Int, Int) => MinMax([a, b])`. It needs the
   parentheses, even for one parameter, so `n => n * 2` stays the short
   form.
 - A lambda that can throw may be marked `throws`, after its return type or
@@ -625,13 +625,13 @@ first are static functions of a few classes:
 | `Console.WriteLine(value)` | prints the value, then a newline |
 | `Console.Write(value)` | prints the value, with no newline |
 | `Debug.Assert(condition, message)` | in a debug build, throws an `AssertionError` with `message` when `condition` is false |
-| `Int.Parse(text)` | reads an Int from a String; returns `(Int, Error)` |
+| `Int.Parse(text)` | reads an Int from a String; throws a `FormatError` when the text is not one |
 | `new Error(message)` | builds an Error; see [chapter 9](09-errors.md) |
 
 ```bazz
-var n, err = Int.Parse("42")
+var n, err = try Int.Parse("42")
 if err != null {
-  throw new Error("not a number")
+  throw new Error("not a number: {err}")
 }
 Console.WriteLine("n + 1 = {n + 1}")
 ```

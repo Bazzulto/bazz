@@ -61,7 +61,7 @@ impl<'source> Parser<'source> {
 
     /// expression = "try" expression | binary
     ///
-    /// `try` turns an exception into a value (spec chapter 10). It is
+    /// `try` turns an exception into a value (spec chapter 9). It is
     /// looser than every operator and reaches as far right as the
     /// expression goes, so `try a / b` is `try (a / b)`. That is also why it
     /// only starts a whole expression: `1 + try f()` would hide which part

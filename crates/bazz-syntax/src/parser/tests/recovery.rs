@@ -257,9 +257,9 @@ fn the_golden_programs_have_no_syntax_errors() {
         "01-hello",
         "02-classes",
         "03-anonymous-types",
-        "04-errors-as-values",
+        "04-errors",
         "05-try-orelse-orthrow",
-        "06-fallible-constructor",
+        "06-throwing-constructor",
         "07-lambdas",
         "08-compile-checks",
         "09-type-checks",
@@ -290,14 +290,15 @@ fn golden_10_starts_with_the_lexer_and_parser_diagnostics() {
 
 #[test]
 fn a_golden_tree_reads_like_the_program() {
-    let source = golden("04-errors-as-values.bazz");
+    let source = golden("04-errors.bazz");
     let text = tree(&source);
     assert!(text.starts_with(
-        "(function Divide (a:Int b:Int) (Int, Error) (block (if (== b 0) (block (return 0 (new Error (string \"division by zero\"))))) (return (/ a b) null)))\n(var (q err) (call Divide 10 2))"
+        "(function ParsePort (text:String) Int throws (block (var n (call (. Int Parse) text)) (if (> n 65535) (block (throw (new Error (string \"port \" n \" out of range\"))))) (return n)))"
     ));
-    assert!(
-        text.ends_with("(= _ (call Divide 5 0))\n(call (. Console WriteLine) (string \"done\"))")
-    );
+    assert!(text.contains("\n(var (p err) (try (call ParsePort (string \"443\"))))\n"));
+    assert!(text.ends_with(
+        "(= _ (try (call ParsePort (string \"0\"))))\n(call (. Console WriteLine) (string \"done\"))"
+    ));
 }
 
 #[test]

@@ -1,0 +1,9 @@
+port 8080
+not a number: "http" is not an Int
+failed: port 70000 out of range
+port 443
+Connect gives up: port 99999 out of range
+connectErr = port 99999 out of range
+raw result: (22, null)
+2 errors kept, the last: port 70000 out of range
+done

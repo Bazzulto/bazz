@@ -253,3 +253,107 @@ pub(crate) fn convert(value: Value, target: &str) -> Result<Value, Fault> {
         }
     }
 }
+
+/// `Int.Parse(text)` and every other `Parse` of `IParsable<T>` (spec
+/// chapter 13): the value of type `ty` that `text` writes, or the fault to
+/// throw. `shown` is `text` as a message shows it, with its quotes.
+///
+/// What each type reads, and nothing more, so that the same text means
+/// the same value on every machine:
+///
+/// - an integer type: an optional `+` or `-`, then the digits `0` to `9`.
+///   Written right, but outside the type, it is a `ConversionError`;
+/// - `Float` and `Float32`: the same, with an optional fraction (`.` and
+///   digits) and an optional exponent (`e` or `E`, an optional sign,
+///   digits), or `NaN`, `Infinity` and `-Infinity`, the three texts a
+///   Float shows that are not numbers. A number too large for the type is
+///   a `ConversionError`; one too small to tell from zero is zero;
+/// - `Bool`: `true` or `false`; `Char`: exactly one character.
+///
+/// Anything else, spaces included, is a `FormatError`.
+pub(crate) fn parse(text: &str, ty: &Type, shown: &str) -> Result<Value, Fault> {
+    let name = match ty {
+        Type::Int => "Int",
+        Type::Float => "Float",
+        Type::Sized(number) => number.name(),
+        Type::Bool => "Bool",
+        Type::Char => "Char",
+        _ => unreachable!("only the types of IParsable<T> have Parse"),
+    };
+    let wrong = || super::faults::not_parsable(shown, name);
+    let too_large = || super::faults::conversion(shown, name);
+    match ty {
+        Type::Bool => match text {
+            "true" => Ok(Value::Bool(true)),
+            "false" => Ok(Value::Bool(false)),
+            _ => Err(wrong()),
+        },
+        Type::Char => {
+            let mut characters = text.chars();
+            match (characters.next(), characters.next()) {
+                (Some(character), None) => Ok(Value::Char(character)),
+                _ => Err(wrong()),
+            }
+        }
+        Type::Float | Type::Sized(Number::Float32) => {
+            let special = matches!(text, "NaN" | "Infinity" | "-Infinity");
+            if !special && !is_decimal(text) {
+                return Err(wrong());
+            }
+            // Rust reads exactly these texts, and rounds to the nearest
+            // value of the type, as IEEE 754 says.
+            let value = match ty {
+                Type::Float => Value::Float(text.parse().map_err(|_| wrong())?),
+                _ => Value::Float32(text.parse().map_err(|_| wrong())?),
+            };
+            let infinite = match value {
+                Value::Float(number) => number.is_infinite(),
+                Value::Float32(number) => number.is_infinite(),
+                _ => false,
+            };
+            match infinite && !special {
+                true => Err(too_large()),
+                false => Ok(value),
+            }
+        }
+        _ => {
+            let digits = text.strip_prefix(['+', '-']).unwrap_or(text);
+            if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+                return Err(wrong());
+            }
+            // An i128 holds every integer type; a text too long even for
+            // it is outside every one of them.
+            let number: i128 = text.parse().map_err(|_| too_large())?;
+            let (low, high) = match ty {
+                Type::Int => (i64::MIN.into(), i64::MAX.into()),
+                Type::Sized(number) => number.range().expect("an integer type"),
+                _ => unreachable!("an integer type"),
+            };
+            if !(low..=high).contains(&number) {
+                return Err(too_large());
+            }
+            Ok(match ty {
+                Type::Int => Value::Int(number as i64),
+                Type::Sized(sized) => Value::Sized(*sized, number),
+                _ => unreachable!("an integer type"),
+            })
+        }
+    }
+}
+
+/// `[+|-] digits [ "." digits ] [ ("e"|"E") [+|-] digits ]`: a Float
+/// written in decimal.
+fn is_decimal(text: &str) -> bool {
+    let digits = |part: &str| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit());
+    let unsigned = |part: &str| part.strip_prefix(['+', '-']).unwrap_or(part).to_string();
+    let text = unsigned(text);
+    let (mantissa, exponent) = match text.split_once(['e', 'E']) {
+        Some((mantissa, exponent)) => (mantissa, Some(unsigned(exponent))),
+        None => (text.as_str(), None),
+    };
+    let mantissa_right = match mantissa.split_once('.') {
+        Some((whole, fraction)) => digits(whole) && digits(fraction),
+        None => digits(mantissa),
+    };
+    mantissa_right && exponent.is_none_or(|exponent| digits(&exponent))
+}

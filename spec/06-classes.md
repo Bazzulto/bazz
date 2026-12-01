@@ -151,38 +151,40 @@ needs no arguments, `new Point()` builds it with only its initial values.
 ### Constructors that can fail
 
 Some objects cannot always be built: a `File` for a path that does not
-exist, for example. A constructor declared `new(...) Error` may fail:
+exist, for example. A constructor that can fail is marked `throws`, and
+throws ([chapter 9](09-errors.md)):
 
 ```bazz
 class File {
   public readonly path: String
 
-  public new(path: String) Error {
+  public new(path: String) throws {
     if !Exists(path) {
-      return new Error("no such file: {path}")
+      throw new Error("no such file: {path}")
     }
     this.path = path
   }
 }
 
-var f, err = new File("/etc/motd")             // (File, Error)
-var g = new File("/etc/motd").Try()            // or propagate it
-var h = new File("/nope").OrThrow("no file")   // or throw it
+var f = new File("/etc/motd")                  // in the script, or a function marked `throws`
+var g, err = try new File("/nope")             // or take the Error as a value
 ```
 
-With a fallible constructor, `new File(path)` gives a `(File, Error)`
-result, used like any other ([chapter 9](09-errors.md)). An infallible
-constructor gives the object directly.
+`new File(path)` is a `File`, as for any constructor, and the call can
+throw, so it needs a place that deals with it (E0071, [chapter
+10](10-exceptions.md#who-must-handle-what-can-throw)). When the
+constructor throws, the half-built object is thrown away and the garbage
+collector frees it, so nobody can ever see an object that failed to
+build. Reaching the end of the constructor means success.
 
-Inside a fallible constructor, `return new Error(...)` stops the construction.
-The half-built object is thrown away and the garbage collector frees it, so
-nobody can ever see an object that failed to build. Reaching the end of the
-constructor means success.
+A constructor has no result: a type after its parameters, as in
+`new(path: String) Error`, is error E0050, and the help shows `throws`.
+`return` in a constructor takes no value.
 
 Why not a factory function such as `File.Open(path)`? It would work, but
 then `new File(...)` and `File.Open(...)` would be two ways to build the same
 thing, and you would have to know which one to use. Here there is one way,
-and the type tells you whether it can fail.
+and the signature tells you whether it can fail.
 
 ## Inheritance
 
@@ -224,8 +226,8 @@ error[E0041]: `Shape` inherits from itself: Shape -> Circle -> Shape
 `base(args)` runs the base class constructor. It can appear only inside a
 constructor; `base.Method()` only inside a method or a constructor of a
 derived class (E0048 elsewhere). If the base constructor takes arguments,
-or can fail, the derived class must have a constructor that calls
-`base(...)`. Leaving it out is error E0059:
+the derived class must have a constructor that calls `base(...)`.
+Leaving it out is error E0059:
 
 ```text
 error[E0059]: the constructor of `Circle` does not call `base(...)`
@@ -242,22 +244,18 @@ takes nothing, sets the fields of the base: it must not be able to end with
 one of them unset, or the derived object would hold a field with no value
 (error E0013, [chapter 4](04-declarations.md#assign-before-you-read)).
 
-If the base constructor can fail, the derived constructor must be able to
-fail too, and must pass the failure on:
+If the base constructor can fail, it is marked `throws`, and the derived
+constructor must be marked `throws` too: what the base throws goes on out
+of the derived one ([chapter 10](10-exceptions.md#constructors)).
 
 ```bazz
 class LoggedFile : File {
-  public new(path: String) Error {
-    base(path).Try()
+  public new(path: String) throws {
+    base(path)
     Console.WriteLine("opened {path}")
   }
 }
 ```
-
-A constructor can also throw, when it is marked `throws`:
-`public new(path: String) throws { ... }`. If the base constructor is
-marked `throws`, the derived constructor must be marked `throws` too
-([chapter 10](10-exceptions.md#constructors)).
 
 ### The order of construction
 
@@ -272,14 +270,14 @@ An object of a derived class is built from the root down. For
 
 `base(...)` is the first thing a constructor does, so step 1 happens
 there; a constructor that does not call it runs the base constructor that
-takes nothing, before steps 2 and 3. If the base constructor fails, the
+takes nothing, before steps 2 and 3. If the base constructor throws, the
 construction stops: steps 2 and 3 do not run.
 
 The object is a `Circle` from the start. So a method the base constructor
 calls is the derived class's override, as in C#. That override may read a
 field of `Circle` that has no value yet, since steps 2 and 3 have not run.
 Bazz has no implicit default values, so reading such a field throws an
-`UnsetFieldError` ([chapter 10](10-exceptions.md)), never a `null` or a 0
+`UnsetFieldError` ([chapter 10](10-exceptions.md#the-built-in-exceptions)), never a `null` or a 0
 in disguise:
 
 ```bazz
@@ -427,7 +425,7 @@ first: `class Circle : Shape, IDescribable, IDrawable`. A class anywhere
 else in the list is error E0042, and so is a type that is neither a class
 nor an interface, such as `Int`. `Error` and its built-in classes are the
 library's classes you may derive from
-([chapter 10](10-exceptions.md#error-classes-of-your-own)):
+([chapter 9](09-errors.md#error-classes-of-your-own)):
 
 ```text
 error[E0042]: `Shape2` is a class, but only the first base can be a class
@@ -447,7 +445,8 @@ of an interface (E0047).
 An interface method may be marked `throws`, as a function is:
 `function Load() String throws`. A method that implements one not marked
 `throws` may not add it (E0075,
-[chapter 10](10-exceptions.md#overrides-and-interfaces)).
+[chapter 10](10-exceptions.md#overrides-and-interfaces)). An interface
+method may also be `static`: a promise about the class itself, [below](#static-methods-in-interfaces).
 
 ```text
 error[E0057]: `Circle` does not implement `Shape.Area`
@@ -457,6 +456,65 @@ error[E0057]: `Circle` does not implement `Shape.Area`
   |       ^^^^^^ Circle is not abstract, so nothing may be missing
   |
   = help: add the missing method to Circle, or make it `abstract class Circle`
+```
+
+### Static methods in interfaces
+
+```bazz
+interface IParsable<T> {
+  static function Parse(text: String) T throws
+}
+
+class Version : IParsable<Version> {
+  public readonly major: Int
+
+  public new(major: Int) { this.major = major }
+
+  public static function Parse(text: String) Version throws {
+    return new Version(Int.Parse(text))
+  }
+}
+
+var v = Version.Parse("2")
+```
+
+Most promises are about each object: every `IDescribable` can describe
+itself. Some are about the class itself: "this type can be read from
+text". There is no object yet to ask, so the promise is a `static`
+method. The library's `IParsable<T>` is one
+([chapter 13](13-the-bazzulto-namespace.md#reading-a-value-from-text-iparsablet)),
+and a generic calls it through its type parameter, `T.Parse(text)`
+([chapter 7](07-generics.md#static-methods-through-a-type-parameter)).
+
+The rules:
+
+- A static interface method is written like any interface method, with
+  `static` before `function`, and no body. Only methods can be static in
+  an interface: a `static` property there is error E0053.
+- A class keeps the promise with a `static` method of the same name and
+  signature, the interface's type arguments filled in: `Parse(text:
+  String) Version` for `IParsable<Version>`. An instance method does not
+  keep a static promise, nor a static method an instance one: both are
+  E0057. The visibility (E0058) and `throws` (E0075) follow the rules of
+  any interface method.
+- A static method belongs to the class itself, so no derived class can
+  provide it in its place. An abstract class must provide the static
+  methods of its interfaces too, or it is E0057. A static method a class
+  inherits from its base keeps the promise for it as well.
+- The interface has no body to run, so calling the method through the
+  interface, `IParsable.Parse("1")`, is error E0081. Call it through a
+  class that keeps the promise, `Version.Parse("2")`, or through a type
+  parameter. Through an object, `v.Parse("2")`, it is E0048, as for any
+  static method.
+
+```text
+error[E0081]: `IMake.Make` is a static method of an interface, called through the interface
+ --> main.bazz:4:15
+  |
+4 | var m = IMake.Make()
+  |               ^^^^ `IMake.Make` has no body to run
+  |
+  = help: call it through a class that implements IMake, or through a type parameter constrained by it: `T.Make(...)`
 ```
 
 ### Interfaces that extend interfaces
@@ -570,7 +628,7 @@ The words before a member say what kind of member it is: a visibility
 | Modifier | Fits |
 |----------|------|
 | a visibility | classes, structs, interfaces, enums, functions, constants, every class member, the accessors of a property, and interface methods and properties (only `public` or `internal`) |
-| `static` | fields, properties and methods |
+| `static` | fields, properties and methods; in an interface, methods only |
 | `readonly` | fields |
 | `abstract` | classes and methods |
 | `override` | methods |
@@ -860,14 +918,15 @@ may share a number, as in C#: `Low = 1, Minimum = 1`.
 and is what `Console.WriteLine` prints.
 
 The other way, from a number to a value, can fail: not every Int is the
-number of a value. So every enum has a static `FromInt(n: Int)`, which
-returns a result, `(Color, Error)`, with an Error when no value has that
-number ([chapter 9](09-errors.md)). When several values share the number,
-it gives the first of them.
+number of a value. So every enum has a static `FromInt(n: Int) Color
+throws`, which gives the value with that number, and throws a
+`ConversionError` when no value has it: `no value of Color has the
+number 7` ([chapter 10](10-exceptions.md#the-messages)). When several
+values share the number, it gives the first of them.
 
 ```bazz
-var c, err = Color.FromInt(2)          // Color.Blue, null
-var d = Color.FromInt(7).OrElse(Color.Red)
+var c = Color.FromInt(2)                      // Color.Blue
+var d = (try Color.FromInt(7)).OrElse(Color.Red)
 ```
 
 Unlike C#, an enum may declare methods, after its values. Inside one,
