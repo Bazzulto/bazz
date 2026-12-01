@@ -82,18 +82,6 @@ impl Checker<'_> {
                         );
                     }
                 }
-                Member::Constructor(constructor) => {
-                    if let Some(result) = &constructor.result {
-                        let ty = self.written(result);
-                        if !matches!(self.get(ty), Type::Error | Type::Unknown) {
-                            let shown = self.show(ty);
-                            self.report(
-                                Diagnostic::error("E0043", format!("a constructor cannot return {}", super::report::a(&shown)), result.span, "only `Error` can come here")
-                                    .with_help("write `new(...) Error` for a constructor that can fail, or nothing"),
-                            );
-                        }
-                    }
-                }
                 _ => {}
             }
         }
@@ -476,6 +464,7 @@ impl Checker<'_> {
             result: self.substitute(signature.result, &map),
             params: signature.params,
             throws: signature.throws,
+            is_static: signature.is_static,
         })
     }
 
@@ -563,7 +552,7 @@ impl Checker<'_> {
                     .unwrap_or_default()
                 {
                     let constraint = self.substitute(written, &map);
-                    if !self.fits(argument, constraint) {
+                    if !self.meets(argument, constraint) {
                         let owner = self.name_of(symbol).to_string();
                         self.unmet_constraint(
                             &owner,

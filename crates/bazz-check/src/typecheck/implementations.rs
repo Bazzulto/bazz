@@ -7,9 +7,13 @@
 //! A class that is not abstract must provide every abstract method of its
 //! base classes and every method of every interface it implements, the
 //! ones its interfaces extend included (E0057). An abstract class may
-//! leave them to its derived classes. Each method that implements an
-//! interface method has exactly its visibility (E0058): code that sees
-//! the interface method must see the implementation the same way.
+//! leave them to its derived classes, except the static methods of its
+//! interfaces: a static method belongs to the class itself, so nothing
+//! derived can provide it in its place. A static interface method is kept
+//! by a static method, and an instance one by an instance method. Each
+//! method that implements an interface method has exactly its visibility
+//! (E0058): code that sees the interface method must see the
+//! implementation the same way.
 
 use bazz_syntax::ast;
 use bazz_syntax::diagnostic::Diagnostic;
@@ -24,6 +28,7 @@ impl Checker<'_> {
     /// and its interfaces.
     pub(crate) fn implementations(&mut self, class: SymbolId, node: &ast::Class) {
         let mut missing = Vec::new();
+        let mut missing_static = Vec::new();
         let mut interfaces = Vec::new();
         let mut ancestors = vec![class];
         let mut current = self
@@ -78,19 +83,42 @@ impl Checker<'_> {
                         SymbolKind::Property => self.property_implementation(class, required),
                         _ => self.implementation(class, required),
                     };
+                    let into = match self.is_static_member(required) {
+                        true => &mut missing_static,
+                        false => &mut missing,
+                    };
                     match found {
-                        None => missing.push(format!("{}.{name}", self.name_of(interface))),
-                        Some(found) => self.implements(class, found, required, &mut missing),
+                        None => into.push(format!("{}.{name}", self.name_of(interface))),
+                        Some(found) => self.implements(class, found, required, into),
                     }
                 }
             }
+        }
+        missing_static.sort();
+        missing_static.dedup();
+        let name = self.text(node.name);
+        if node.is_abstract && !missing_static.is_empty() {
+            self.report(
+                Diagnostic::error(
+                    "E0057",
+                    format!("`{name}` does not implement {}", list(&missing_static)),
+                    node.name,
+                    "a static method belongs to the class itself, so a derived class cannot provide it",
+                )
+                .with_help(format!(
+                    "add the missing static method{} to {name}",
+                    if missing_static.len() == 1 { "" } else { "s" }
+                )),
+            );
+        }
+        if !node.is_abstract {
+            missing.extend(missing_static);
         }
         missing.sort();
         missing.dedup();
         if node.is_abstract || missing.is_empty() {
             return;
         }
-        let name = self.text(node.name);
         self.report(
             Diagnostic::error(
                 "E0057",
@@ -202,7 +230,7 @@ impl Checker<'_> {
             .is_some_and(|(_, function)| function.is_abstract);
         let is_method = matches!(self.context.program.symbol(found).kind, SymbolKind::Method);
         if is_abstract
-            || self.is_static_member(found)
+            || self.is_static_member(found) != self.is_static_member(required)
             || (is_method && !self.same_signature(class, found, required))
         {
             missing.push(format!("{interface}.{name}"));

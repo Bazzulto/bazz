@@ -1,4 +1,4 @@
-// A constructor that can fail: new File(p) returns (File, Error).
+// A constructor that can fail is marked `throws`, and throws.
 class Disk {
   names: List<String>
   public contents: List<String>
@@ -24,10 +24,10 @@ class File {
   public readonly path: String
   public readonly data: String
 
-  public new(path: String) Error {
+  public new(path: String) throws {
     var i = disk.Find(path)
     if i < 0 {
-      return new Error("no such file: {path}")
+      throw new Error("no such file: {path}")
     }
     this.path = path
     this.data = disk.contents[i]
@@ -36,30 +36,30 @@ class File {
   public function Size() Int { return data.Length }
 }
 
-// The base constructor can fail, so this one must too.
+// The base constructor can throw, so this one is marked `throws` too.
 class LoggedFile : File {
-  public new(path: String) Error {
-    base(path).Try()
+  public new(path: String) throws {
+    base(path)
     Console.WriteLine("opened {path}")
   }
 }
 
-function ReadAll(path: String) (String, Error) {
-  var file = new File(path).Try()
-  return file.data, null
+function ReadAll(path: String) String throws {
+  var file = new File(path)
+  return file.data
 }
 
-var f, err = new File("/etc/motd")
+var f, err = try new File("/etc/motd")
 if err == null {
   Console.WriteLine("{f.path}: {f.data} ({f.Size()} bytes)")
 }
 
-var g, err2 = new File("/nope")
+var g, err2 = try new File("/nope")
 Console.WriteLine("open /nope -> {err2}")
 
-var notes = new LoggedFile("/home/user/notes.txt").OrThrow("cannot open notes")
+var notes = (try new LoggedFile("/home/user/notes.txt")).OrThrow("cannot open notes")
 var lines = notes.data.Split("\n")
 Console.WriteLine("notes has {lines.Count()} lines, first: {lines.First()}")
 
-Console.WriteLine(ReadAll("/etc/motd").OrElse("<empty>"))
-Console.WriteLine(ReadAll("/missing").OrElse("<empty>"))
+Console.WriteLine((try ReadAll("/etc/motd")).OrElse("<empty>"))
+Console.WriteLine((try ReadAll("/missing")).OrElse("<empty>"))

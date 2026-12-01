@@ -291,6 +291,7 @@ written type into data, the `Type` enum in `types.rs`:
 Type::List(shape)                  // List<Shape>
 Type::Nullable(string)             // String?
 Type::Tuple(vec![int, error])      // (Int, Error)
+Type::Result(pair)                 // what `try` gives: (Int, Error)
 Type::Class { symbol, arguments }  // Box<Int>
 ```
 
@@ -306,10 +307,19 @@ deep the types are. And a type costs four bytes wherever it is stored.
 
 Phase B already turns every written type into a `TypeId` (`Walker::lower`
 in `lookup.rs`), because that is where the names inside it are resolved.
-Two rules are applied there, once for every written type: a generic type
-gets exactly as many type arguments as it has parameters (E0044), and the
-Error of a result is nullable, so `(Int, Error)` is stored as
-`(Int, Error?)` (spec chapter 9). It is still shown as `(Int, Error)`.
+One rule is applied there, once for every written type: a generic type
+gets exactly as many type arguments as it has parameters (E0044). A
+written type means what it says: `(Int, Error)` is a tuple whose Error is
+never null.
+
+A **result**, what a `try` expression gives, is a type of its own,
+`Type::Result`, around the tuple of its values and an `Error?`: `(Int,
+Error?)`, or a lone `Error?` for code that gives nothing. It is shown
+`(Int, Error)`. Why not the tuple itself? Because only a result has
+`OrElse`, `OrThrow` and `MapError`, and only its Error may not be dropped
+(E0012, E0037), while a tuple you write is ordinary data. A result cannot
+be written in a program, so it never comes out of `lower`; like an
+anonymous type, it is only inferred (spec chapter 9).
 
 ## Type checking
 
@@ -396,7 +406,7 @@ flowchart TD
     leaves -->|no| unknown["after the if: only what both paths agree on"]
 ```
 
-The same table checks E0037: in `var q, err = Divide(1, 0)`, `q` is
+The same table checks E0037: in `var q, err = try Divide(1, 0)`, `q` is
 guarded by `err`, and reading `q` is fine only where `err` is known null.
 Only local variables and parameters narrow, and only when nothing can
 change them out of sight: a field could be changed by any call, and a
@@ -406,9 +416,10 @@ variable assigned inside a lambda whenever the lambda runs
 ### Exceptions and the throws rule
 
 `exceptions.rs` checks spec chapter 10. Its main job is one rule: code
-that can throw (a call of a function marked `throws`, a function value of
-a throwing type, a library method such as `Map` given one, or `throw`)
-must be somewhere that handles the exception, or it is E0071.
+that can throw (a call of a function marked `throws`, the library's such
+as `Int.Parse` included, a function value of a throwing type, a library
+method such as `Map` given one, `throw`, or `.OrThrow(...)`) must be
+somewhere that handles the exception, or it is E0071.
 
 ```bazz
 function Load() String {
@@ -418,12 +429,14 @@ function Load() String {
 
 "Somewhere that handles it" is a property of the place, and the checker
 walks the code in order, so it keeps it in the `Frame` of the function
-being checked, the same frame `return` and `.Try()` look at:
+being checked, the same frame `return` looks at:
 
 - `throws` is set for a function, constructor or lambda marked `throws`,
   and for the script;
 - `covered` counts the `try` blocks with a `catch (e: Error)`, and the
-  `try` expressions, around the code;
+  `try` expressions, around the code. An initial value, a field's or a
+  constant's, has no frame, so `Checker::covered_outside` counts the `try`
+  expressions around it;
 - `infers_throws` marks a lambda that may find out it throws: when its
   body has code that can throw and nothing handles it, it sets `threw`,
   and its function type gets `throws`.
@@ -455,7 +468,7 @@ see whether the call can throw.
 The same file checks the rest of the chapter: the type of a `catch`
 (E0073), a `catch` after one that already takes its class (E0074), `throw`
 alone outside a `catch` (E0072, with `Frame::catching`), and a `return`,
-`break`, `continue` or `.Try()` that would leave a `finally` (E0076, with
+`break` or `continue` that would leave a `finally` (E0076, with
 `Frame::exits`, a stack of the loops and `finally` blocks around the code).
 `classes.rs` and `implementations.rs` report an override or an interface
 method that adds `throws` (E0075). The built-in exceptions, such as
@@ -469,10 +482,37 @@ class fits `Error` when it derives from it (`relations.rs`), its objects
 have the members of `Error` (`members.rs`), `base(message)` calls the
 constructor of `Error` (`constructors.rs`), and a `catch` takes it.
 
-The `try` expression gives a result: `(T, Error)`, the values of a tuple
-with an Error after them, `Error?` for a call that gives nothing, or the
-same result for a result. So everything chapter 9 checks on results,
-E0012 and E0037 included, works on it unchanged.
+The `try` expression gives a result (`TypeTable::result`): `(T, Error)`,
+the values of a tuple with an Error after them, `Error?` for a call that
+gives nothing, or the same result for a result. A result taken apart
+(`statements.rs`, `destructure`) gives its parts, and guards its values
+with its Error (E0037); one on a line of its own is E0012; its methods are
+in `library.rs`, `result_member`. A result with no value bound to one
+name, `var err = try Save()`, is its `Error?`.
+
+### Static methods through a type parameter
+
+An interface method may be `static`, a promise about the class itself:
+`IParsable<T>` and its `static Parse(text: String) T throws`. It is part
+of the `Signature`, `is_static`. Three places know about it:
+
+- `implementations.rs`: a static interface method is kept only by a
+  static method, an instance one only by an instance method (E0057), and
+  even an abstract class must keep its static ones: nothing derived can
+  keep them in its place.
+- `members.rs`: phase B lets a type parameter stand before a dot
+  (`resolve/expressions.rs`, `dotted`), and `static_through_parameter`
+  finds `T.Parse` among the static methods of `T`'s constraints, with the
+  interface's type arguments filled in (E0035 when none declares it,
+  E0048 for an instance method). Through the interface itself,
+  `IParsable.Parse`, there is no body to run: E0081.
+- `calls.rs`, `meets`: an interface cannot stand for a type parameter
+  whose constraint declares a static method (E0034), since it has no
+  `Parse` of its own.
+
+The library's numbers, `Bool` and `Char` are `IParsable` of themselves
+(`relations.rs`, `direct_supertypes`), and `Int.Parse` and the others are
+in `library.rs`.
 
 ### The type of every expression
 
@@ -510,13 +550,20 @@ like any base method. And a parameter marked `params`, such as the `args`
 of `String.Format`, takes the arguments left over: the call checks each one
 against the element type of the List.
 
-Two library types are real interfaces, because your classes implement
-them: `IEnumerable<T>` and `IEnumerator<T>`, which `for` uses.
-`library_interfaces` declares them when the `Program` is made, with symbols
-and signatures, as if they were written in Bazz, so implementing them,
-fitting them and inferring with them work as for any interface. A List, a
-String and a Range are `IEnumerable` of their elements:
-`relations.rs` gives them that interface as a base.
+Three library types are real interfaces, because your classes implement
+them: `IEnumerable<T>` and `IEnumerator<T>`, which `for` uses, and
+`IParsable<T>`, with its static `Parse`. `library_interfaces` declares
+them when the `Program` is made, with symbols and signatures, as if they
+were written in Bazz, so implementing them, fitting them and inferring
+with them work as for any interface. A List, a String and a Range are
+`IEnumerable` of their elements, and a number, a Bool and a Char are
+`IParsable` of themselves: `relations.rs` gives them that interface as a
+base.
+
+A library function that can fail is marked `throws` like one of yours
+(`throwing` in `library.rs`): `Int.Parse` and the `Parse` of every type of
+`IParsable<T>`, `Char.FromCode`, and the `FromInt` of every enum. What
+they throw, word for word, is the interpreter's (`faults.rs`).
 
 The enums of the library are declared the same way, by `library_enums`,
 from the table `LIBRARY_ENUMS`, and each row says whether its enum is
@@ -734,20 +781,20 @@ The tree stays exactly what the parser built.
 | E0025 | a statement at the top level of a file other than `main.bazz` | A |
 | E0026 | a `namespace` line in `main.bazz` | A |
 | E0011 | `var x` with neither a type nor a value | C |
-| E0012 | the Error of a call is discarded | C |
+| E0012 | the Error of a result, what a `try` expression gives, is discarded | C |
 | E0013 | a variable read before it is assigned, or a `new` or `base(...)` that can leave a field unset | D |
 | E0014 | a readonly field is assigned outside its constructor | C |
-| E0015 | `.Try()` where the function returns no Error | C |
+| E0015 | retired: `.Try()` is gone | - |
 | E0016 | a field added to an anonymous object | C |
 | E0017 | `new dynamic {}` | C |
 | E0030 | `null` where the type is not nullable | C |
 | E0031 | a member of a nullable value without a check | C |
 | E0032 | a Float where an Int is expected | C |
 | E0033 | a `const` not known at compile time | C |
-| E0034 | a type argument that does not meet its constraint | C |
+| E0034 | a type argument that does not meet its constraint, or an interface that stands for a type parameter whose constraint has a static method | C |
 | E0035 | a member a type parameter's constraints do not provide | C |
 | E0036 | an override of a method the class cannot see | C |
-| E0037 | the value of a result used before its Error is checked | C |
+| E0037 | the value of a result, what a `try` expression gives, used before its Error is checked | C |
 | E0038 | a generic constraint that is not an interface | B |
 | E0039 | a static field that is not readonly | C |
 | E0040 | an override that changes the visibility | C |
@@ -785,6 +832,7 @@ The tree stays exactly what the parser built.
 | E0078 | a function with a result that can reach its end | D |
 | E0079 | `break` or `continue` outside a loop | D |
 | E0080 | `defer` in the script | D |
+| E0081 | a static interface method called through the interface | C |
 | W0001 | a file's namespace does not match its folder | A |
 | W0002 | an import is never used | B |
 | W0003 | `internal` on a top-level declaration | A |

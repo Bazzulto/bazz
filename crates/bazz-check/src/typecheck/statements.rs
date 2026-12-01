@@ -149,7 +149,13 @@ impl Checker<'_> {
                 } else if self.no_value(found, value) {
                     self.common.unknown
                 } else {
-                    found
+                    // `var err = try Save()`: a result with no value is
+                    // its one part, the `Error?`, as `var q, err` takes the
+                    // parts of one with values.
+                    match self.context.program.types.result_parts(found) {
+                        Some(parts) if parts.len() == 1 => parts[0],
+                        _ => found,
+                    }
                 }
             }
             (None, None) => {
@@ -168,12 +174,19 @@ impl Checker<'_> {
         self.set_symbol_type(name, ty);
     }
 
-    /// `var q, err = Divide(10, 2)`: one name per value of a tuple. The
-    /// values of a result are guarded by its Error (E0037).
+    /// `var q, err = try Divide(10, 2)`: one name per value of a tuple or
+    /// part of a result. The values of a result are guarded by its Error
+    /// (E0037).
     fn destructure(&mut self, names: &[Span], value: &Expression) {
         let ty = self.expression(value, None);
         let elements = match self.get(ty) {
             Type::Tuple(elements) => elements,
+            Type::Result(_) => self
+                .context
+                .program
+                .types
+                .result_parts(ty)
+                .expect("a result has parts"),
             Type::Unknown => vec![ty; names.len()],
             _ => Vec::new(),
         };
@@ -232,9 +245,11 @@ impl Checker<'_> {
         }
     }
 
-    /// What may fail, as a message names it: `Divide` for `Divide(1, 0)`.
+    /// What may fail, as a message names it: `Divide` for
+    /// `try Divide(1, 0)`.
     fn origin(&self, value: &Expression) -> String {
         match &value.kind {
+            ExpressionKind::Try(inner) | ExpressionKind::Parenthesized(inner) => self.origin(inner),
             ExpressionKind::Call { callee, .. } => self.text(callee.span).to_string(),
             ExpressionKind::New { ty, .. } => format!("new {}", self.text(ty.span)),
             _ => self.short(value.span).unwrap_or("it").to_string(),
@@ -252,31 +267,34 @@ impl Checker<'_> {
         }
     }
 
-    /// E0012: a call whose Error is thrown away.
+    /// E0012: a result whose Error is thrown away, such as a `try`
+    /// expression on a line of its own.
     fn discarded(&mut self, expression: &Expression, ty: TypeId) {
-        let mut call = expression;
-        while let ExpressionKind::Parenthesized(inner) = &call.kind {
-            call = inner;
+        let mut inner = expression;
+        while let ExpressionKind::Parenthesized(within) = &inner.kind {
+            inner = within;
         }
-        let name = match &call.kind {
-            ExpressionKind::Call { callee, .. } => format!("{}(...)", self.text(callee.span)),
-            ExpressionKind::New { ty, .. } => format!("new {}(...)", self.text(ty.span)),
-            ExpressionKind::Try(_) => self.short(call.span).unwrap_or("try ...").to_string(),
-            _ => return,
-        };
-        if !self.context.program.types.is_result(ty) {
+        let Some(parts) = self.context.program.types.result_parts(ty) else {
             return;
-        }
+        };
+        let name = self.short(inner.span).unwrap_or("try ...");
         let shown = self.show(ty);
         let text = self.text(expression.span);
+        let names = match parts.len() {
+            1 => "err",
+            2 => "value, err",
+            _ => "a, b, err",
+        };
         self.report(
             Diagnostic::error(
                 "E0012",
-                format!("the Error from {name} is discarded"),
+                format!("the Error from `{name}` is discarded"),
                 expression.span,
-                format!("this returns {shown}"),
+                format!("this gives {shown}"),
             )
-            .with_help(format!("handle it, use .Try(), or write `_ = {text}`")),
+            .with_help(format!(
+                "check it: `var {names} = {text}`, or discard it on purpose: `_ = {text}`"
+            )),
         );
     }
 

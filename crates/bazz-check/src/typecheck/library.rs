@@ -22,11 +22,12 @@
 //! like `Error`, `Type::BuiltinError`, with the members and the
 //! constructor of `Error`.
 //!
-//! Two library types are real interfaces, because your classes implement
+//! Three library types are real interfaces, because your classes implement
 //! them: `IEnumerable<T>` and `IEnumerator<T>`, which `for` uses (spec
-//! chapter 5, "Iteration"). `library_interfaces` declares them as if they
-//! were written in Bazz, so everything that works for your interfaces works
-//! for them.
+//! chapter 5, "Iteration"), and `IParsable<T>`, whose static `Parse` the
+//! numbers, `Bool` and `Char` implement (spec chapter 13).
+//! `library_interfaces` declares them as if they were written in Bazz, so
+//! everything that works for your interfaces works for them.
 //!
 //! The enums of the library are declared the same way, by
 //! `library_enums`, from the table `LIBRARY_ENUMS`. Each row says whether
@@ -103,8 +104,8 @@ pub(crate) fn library_type(name: &str) -> Option<Type> {
     })
 }
 
-/// Declares `IEnumerable<T>` and `IEnumerator<T>` in the library, with
-/// their members, as if they were written in Bazz:
+/// Declares `IEnumerable<T>`, `IEnumerator<T>` and `IParsable<T>` in the
+/// library, with their members, as if they were written in Bazz:
 ///
 /// ```bazz
 /// public interface IEnumerable<T> {
@@ -113,6 +114,9 @@ pub(crate) fn library_type(name: &str) -> Option<Type> {
 /// public interface IEnumerator<T> {
 ///   function MoveNext() Bool
 ///   Current: T { get; }
+/// }
+/// public interface IParsable<T> {
+///   static function Parse(text: String) T throws
 /// }
 /// ```
 pub(crate) fn library_interfaces(program: &mut Program) {
@@ -130,6 +134,20 @@ pub(crate) fn library_interfaces(program: &mut Program) {
         arguments: vec![element],
     });
     library_method(program, enumerable, "GetEnumerator", result);
+
+    let (parsable, parsed) = library_interface(program, "IParsable");
+    let parsed = program.types.intern(Type::Parameter(parsed));
+    let string = program.types.intern(Type::String);
+    let parse = library_member(program, parsable, "Parse", SymbolKind::Method);
+    let signature = Signature {
+        type_parameters: Vec::new(),
+        parameters: vec![string],
+        result: parsed,
+        params: false,
+        throws: true,
+        is_static: true,
+    };
+    program.signatures.insert(parse, signature);
 }
 
 /// A generic interface of the library with one type parameter, `T`.
@@ -167,6 +185,7 @@ fn library_method(program: &mut Program, owner: SymbolId, name: &str, result: Ty
         result,
         params: false,
         throws: false,
+        is_static: false,
     };
     program.signatures.insert(method, signature);
 }
@@ -227,6 +246,11 @@ pub(crate) fn enumerable(program: &Program) -> SymbolId {
     program.library["IEnumerable"]
 }
 
+/// The interface `IParsable<T>` of the library.
+pub(crate) fn parsable(program: &Program) -> SymbolId {
+    program.library["IParsable"]
+}
+
 /// The conversions every number has, one per type, named after the type
 /// it gives: `x.ToInt32()`, `b.ToFloat()` (spec chapter 3, "Converting
 /// between numbers").
@@ -258,17 +282,20 @@ impl Checker<'_> {
     pub(crate) fn library_static(&mut self, ty: &str, name: &str) -> Option<Callee> {
         let (string, nothing, error) = (self.common.string, self.common.nothing, self.common.error);
         let object = self.intern(Type::Object);
+        // `Int.Parse`, `Byte.Parse`, `Bool.Parse`...: the types that
+        // implement `IParsable<T>` read themselves from text, or throw.
+        if let Some(parsed) = library_type(ty).filter(is_parsable) {
+            if name == "Parse" {
+                let parsed = self.intern(parsed);
+                return Some(throwing(Callee::new(name, vec![string], parsed)));
+            }
+        }
         Some(match (ty, name) {
             // `Object?`: printing a nullable value needs no check, since
             // `null` prints as `null` (spec chapter 3).
             ("Console", "WriteLine" | "Write") => {
                 let anything = self.context.program.types.nullable(object);
                 Callee::new(name, vec![anything], nothing)
-            }
-            ("Int", "Parse") => {
-                let pair = self.intern(Type::Tuple(vec![self.common.int, error]));
-                let result = self.context.program.types.result(pair);
-                Callee::new(name, vec![string], result)
             }
             ("String", "Format") => {
                 let objects = self.objects();
@@ -280,9 +307,7 @@ impl Checker<'_> {
             }
             ("Char", "FromCode") => {
                 let char = self.intern(Type::Char);
-                let pair = self.intern(Type::Tuple(vec![char, error]));
-                let result = self.context.program.types.result(pair);
-                Callee::new(name, vec![self.common.int], result)
+                throwing(Callee::new(name, vec![self.common.int], char))
             }
             ("Debug", "Assert") => Callee::new(name, vec![self.common.bool, string], nothing),
             _ => return None,
@@ -484,44 +509,51 @@ impl Checker<'_> {
         })
     }
 
-    /// The methods of a result (spec chapter 9): `Try`, `OrElse`,
-    /// `OrThrow` and `MapError` on `(T, Error)`, and `Try` and `OrThrow`
-    /// on the `Error?` of a function that has no other result.
+    /// The methods of a result, what a `try` expression gives (spec
+    /// chapter 9): `OrElse`, `OrThrow` and `MapError` on `(T, Error)`, and
+    /// `OrThrow` on the `Error?` of code that gives nothing. `OrThrow`
+    /// throws, like `throw`, so it needs a place that handles it (E0071).
     fn result_member(&mut self, receiver: TypeId, name: &str) -> Option<LibraryMember> {
         let string = self.common.string;
-        let values = match self.get(receiver) {
-            Type::Tuple(mut elements) => {
-                elements.pop();
-                Some(elements)
-            }
-            _ => None,
+        let mut values = self.context.program.types.result_parts(receiver)?;
+        values.pop();
+        let value = match values.len() {
+            0 => self.common.nothing,
+            1 => values[0],
+            _ => self.intern(Type::Tuple(values.clone())),
         };
-        let value = match &values {
-            None => self.common.nothing,
-            Some(values) if values.len() == 1 => values[0],
-            Some(values) => self.intern(Type::Tuple(values.clone())),
-        };
-        let method = |parameters: Vec<TypeId>, result: TypeId| {
-            Some(LibraryMember::Method(Callee::new(name, parameters, result)))
-        };
-        match (name, values.is_some()) {
-            ("Try", _) => method(vec![], value),
-            ("OrElse", true) => method(vec![value], value),
-            ("OrThrow", true) => method(vec![string], value),
+        let method = |callee: Callee| Some(LibraryMember::Method(callee));
+        match (name, values.is_empty()) {
+            ("OrElse", false) => method(Callee::new(name, vec![value], value)),
             // A bare `Error?` has no value, so `OrThrow` gives nothing.
-            ("OrThrow", false) => method(vec![string], self.common.nothing),
-            ("MapError", true) => {
+            ("OrThrow", _) => method(throwing(Callee::new(name, vec![string], value))),
+            ("MapError", false) => {
                 let error = self.common.error;
                 let map = self.intern(Type::Function {
                     parameters: vec![error],
                     result: error,
                     throws: true,
                 });
-                method(vec![map], receiver)
+                method(Callee::new(name, vec![map], receiver))
             }
             _ => None,
         }
     }
+}
+
+/// A library function marked `throws`, such as `Int.Parse` (spec
+/// chapter 13): a call of it is code that can throw (E0071).
+pub(crate) fn throwing(callee: Callee) -> Callee {
+    Callee {
+        throws: true,
+        ..callee
+    }
+}
+
+/// Does this type implement `IParsable<T>`: the numbers, `Bool` and
+/// `Char` (spec chapter 13)?
+pub(crate) fn is_parsable(ty: &Type) -> bool {
+    is_number(ty) || matches!(ty, Type::Bool | Type::Char)
 }
 
 /// Is this one of the numeric types: `Int`, `Float` or a sized number?

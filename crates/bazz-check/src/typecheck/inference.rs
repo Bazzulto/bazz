@@ -142,13 +142,11 @@ impl Checker<'_> {
     fn lambda_frame(
         &self,
         declared: Option<TypeId>,
-        written: bool,
         throws: Option<Span>,
         expected: Option<&Type>,
     ) -> Frame {
         let expected_not_to_throw = matches!(expected, Some(Type::Function { throws: false, .. }));
         Frame {
-            written,
             throws: throws.is_some(),
             infers_throws: throws.is_none() && !expected_not_to_throw,
             ..Frame::new("this lambda".into(), declared)
@@ -201,7 +199,7 @@ impl Checker<'_> {
                     self.set_symbol_type(parameter.name, unknown);
                 }
                 let known = std::mem::take(&mut self.known);
-                let frame = self.lambda_frame(None, true, throws, None);
+                let frame = self.lambda_frame(None, throws, None);
                 self.frames.push(frame);
                 match body {
                     LambdaBody::Expression(body) => {
@@ -234,18 +232,14 @@ impl Checker<'_> {
             self.set_symbol_type(parameter.name, ty);
             types.push(ty);
         }
-        let written = result.is_some();
         let declared = match result {
-            Some(written) => {
-                let written = self.written(written);
-                Some(self.context.program.types.result(written))
-            }
+            Some(written) => Some(self.written(written)),
             None => expected_result.filter(|&ty| self.get(ty) != Type::Unknown),
         };
         // A check for null outside says nothing inside: the lambda may run
         // later, when the variable has changed.
         let known = std::mem::take(&mut self.known);
-        let frame = self.lambda_frame(declared, written, throws, expected_type.as_ref());
+        let frame = self.lambda_frame(declared, throws, expected_type.as_ref());
         self.frames.push(frame);
         let result = match body {
             LambdaBody::Expression(body) => {

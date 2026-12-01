@@ -57,6 +57,26 @@ fn types_display_as_they_are_written() {
 }
 
 #[test]
+fn a_result_shows_its_error_without_the_question_mark() {
+    let program = run(&[("main.bazz", "")]).program;
+    let mut table = TypeTable::default();
+    let int = table.intern(Type::Int);
+    let string = table.intern(Type::String);
+    let pair = table.result(vec![int]);
+    let triple = table.result(vec![int, string]);
+    let alone = table.result(Vec::new());
+    assert_eq!(table.display(pair, &program), "(Int, Error)");
+    assert_eq!(table.display(triple, &program), "(Int, String, Error)");
+    assert_eq!(table.display(alone, &program), "Error?");
+    // A tuple you write is ordinary data, not a result.
+    let error = table.intern(Type::Error);
+    let maybe_error = table.nullable(error);
+    let written = table.intern(Type::Tuple(vec![int, maybe_error]));
+    assert!(table.is_result(pair) && !table.is_result(written));
+    assert_eq!(table.display(written, &program), "(Int, Error?)");
+}
+
+#[test]
 fn a_nullable_function_keeps_its_parentheses() {
     let program = run(&[("main.bazz", "")]).program;
     let mut table = TypeTable::default();

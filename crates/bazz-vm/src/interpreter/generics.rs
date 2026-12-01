@@ -74,6 +74,7 @@ impl<'a> Interpreter<'a> {
             }
             Type::List(element) => Type::List(self.substitute(element, map)),
             Type::Tuple(elements) => Type::Tuple(each(&elements)),
+            Type::Result(inside) => Type::Result(self.substitute(inside, map)),
             Type::Function {
                 parameters,
                 result,

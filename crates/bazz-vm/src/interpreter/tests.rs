@@ -158,10 +158,10 @@ fn an_exception_runs_finally_then_the_deferred_calls_on_its_way_out() {
 
 #[test]
 fn finally_runs_on_every_way_out() {
-    let source = "function Early() Int {\n  try {\n    return 1\n  } finally {\n    Console.WriteLine(\"after return\")\n  }\n}\nfunction Parse(t: String) (Int, Error) {\n  try {\n    var n = Int.Parse(t).Try()\n    return n, null\n  } finally {\n    Console.WriteLine(\"after Try\")\n  }\n}\nfor i in 0..3 {\n  try {\n    if i == 1 { continue }\n    if i == 2 { break }\n  } finally {\n    Console.WriteLine(\"round {i}\")\n  }\n}\nConsole.WriteLine(Early())\nConsole.WriteLine(Parse(\"x\"))\n";
+    let source = "function Early() Int {\n  try {\n    return 1\n  } finally {\n    Console.WriteLine(\"after return\")\n  }\n}\nfunction Parse(t: String) Int throws {\n  try {\n    return Int.Parse(t)\n  } finally {\n    Console.WriteLine(\"after throw\")\n  }\n}\nfor i in 0..3 {\n  try {\n    if i == 1 { continue }\n    if i == 2 { break }\n  } finally {\n    Console.WriteLine(\"round {i}\")\n  }\n}\nConsole.WriteLine(Early())\nConsole.WriteLine(try Parse(\"x\"))\n";
     assert_eq!(
         run(source),
-        "round 0\nround 1\nround 2\nafter return\n1\nafter Try\n(null, invalid integer \"x\")\n"
+        "round 0\nround 1\nround 2\nafter return\n1\nafter throw\n(null, \"x\" is not an Int)\n"
     );
 }
 
@@ -207,19 +207,19 @@ fn throw_alone_keeps_the_trace_and_throw_e_starts_a_new_one() {
 
 #[test]
 fn the_try_expression_gives_a_result_of_every_shape() {
-    let source = "function Pair(k: Int) (Int, String) throws {\n  if k == 0 { throw new Error(\"none\") }\n  return k, \"x\"\n}\nfunction Save(ok: Bool) throws {\n  if !ok { throw new Error(\"disk\") }\n}\nfunction Parse(t: String) (Int, Error) throws {\n  if t == \"\" { throw new Error(\"empty\") }\n  return Int.Parse(t)\n}\nConsole.WriteLine(try Pair(1))\nConsole.WriteLine(try Pair(0))\nConsole.WriteLine(try Save(true))\nConsole.WriteLine(try Save(false))\nConsole.WriteLine(try Parse(\"7\"))\nConsole.WriteLine(try Parse(\"x\"))\nConsole.WriteLine(try Parse(\"\"))\nvar f: Float = (try 3).OrElse(0)\nConsole.WriteLine(f)\n";
+    let source = "function Pair(k: Int) (Int, String) throws {\n  if k == 0 { throw new Error(\"none\") }\n  return k, \"x\"\n}\nfunction Save(ok: Bool) throws {\n  if !ok { throw new Error(\"disk\") }\n}\nfunction Parse(t: String) Int throws {\n  if t == \"\" { throw new Error(\"empty\") }\n  return Int.Parse(t)\n}\nConsole.WriteLine(try Pair(1))\nConsole.WriteLine(try Pair(0))\nConsole.WriteLine(try Save(true))\nConsole.WriteLine(try Save(false))\nConsole.WriteLine(try Parse(\"7\"))\nConsole.WriteLine(try Parse(\"x\"))\nConsole.WriteLine(try Parse(\"\"))\nvar r = try Parse(\"8\")\nConsole.WriteLine(try r)\nvar f: Float = (try 3).OrElse(0)\nConsole.WriteLine(f)\n";
     assert_eq!(
         run(source),
-        "(1, \"x\", null)\n(null, null, none)\nnull\ndisk\n(7, null)\n(null, invalid integer \"x\")\n(null, empty)\n3.0\n"
+        "(1, \"x\", null)\n(null, null, none)\nnull\ndisk\n(7, null)\n(null, \"x\" is not an Int)\n(null, empty)\n(8, null)\n3.0\n"
     );
 }
 
 #[test]
 fn or_throw_wraps_the_error_of_the_result() {
-    let source = "try {\n  Int.Parse(\"x\").OrThrow(\"reading\")\n} catch (e: Error) {\n  Console.WriteLine(e)\n  Console.WriteLine(e.Inner)\n}\nConsole.WriteLine(Int.Parse(\"5\").OrThrow(\"no\"))\n";
+    let source = "try {\n  (try Int.Parse(\"x\")).OrThrow(\"reading\")\n} catch (e: Error) {\n  Console.WriteLine(e)\n  Console.WriteLine(e.Inner)\n  Console.WriteLine(typeof(e.Inner).Name)\n}\nConsole.WriteLine((try Int.Parse(\"5\")).OrThrow(\"no\"))\n";
     assert_eq!(
         run(source),
-        "reading: invalid integer \"x\"\ninvalid integer \"x\"\n5\n"
+        "reading: \"x\" is not an Int\n\"x\" is not an Int\nFormatError\n5\n"
     );
 }
 
@@ -296,15 +296,40 @@ fn each_round_of_a_loop_has_its_own_variable() {
 }
 
 #[test]
-fn recursion_and_try_in_a_lambda_that_writes_its_result() {
-    let source = "function Fact(n: Int) Int {\n  if n <= 1 { return 1 }\n  return n * Fact(n - 1)\n}\nvar half = (n: Int) (Int, Error) => {\n  var x = Int.Parse(\"{n}\").Try()\n  return x / 2, null\n}\nConsole.WriteLine(\"{Fact(10)} {half(9).OrElse(0)}\")\n";
+fn recursion_and_a_lambda_that_throws() {
+    let source = "function Fact(n: Int) Int {\n  if n <= 1 { return 1 }\n  return n * Fact(n - 1)\n}\nvar half = (n: Int) Int throws => Int.Parse(\"{n}\") / 2\nConsole.WriteLine(\"{Fact(10)} {(try half(9)).OrElse(0)}\")\n";
     assert_eq!(run(source), "3628800 4\n");
 }
 
 #[test]
-fn a_try_returns_every_value_position_as_null() {
-    let source = "function Pair(t: String) (Int, Int, Error) {\n  var n = Int.Parse(t).Try()\n  return n, n, null\n}\nConsole.WriteLine(Pair(\"x\"))\nConsole.WriteLine(Pair(\"2\").OrElse((0, 0)))\n";
-    assert_eq!(run(source), "(null, null, invalid integer \"x\")\n(2, 2)\n");
+fn a_try_gives_null_in_every_value_position() {
+    let source = "function Pair(t: String) (Int, Int) throws {\n  var n = Int.Parse(t)\n  return n, n\n}\nConsole.WriteLine(try Pair(\"x\"))\nConsole.WriteLine((try Pair(\"2\")).OrElse((0, 0)))\nvar a, b, err = try Pair(\"y\")\nif err != null { Console.WriteLine(err) }\n";
+    assert_eq!(
+        run(source),
+        "(null, null, \"x\" is not an Int)\n(2, 2)\n\"y\" is not an Int\n"
+    );
+}
+
+/// The `Parse` of `IParsable<T>` reached through a type parameter: a
+/// class of the program, the library's numbers, `Bool` and `Char`, from a
+/// generic function, a lambda and a generic class.
+#[test]
+fn a_static_interface_method_runs_on_the_type_argument() {
+    let source = "class Version : IParsable<Version> {\n  public major: Int\n  public new(major: Int) { this.major = major }\n  public static function Parse(text: String) Version throws {\n    return new Version(Int.Parse(text))\n  }\n  public override function ToString() String { return \"v{major}\" }\n}\nfunction Read<T>(text: String) T throws where T : IParsable<T> {\n  return T.Parse(text)\n}\nfunction ReadAll<T>(lines: List<String>) List<T> throws where T : IParsable<T> {\n  return lines.Map(line => T.Parse(line))\n}\nclass Reader<T> where T : IParsable<T> {\n  public function Read(text: String) T throws { return T.Parse(text) }\n}\nfunction Twice<T>(text: String) T throws where T : IParsable<T> {\n  var parse = T.Parse\n  return Read<T>(text)\n}\nConsole.WriteLine(Read<Version>(\"3\"))\nConsole.WriteLine(Read<Int>(\"-42\") + 1)\nConsole.WriteLine(ReadAll<Byte>([\"1\", \"255\"]))\nConsole.WriteLine(new Reader<Bool>().Read(\"false\"))\nConsole.WriteLine(Twice<Char>(\"x\"))\nConsole.WriteLine(Twice<Float32>(\"1.5\"))\nConsole.WriteLine(try Read<Version>(\"v4\"))\n";
+    assert_eq!(
+        run(source),
+        "v3\n-41\n[1, 255]\nfalse\nx\n1.5\n(null, \"v4\" is not an Int)\n"
+    );
+}
+
+/// What each `Parse` reads (spec chapter 13), and nothing more.
+#[test]
+fn parse_reads_exactly_its_text() {
+    let source = "Console.WriteLine(Int.Parse(\"+7\"))\nConsole.WriteLine(Int.Parse(\"-9223372036854775808\"))\nConsole.WriteLine(UInt64.Parse(\"18446744073709551615\"))\nConsole.WriteLine(Float.Parse(\"-2.5E-1\"))\nConsole.WriteLine(Float.Parse(\"7\"))\nConsole.WriteLine(Float.Parse(\"-Infinity\"))\nConsole.WriteLine(Float.Parse(\"NaN\"))\nConsole.WriteLine(Float.Parse(\"1e-400\"))\nConsole.WriteLine(Bool.Parse(\"true\"))\nConsole.WriteLine(Char.Parse(\"ñ\"))\nfor text in [\" 1\", \"1_000\", \"0x10\", \"\", \"-\", \"1.5\", \"+-1\"] {\n  var n, err = try Int.Parse(text)\n  Console.WriteLine(err)\n}\nfor text in [\".5\", \"5.\", \"1e\", \"inf\", \"nan\", \"+Infinity\"] {\n  var n, err = try Float.Parse(text)\n  Console.WriteLine(err)\n}\n";
+    assert_eq!(
+        run(source),
+        "7\n-9223372036854775808\n18446744073709551615\n-0.25\n7.0\n-Infinity\nNaN\n0.0\ntrue\nñ\n\" 1\" is not an Int\n\"1_000\" is not an Int\n\"0x10\" is not an Int\n\"\" is not an Int\n\"-\" is not an Int\n\"1.5\" is not an Int\n\"+-1\" is not an Int\n\".5\" is not a Float\n\"5.\" is not a Float\n\"1e\" is not a Float\n\"inf\" is not a Float\n\"nan\" is not a Float\n\"+Infinity\" is not a Float\n"
+    );
 }
 
 #[test]
@@ -372,10 +397,82 @@ fn overloaded_constructors_run_the_one_chosen() {
 fn every_built_in_exception_is_the_one_the_spec_lists() {
     let cases: &[(&str, &str, &str, (usize, usize))] = &[
         (
-            "var n, e = Int.Parse(\"x\")\nInt.Parse(\"x\").OrThrow(\"bad\")\n",
+            "var n, e = try Int.Parse(\"x\")\n(try Int.Parse(\"x\")).OrThrow(\"bad\")\n",
             "Error",
-            "bad: invalid integer \"x\"",
-            (2, 16),
+            "bad: \"x\" is not an Int",
+            (2, 22),
+        ),
+        (
+            "var n = Int.Parse(\"x1\")\n",
+            "FormatError",
+            "\"x1\" is not an Int",
+            (1, 13),
+        ),
+        (
+            "var n = Int.Parse(\"9223372036854775808\")\n",
+            "ConversionError",
+            "\"9223372036854775808\" does not fit in an Int",
+            (1, 13),
+        ),
+        (
+            "var n = Int64.Parse(\"99999999999999999999999999999999999999999\")\n",
+            "ConversionError",
+            "\"99999999999999999999999999999999999999999\" does not fit in an Int",
+            (1, 15),
+        ),
+        (
+            "var n = UInt8.Parse(\"-1\")\n",
+            "ConversionError",
+            "\"-1\" does not fit in a Byte",
+            (1, 15),
+        ),
+        (
+            "var n = Int32.Parse(\"2.0\")\n",
+            "FormatError",
+            "\"2.0\" is not an Int32",
+            (1, 15),
+        ),
+        (
+            "var x = Float.Parse(\"1e400\")\n",
+            "ConversionError",
+            "\"1e400\" does not fit in a Float",
+            (1, 15),
+        ),
+        (
+            "var x = Float32.Parse(\"1e39\")\n",
+            "ConversionError",
+            "\"1e39\" does not fit in a Float32",
+            (1, 17),
+        ),
+        (
+            "var x = Float64.Parse(\"one\")\n",
+            "FormatError",
+            "\"one\" is not a Float",
+            (1, 17),
+        ),
+        (
+            "var b = Bool.Parse(\"True\")\n",
+            "FormatError",
+            "\"True\" is not a Bool",
+            (1, 14),
+        ),
+        (
+            "var c = Char.Parse(\"ab\")\n",
+            "FormatError",
+            "\"ab\" is not a Char",
+            (1, 14),
+        ),
+        (
+            "var c = Char.FromCode(55296)\n",
+            "ConversionError",
+            "55296 is not the code of a character",
+            (1, 14),
+        ),
+        (
+            "enum Color { Red, Green }\nvar c = Color.FromInt(7)\n",
+            "ConversionError",
+            "no value of Color has the number 7",
+            (2, 15),
         ),
         ("throw new Error(\"stop\")\n", "Error", "stop", (1, 1)),
         (
@@ -545,9 +642,10 @@ fn a_class_derived_from_error_is_thrown_and_caught_by_its_bases() {
 
 #[test]
 fn a_class_derived_from_error_is_an_error_everywhere() {
-    // In a result, with `.OrThrow`, `.Try()` and a `try` expression, and
-    // as an uncaught exception named by its class.
-    let source = format!("{CONFIG}function Save() Error {{\n  return new ConfigError(\"s\", \"read-only\")\n}}\nvar wrapped = try Save().OrThrow(\"saving\")\nConsole.WriteLine(\"{{wrapped}} | {{Save()}}\")\nfunction Again() Error {{\n  Save().Try()\n  return null\n}}\nConsole.WriteLine(Again())\nthrow new MissingKeyError(\"a\", \"b\")\n");
+    // Thrown and taken by a `try` expression, wrapped by `.OrThrow`,
+    // thrown again with `throw err`, and as an uncaught exception named by
+    // its class.
+    let source = format!("{CONFIG}function Save() throws {{\n  throw new ConfigError(\"s\", \"read-only\")\n}}\nvar wrapped = try (try Save()).OrThrow(\"saving\")\nConsole.WriteLine(\"{{wrapped}} | {{try Save()}}\")\nfunction Again() throws {{\n  var err = try Save()\n  if err != null {{ throw err }}\n}}\nConsole.WriteLine(try Again())\nthrow new MissingKeyError(\"a\", \"b\")\n");
     let (out, failure, _) = run_with(&source, Options::default());
     assert_eq!(out, "saving: s: read-only | s: read-only\ns: read-only\n");
     let Some(Failure::Uncaught { class, message, .. }) = failure else {

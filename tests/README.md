@@ -30,12 +30,21 @@ It then checks three things:
 ## The tests today
 
 Programs `01` to `08` were written while the language was designed, and their
-expected output follows the spec.
+expected output follows the spec. `04` to `06` were rewritten when Bazz
+moved to one failure model (spec chapter 9).
 
-- `01` to `04`, `06` and `07` run and print.
-- `05-try-orelse-orthrow` prints five lines, then throws on purpose at
-  line 29 with `.OrThrow`, and nothing catches it. Its `.err` holds the
-  uncaught exception and its stack trace.
+- `01` to `03` and `07` run and print.
+- `04-errors` runs and prints: a function marked `throws` that throws,
+  handled with `try` and `catch` by class, received as a value with the
+  `try` expression, passed on with `throw err`, a result kept whole, and
+  Errors kept in a List as ordinary values.
+- `05-try-orelse-orthrow` prints five lines with `OrElse`, `MapError` and
+  `OrThrow`, then throws on purpose at line 30 with `.OrThrow`, and
+  nothing catches it. Its `.err` holds the uncaught exception and its
+  stack trace.
+- `06-throwing-constructor` runs and prints: a constructor marked
+  `throws`, a derived constructor whose base can throw, and both taken by
+  the `try` expression.
 - `08-compile-checks` is broken on purpose. It prints nothing; its `.err`
   holds eight diagnostics in the [STYLE.md](../STYLE.md#the-format) format.
 - `09-type-checks` is broken on purpose: nullable types, numbers, `const`,
@@ -62,7 +71,7 @@ expected output follows the spec.
 - `14-exceptions` runs and prints: a built-in exception caught by its
   class, `catch (e: Error)` taking every class, `finally` on a normal and
   on an exceptional way out, deferred calls while an exception unwinds,
-  `throw` alone, the `try` expression and `.Try()` on its result, and
+  `throw` alone, the `try` expression and `throw err` after it, and
   `.OrThrow` with its `Inner`.
 - `15-uncaught-exception` prints, then throws an `IndexError` nobody
   catches, through a lambda that `Map` calls: the deferred call and the
@@ -83,6 +92,11 @@ expected output follows the spec.
   `break` in a lambda (E0079), a script variable with no value read from
   a function, a `base(...)` that leaves an auto property of the base
   unset (E0013), and code after a `return` (W0012).
+- `20-static-interface-members` runs and prints: a class that implements
+  `IParsable<T>` with a static `Parse`, a generic function and a generic
+  class that call `T.Parse`, run with that class, `Int`, `Byte`,
+  `Float`, `Bool`, `Char` and `Int32`, and the `FormatError` and
+  `ConversionError` of the library's `Parse`, word for word.
 
 Diagnostics are printed in source order, errors and warnings mixed, with a
 blank line between two diagnostics. The `.err` files of `08` to `11`,

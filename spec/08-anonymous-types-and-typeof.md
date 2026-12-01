@@ -103,7 +103,7 @@ A `Type` has these members:
 |--------|-------|
 | `Name` | the type as text: `"Point"`, `"{ name: String, age: Int }"` |
 | `Fields` | the field names, in order: `["x", "y"]` |
-| `Base` | the base class, as a `Type?`: `Error` for a built-in exception class such as `IndexError` ([chapter 10](10-exceptions.md#the-error-classes)); `Object` for a class that names none and for every other type that is not a class; `null` only for `Object` itself, the root of every type ([chapter 3](03-types.md#object)) |
+| `Base` | the base class, as a `Type?`: `Error` for a built-in exception class such as `IndexError` ([chapter 9](09-errors.md#the-error-classes)); `Object` for a class that names none and for every other type that is not a class; `null` only for `Object` itself, the root of every type ([chapter 3](03-types.md#object)) |
 
 ```bazz
 Console.WriteLine("Point fields: {typeof(p).Fields}")  // Point fields: ["x", "y"]

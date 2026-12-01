@@ -284,9 +284,9 @@ compare with `<`, `<=`, `>` and `>=` by their numbers, their *code
 points*: `c >= 'a' && c <= 'z'` is a small Latin letter. There is no
 arithmetic on Chars; `c.Code + 1` works on the number. Its text is
 `c.ToString()`. Its number is `c.Code`, an Int, and `Char.FromCode(n)`
-goes the other way. Not every Int is a character, so `FromCode` returns a
-result, `(Char, Error)`, with an Error for a number that is not a Unicode
-scalar value ([chapter 9](09-errors.md)). The other members are in
+goes the other way. Not every Int is a character, so `FromCode` is marked
+`throws`, and throws a `ConversionError` for a number that is not a
+Unicode scalar value ([chapter 9](09-errors.md)). The other members are in
 [chapter 13](13-the-bazzulto-namespace.md#char).
 
 ## Range
@@ -395,26 +395,20 @@ prints as `null`.
 
 ### Errors and null
 
-[Errors as values](09-errors.md) use `null` for "no error". In a result type
-such as `(Int, Error)`, the Error position is nullable: you write
-`(Int, Error)`, and it means `(Int, Error?)`. A function returns `null`
-there when it succeeds:
+An `Error` is a class like any other: a plain `Error` is never null, and an
+`Error?` may be. The one place the language makes an Error nullable for
+you is a [result](09-errors.md#the-try-expression), what a `try`
+expression gives: its Error is `null` when nothing failed.
 
 ```bazz
-function Divide(a: Int, b: Int) (Int, Error) {
-  if b == 0 { return 0, new Error("division by zero") }
-  return a / b, null
-}
-
-var q, err = Divide(10, 2)      // err is an Error?
+var q, err = try Divide(10, 2)      // err is an Error?
 if err != null {
-  Console.WriteLine(err.Message)  // narrowed: err is an Error here
+  Console.WriteLine(err.Message)    // narrowed: err is an Error here
 }
 ```
 
-`new Error("...")` itself gives a plain `Error`, which is never null. The value
-next to the Error, `q` here, is usable only where `err` is known to be `null`
-([chapter 9](09-errors.md#check-the-error-before-you-use-the-value)).
+The value next to the Error, `q` here, is usable only where `err` is known
+to be `null` ([chapter 9](09-errors.md#check-the-error-before-you-use-the-value)).
 
 ## How inference works
 

@@ -125,7 +125,7 @@ pub struct Function {
     pub parameters: Vec<Parameter>,
     /// What comes after the parameters, Go style: `None` for nothing, a type
     /// for one value, and a `TypeKind::Tuple` for several, as in
-    /// `(Int, Error)`. Several results are a tuple type (spec chapter 9).
+    /// `(Int, Int)`. Several results are a tuple type (spec chapter 4).
     pub result: Option<Type>,
     /// The word `throws` after the result: the function can throw an
     /// exception to its caller (spec chapter 10).
@@ -205,16 +205,13 @@ pub struct Field {
     pub span: Span,
 }
 
-/// `new(path: String) Error { ... }`.
+/// `new(path: String) throws { ... }`. A constructor has no result: one
+/// that can fail throws (spec chapter 6).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Constructor {
     pub doc: Option<Doc>,
     pub visibility: Option<Visibility>,
     pub parameters: Vec<Parameter>,
-    /// `Some` for a constructor that can fail. The spec allows only `Error`
-    /// here; the parser keeps whatever type was written and the checker
-    /// says so if it is not `Error`.
-    pub result: Option<Type>,
     /// `new(path: String) throws { ... }`: the constructor can throw.
     pub throws: Option<Span>,
     pub body: Block,
@@ -354,7 +351,7 @@ pub struct Statement {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum StatementKind {
-    /// `var x`, `var x: Int = 1`, or `var q, err = Divide(10, 2)`.
+    /// `var x`, `var x: Int = 1`, or `var q, err = try Divide(10, 2)`.
     /// Destructuring (several names) always has a value and never a type.
     /// `_` is an ordinary name here; the checker treats it as a discard.
     Var {
@@ -529,7 +526,7 @@ pub enum ExpressionKind {
     /// written (spec chapter 8).
     TypeName(Type),
     /// `try a / b`: the value of the expression, or the exception it
-    /// threw, as a result `(T, Error)` (spec chapter 10). It reaches as far
+    /// threw, as a result `(T, Error)` (spec chapter 9). It reaches as far
     /// right as an expression goes, so `try a / b` is `try (a / b)`.
     Try(Box<Expression>),
     /// `color switch { Color.Red => "r", _ => "?" }`.

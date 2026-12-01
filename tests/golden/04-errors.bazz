@@ -1,0 +1,55 @@
+// One way to fail: a function that can fail throws an Error, and is
+// marked `throws`. Its caller catches it, or takes it as a value with
+// the `try` expression.
+function ParsePort(text: String) Int throws {
+  var n = Int.Parse(text)        // throws if text is not a number
+  if n > 65535 {
+    throw new Error("port {n} out of range")
+  }
+  return n
+}
+
+// Handle it with try and catch: the first catch that fits takes it.
+for text in ["8080", "http", "70000"] {
+  try {
+    var p = ParsePort(text)
+    Console.WriteLine("port {p}")
+  } catch (e: FormatError) {
+    Console.WriteLine("not a number: {e.Message}")
+  } catch (e: Error) {
+    Console.WriteLine("failed: {e.Message}")
+  }
+}
+
+// Or receive it as a value: the Error is null when nothing failed.
+var p, err = try ParsePort("443")
+if err != null {
+  Console.WriteLine("failed: {err}")
+} else {
+  Console.WriteLine("port {p}")
+}
+
+// Pass it on with `throw err`, from a function marked `throws`.
+function Connect(host: String, portText: String) String throws {
+  var port, portErr = try ParsePort(portText)
+  if portErr != null {
+    Console.WriteLine("Connect gives up: {portErr}")
+    throw portErr
+  }
+  return "connected to {host}:{port}"
+}
+var line, connectErr = try Connect("bazzulto.local", "99999")
+Console.WriteLine("connectErr = {connectErr}")
+
+// A result keeps its parts, and an Error is an object like any other.
+var r = try ParsePort("22")
+Console.WriteLine("raw result: {r}")
+var saved: List<Error> = []
+for text in ["1", "x", "70000"] {
+  var _, e = try ParsePort(text)
+  if e != null { saved.Add(e) }
+}
+Console.WriteLine("{saved.Length} errors kept, the last: {saved[1]}")
+
+_ = try ParsePort("0")   // discarded on purpose with _
+Console.WriteLine("done")

@@ -168,8 +168,8 @@ fn new_objects() {
         "(new Bazzulto.Net.Stream (string \"x\"))"
     );
     assert_eq!(
-        tree("new File(path).Try()"),
-        "(call (. (new File path) Try))"
+        tree("new File(path).Size()"),
+        "(call (. (new File path) Size))"
     );
 }
 

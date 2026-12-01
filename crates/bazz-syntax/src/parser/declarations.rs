@@ -244,6 +244,7 @@ impl<'source> Parser<'source> {
 
     /// interface = modifiers "interface" name [ type-parameters ] [ bases ]
     ///             { constraint } "{" { signature | property } "}"
+    /// signature = [ visibility ] [ "static" ] "function" name ...
     fn interface(&mut self, modifiers: Modifiers, start: Span) -> Interface {
         self.check_modifiers(
             &modifiers,
@@ -278,11 +279,15 @@ impl<'source> Parser<'source> {
                         continue;
                     }
                 };
+                // A static method is a promise about the class itself, such
+                // as `static function Parse(text: String) T throws` (spec
+                // chapter 6, "Static methods in interfaces").
                 self.check_modifiers(
                     &member_modifiers,
                     Allowed {
                         what,
                         visibility: true,
+                        is_static: what == "an interface method",
                         ..Allowed::NOTHING
                     },
                 );

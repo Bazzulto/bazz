@@ -371,7 +371,7 @@ impl<'source> Parser<'source> {
         );
     }
 
-    /// constructor = "new" parameters [ type ] [ "throws" ] block
+    /// constructor = "new" parameters [ "throws" ] block
     fn constructor(&mut self, modifiers: &Modifiers, start: Span) -> Constructor {
         self.check_modifiers(
             modifiers,
@@ -384,10 +384,7 @@ impl<'source> Parser<'source> {
         let doc = self.take_doc(start);
         self.advance();
         let parameters = self.parameters();
-        let result = match self.peek_kind() {
-            TokenKind::LeftBrace | TokenKind::Keyword(Keyword::Throws) => None,
-            _ => Some(self.ty()),
-        };
+        self.constructor_result();
         let throws = self
             .eat(TokenKind::Keyword(Keyword::Throws))
             .map(|token| token.span);
@@ -396,10 +393,27 @@ impl<'source> Parser<'source> {
             doc,
             visibility: modifiers.visibility,
             parameters,
-            result,
             throws,
             body,
             span: self.span_from(start),
         }
+    }
+
+    /// A constructor has no result: it builds its object, or it throws.
+    /// A type written after its parameters, such as the `Error` a
+    /// constructor that could fail once returned, is E0050 with that fix;
+    /// the type is read and dropped, so the body still parses.
+    fn constructor_result(&mut self) {
+        if matches!(
+            self.peek_kind(),
+            TokenKind::LeftBrace | TokenKind::Keyword(Keyword::Throws)
+        ) {
+            return;
+        }
+        self.expected(
+            "`{` or `throws`",
+            "a constructor has no result; one that can fail is marked `throws` and throws: `new(path: String) throws { ... }`",
+        );
+        self.ty();
     }
 }

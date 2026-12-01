@@ -39,7 +39,7 @@ fn an_enum_value_is_an_int_known_at_compile_time() {
     assert_eq!(script_codes("enum Door { Open = 1, Closed = 2 }\n"), OK);
     assert_eq!(script_codes("enum Door { Open = \"o\" }\n"), ["E0043"]);
     assert_eq!(
-        script_codes("enum Door { Open = Int.Parse(\"1\").OrElse(1) }\n"),
+        script_codes("enum Door { Open = (try Int.Parse(\"1\")).OrElse(1) }\n"),
         ["E0033"]
     );
 }
@@ -172,10 +172,17 @@ fn values_may_share_numbers_and_from_int_finds_one() {
         script_codes("enum Level { Low = 1, Minimum = 1, High }\n"),
         OK
     );
+    // FromInt throws a ConversionError for a number no value has.
     let source =
-        with_color("var c, err = Color.FromInt(5)\nvar d = Color.FromInt(1).OrElse(Color.Red)");
+        with_color("var c = Color.FromInt(5)\nvar d = (try Color.FromInt(1)).OrElse(Color.Red)");
     assert_eq!(script_codes(&source), OK);
-    assert_eq!(type_of(&source, "Color.FromInt(5)"), "(Color, Error)");
+    assert_eq!(type_of(&source, "Color.FromInt(5)"), "Color");
+    assert_eq!(
+        script_codes(&with_color(
+            "function Pick() Color {\n  return Color.FromInt(5)\n}"
+        )),
+        ["E0071"]
+    );
     assert_eq!(
         script_codes(&with_color("var c = Color.FromInt(\"5\")")),
         ["E0043"]

@@ -1,0 +1,11 @@
+[v1.2, v10.0]
+[7, -3]
+[0, 255]
+[0.5, 2000.0]
+[true, false]
+['a', 'z']
+retries = 3
+retries: FormatError: "three" is not an Int32
+level: ConversionError: "300" does not fit in a Byte
+kernel: FormatError: "6" is not a version
+kernel: FormatError: "x" is not an Int

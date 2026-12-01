@@ -3,14 +3,14 @@
 Here is a complete Bazz program:
 
 ```bazz
-function Divide(a: Int, b: Int) (Int, Error) {
+function Divide(a: Int, b: Int) Int throws {
   if b == 0 {
-    return 0, new Error("division by zero")
+    throw new Error("division by zero")
   }
-  return a / b, null
+  return a / b
 }
 
-var q, err = Divide(10, 2)
+var q, err = try Divide(10, 2)
 if err != null {
   Console.WriteLine("failed: {err}")
 } else {
@@ -20,7 +20,8 @@ if err != null {
 
 It prints `10 / 2 = 5`. In a few lines you can already see most of what makes
 Bazz itself: braces for blocks, no semicolons, types written after names, the
-return types after the parameters, and errors returned as ordinary values.
+return types after the parameters, failures marked in the signature with
+`throws`, and the `try` expression that hands you a failure as a value.
 
 ## Why Bazz exists
 
@@ -32,8 +33,11 @@ usual.
 
 Bazz takes ideas from two languages:
 
-- From **Go**: simplicity, fast compiles, errors as values, `defer`, return
-  types after the parameters, optional semicolons.
+- From **Go**: simplicity, fast compiles, `defer`, return types after the
+  parameters, optional semicolons, and a failure you can hold as a value
+  and check with `if err != null`.
+- From **Swift**: one way to fail, `throw`, with `throws` in the
+  signature and `try` to take the failure as a value.
 - From **C#** and **Kotlin**: classes with inheritance, interfaces, structs,
   enums, properties, overloading, `readonly` and `const`, generics, lambdas
   and list pipelines such as `.Filter(...).Map(...)`.
@@ -52,13 +56,11 @@ Each decision has a reason. The chapters give the details.
   may be, and the compiler makes you check before you use it.
 - **Generics.** A `Box<T>` or a `Max<T>` is written once and type-checked
   for every type it is used with.
-- **Errors are values.** A function that can fail in a way you expect says
-  so in its return type, and the compiler does not let you ignore the
-  Error. You can see every place a program can fail.
-- **Exceptions for the rest.** A bug, such as an index out of range, or
-  code that cannot go on throws the same `Error` as an exception, which
-  `try` and `catch` can take. A function that can throw says so with
-  `throws`, so exceptions stay visible in signatures too.
+- **One way to fail.** Code that cannot go on throws an `Error`. A
+  function that can throw says so with `throws`, and its caller handles
+  the Error with `try` and `catch`, receives it as a value with the `try`
+  expression, or passes it on. The compiler checks that every Error is
+  dealt with somewhere, so you can see every place a program can fail.
 - **A garbage collector.** You do not free memory by hand. This keeps the
   language small and lets the focus stay on types and compilers.
 - **Namespaces, not files.** You import `Shapes`, not a path. Files

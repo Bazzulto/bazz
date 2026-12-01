@@ -35,7 +35,7 @@ fn a(name: &str) -> String {
 
 /// The message of the Error `.OrThrow(message)` throws, on a result that
 /// holds an Error: an `Error`, not a built-in class, so it is not a
-/// `Fault`.
+/// `Fault`. `error` is the text of the Error it wraps.
 pub(crate) fn or_throw(message: &str, error: &str) -> String {
     format!("{message}: {error}")
 }
@@ -64,6 +64,30 @@ pub(crate) fn conversion(value: &str, target: &str) -> Fault {
     fault(
         BuiltinError::Conversion,
         format!("{value} does not fit in {}", a(target)),
+    )
+}
+
+/// `Int.Parse(text)`, or another `Parse` of `IParsable<T>`, given a text
+/// that is not written the way that type is: `"http"` for an Int. `text`
+/// is shown with its quotes, as inside a List.
+pub(crate) fn not_parsable(text: &str, ty: &str) -> Fault {
+    fault(BuiltinError::Format, format!("{text} is not {}", a(ty)))
+}
+
+/// `Char.FromCode(code)` with a number that is not the code of a Unicode
+/// character: negative, too large, or a surrogate.
+pub(crate) fn not_a_character_code(code: i64) -> Fault {
+    fault(
+        BuiltinError::Conversion,
+        format!("{code} is not the code of a character"),
+    )
+}
+
+/// `Color.FromInt(number)` where no value of the enum has that number.
+pub(crate) fn no_enum_value(enumeration: &str, number: i64) -> Fault {
+    fault(
+        BuiltinError::Conversion,
+        format!("no value of {enumeration} has the number {number}"),
     )
 }
 

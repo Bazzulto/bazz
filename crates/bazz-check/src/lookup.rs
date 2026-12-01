@@ -405,11 +405,10 @@ impl Walker<'_> {
     /// and the result is stored in `Program::written_types` under the
     /// type's span, for phase C.
     ///
-    /// Two rules of the spec are applied here, once for every type: the
-    /// Error of a result is nullable (`(Int, Error)` means `(Int, Error?)`,
-    /// and so does the `Error` result of a function type), and a generic
-    /// type needs exactly as many type arguments as it has parameters
-    /// (E0044).
+    /// One rule of the spec is applied here, once for every type: a
+    /// generic type needs exactly as many type arguments as it has
+    /// parameters (E0044). A type means what it says: `(Int, Error)` is a
+    /// tuple whose Error is never null, as for any class.
     pub(crate) fn lower(&mut self, ty: &ast::Type) -> TypeId {
         let id = match &ty.kind {
             TypeKind::Named { path, arguments } => {
@@ -429,9 +428,7 @@ impl Walker<'_> {
             }
             TypeKind::Tuple(elements) => {
                 let elements = elements.iter().map(|element| self.lower(element)).collect();
-                let types = &mut self.context.program.types;
-                let tuple = types.intern(Type::Tuple(elements));
-                types.result(tuple)
+                self.context.program.types.intern(Type::Tuple(elements))
             }
             TypeKind::Function {
                 parameters,
@@ -444,7 +441,6 @@ impl Walker<'_> {
                     .collect();
                 let result = self.lower(result);
                 let types = &mut self.context.program.types;
-                let result = types.result(result);
                 types.intern(Type::Function {
                     parameters,
                     result,

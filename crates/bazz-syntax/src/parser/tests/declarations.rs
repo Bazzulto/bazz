@@ -69,10 +69,29 @@ public abstract class Shape : Base, IDescribable {
 }
 
 #[test]
-fn a_constructor_that_can_fail() {
+fn a_constructor_that_can_throw() {
     assert_eq!(
-        tree("class File {\n  public new(path: String) Error {\n    base(path).Try()\n  }\n}"),
-        "(class File (new public (path:String) Error (block (call (. (call base path) Try)))))"
+        tree("class File {\n  public new(path: String) throws {\n    base(path)\n  }\n}"),
+        "(class File (new public (path:String) throws (block (call base path))))"
+    );
+}
+
+#[test]
+fn a_constructor_has_no_result() {
+    // The type is read and dropped, so the body still parses.
+    let source = "class File {\n  public new(path: String) Error {\n    base(path)\n  }\n}";
+    assert_eq!(codes(source), vec!["E0050"]);
+    assert_eq!(
+        tree_anyway(source),
+        "(class File (new public (path:String) (block (call base path))))"
+    );
+}
+
+#[test]
+fn an_interface_may_declare_a_static_method() {
+    assert_eq!(
+        tree("interface IParsable<T> {\n  static function Parse(text: String) T throws\n}"),
+        "(interface IParsable<T> (function static Parse (text:String) T throws))"
     );
 }
 
@@ -258,7 +277,7 @@ error[E0053]: `readonly` does not apply to a method
         "class C {\n  static new() { }\n}",
         "interface I {\n  private function F()\n}",
         "interface I {\n  protected function F()\n}",
-        "interface I {\n  static function F()\n}",
+        "interface I {\n  static Count: Int { get; }\n}",
         "public var x = 1",
         "function F() {\n  public var x = 1\n}",
     ] {

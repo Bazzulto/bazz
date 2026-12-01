@@ -46,8 +46,11 @@ fn what_handles_an_exception() {
     let caught = "function Load() String {\n  try {\n    return Read(\"a\")\n  } catch (e: Error) {\n    return e.Message\n  }\n}\n";
     assert_eq!(with_read(caught), OK);
     // A `try` expression turns it into a value.
-    let value = "function Load() (String, Error) {\n  return try Read(\"a\")\n}\n";
+    let value = "function Load() String {\n  var text, err = try Read(\"a\")\n  if err != null { return \"\" }\n  return text\n}\n";
     assert_eq!(with_read(value), OK);
+    // A result is not a tuple: it cannot be returned as one.
+    let returned = "function Load() (String, Error?) {\n  return try Read(\"a\")\n}\n";
+    assert_eq!(with_read(returned), ["E0043"]);
 }
 
 #[test]
@@ -257,26 +260,25 @@ error[E0076]: `return` cannot leave a `finally` block
     assert_eq!(script_codes(jumps), ["E0076", "E0076"]);
     let inner_loop = "try {\n} finally {\n  for i in 0..3 {\n    if i == 1 { break }\n  }\n}\n";
     assert_eq!(script_codes(inner_loop), OK);
-    let try_call = "function P(t: String) (Int, Error) {\n  try {\n  } finally {\n    var n = Int.Parse(t).Try()\n  }\n  return 0, null\n}\n";
-    assert_eq!(script_codes(try_call), ["E0076"]);
 }
 
 #[test]
 fn the_try_expression_gives_a_result() {
-    let source = format!("{READ}function Pair() (Int, String) throws {{ return 1, \"a\" }}\nfunction Save() throws {{ }}\nfunction Parse(text: String) (Int, Error) {{ return 0, null }}\nvar a = 1\nvar b = 0\nvar q, err = try a / b\nvar r = try Read(\"x\")\nvar s = try Pair()\nvar v = try Save()\nvar u = try Parse(\"1\")\n");
+    let source = format!("{READ}function Pair() (Int, String) throws {{ return 1, \"a\" }}\nfunction Save() throws {{ }}\nvar a = 1\nvar b = 0\nvar q, err = try a / b\nvar r = try Read(\"x\")\nvar s = try Pair()\nvar v = try Save()\nvar u = try r\n");
     assert_eq!(script_codes(&source), OK);
     assert_eq!(type_of(&source, "try a / b"), "(Int, Error)");
     assert_eq!(type_of(&source, "try Read(\"x\")"), "(String, Error)");
     assert_eq!(type_of(&source, "try Pair()"), "(Int, String, Error)");
     assert_eq!(type_of(&source, "try Save()"), "Error?");
-    // A result stays a result: its Error is the one returned or thrown.
-    assert_eq!(type_of(&source, "try Parse(\"1\")"), "(Int, Error)");
+    // A result stays the same result: reading it cannot throw.
+    assert_eq!(type_of(&source, "try r"), "(String, Error)");
 }
 
 #[test]
 fn the_try_expression_is_a_result_like_any_other() {
-    // `.Try()` passes it on, the value waits for its Error to be checked.
-    let passed = "function Load() (String, Error) {\n  var text = (try Read(\"a\")).Try()\n  return text, null\n}\n";
+    // `throw err` passes it on, the value waits for its Error to be
+    // checked.
+    let passed = "function Load() String throws {\n  var text, err = try Read(\"a\")\n  if err != null { throw err }\n  return text\n}\n";
     assert_eq!(with_read(passed), OK);
     assert_eq!(with_read("var n = (try Read(\"a\")).OrElse(\"\")\n"), OK);
     assert_eq!(
@@ -335,9 +337,12 @@ fn a_try_statement_and_throw_leave_like_return() {
 
 #[test]
 fn or_throw_gives_the_value() {
-    let source = "var n = Int.Parse(\"4\").OrThrow(\"bad\")\n";
+    let source = "var n = (try Int.Parse(\"4\")).OrThrow(\"bad\")\n";
     assert_eq!(script_codes(source), OK);
-    assert_eq!(type_of(source, "Int.Parse(\"4\").OrThrow(\"bad\")"), "Int");
+    assert_eq!(
+        type_of(source, "(try Int.Parse(\"4\")).OrThrow(\"bad\")"),
+        "Int"
+    );
 }
 
 const CONFIG: &str = "class ConfigError : Error {\n  public readonly path: String\n  public new(path: String) {\n    base(\"bad config: {path}\")\n    this.path = path\n  }\n}\nclass SlotError : IndexError {\n  public new(slot: Int) { base(\"slot {slot}\") }\n}\n";
@@ -352,7 +357,7 @@ fn a_class_of_your_own_may_derive_from_error() {
     assert_eq!(script_codes(&source), OK);
     assert_eq!(type_of(&source, "e.Message"), "String");
     assert_eq!(type_of(&source, "e.Inner"), "Error?");
-    // It travels in a result as any Error does.
+    // It is a value like any Error: stored, returned, carried in a tuple.
     assert_eq!(
         with_config("function Load() (Int, Error) {\n  return 0, new ConfigError(\"x\")\n}\n"),
         OK

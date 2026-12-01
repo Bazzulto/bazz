@@ -92,13 +92,13 @@ stuck. Write each one as if you were sitting next to the person.
 ### The format
 
 ```text
-error[E0012]: the Error from Divide(...) is discarded
+error[E0012]: the Error from `try Divide(10, 0)` is discarded
   --> main.bazz:21:1
    |
-21 | Divide(10, 0)
-   | ^^^^^^^^^^^^^ this returns (Int, Error)
+21 | try Divide(10, 0)
+   | ^^^^^^^^^^^^^^^^^ this gives (Int, Error)
    |
-   = help: handle it, use .Try(), or write `_ = Divide(10, 0)`
+   = help: check it: `var value, err = try Divide(10, 0)`, or discard it on purpose: `_ = try Divide(10, 0)`
 ```
 
 Every diagnostic has four parts:
@@ -118,12 +118,12 @@ layout. Do not build diagnostic text by hand anywhere else.
 - **Use plain words.** "is read before it is assigned", not "definite
   assignment violation".
 - **Name the construct the person wrote**, in their spelling: `limit`,
-  `Divide(...)`, `var mystery`. Put code in backticks.
+  `try Divide(10, 0)`, `var mystery`. Put code in backticks.
 - **Never blame.** Describe the code, not the person. "`limit` is read
   before it is assigned", not "you forgot to assign `limit`" and never
   "illegal" or "invalid program".
 - **Start lowercase, end without a period.** The headline is one sentence.
-- **Keep the label short** and about the underlined code: "this returns
+- **Keep the label short** and about the underlined code: "this gives
   (Int, Error)".
 
 ### Writing the help line
@@ -184,10 +184,10 @@ checks them, so the compiler and the spec agree from the first day.
 | E0008 | an integer literal above the Int maximum, in any base, where no UInt64 is expected; or above the UInt64 maximum anywhere | [2](spec/02-lexical-structure.md) |
 | E0010 | a name is not defined where it is used | [4](spec/04-declarations.md) |
 | E0011 | `var x` has neither a type nor a value | [4](spec/04-declarations.md) |
-| E0012 | the Error of a call is discarded | [9](spec/09-errors.md) |
+| E0012 | the Error of a result is discarded: a `try` expression on a line of its own (until results were only made by `try`, also the Error of a call of a function that returned `(T, Error)`; that part is retired) | [9](spec/09-errors.md) |
 | E0013 | a variable is read before it is assigned (including a script variable with no value, read from a function or a class), or a constructor that `new` or `base(...)` runs can end with a field or an auto property still unset | [4](spec/04-declarations.md) |
 | E0014 | a readonly field is assigned outside its constructor | [6](spec/06-classes.md) |
-| E0015 | `.Try()` in a function whose last result is not Error, or in a lambda that does not write an Error result | [9](spec/09-errors.md) |
+| E0015 | retired: `.Try()` in a function whose last result is not Error, or in a lambda that does not write an Error result (`.Try()` is gone: a function passes an Error on by throwing it) | [9](spec/09-errors.md) |
 | E0016 | a field is added to an anonymous type after creation | [8](spec/08-anonymous-types-and-typeof.md) |
 | E0017 | `new dynamic {}` is used, but it is not available yet | [12](spec/12-roadmap.md) |
 | E0018 | a name is declared twice in the same scope, or two overloads (or two constructors) take the same parameter types | [4](spec/04-declarations.md) |
@@ -202,10 +202,10 @@ checks them, so the compiler and the spec agree from the first day.
 | E0031 | a member of a nullable value used without a null check | [3](spec/03-types.md) |
 | E0032 | a Float used where an Int is expected | [3](spec/03-types.md) |
 | E0033 | a `const` whose value is not known at compile time | [4](spec/04-declarations.md) |
-| E0034 | a type argument that does not meet its `where` constraint | [7](spec/07-generics.md) |
+| E0034 | a type argument that does not meet its `where` constraint, an interface for a type parameter whose constraint declares a static method included | [7](spec/07-generics.md) |
 | E0035 | a member used on a type parameter whose constraints do not provide it | [7](spec/07-generics.md) |
 | E0036 | `override` of a base method the derived class cannot see | [6](spec/06-classes.md) |
-| E0037 | a value of a result used before its Error is checked | [9](spec/09-errors.md) |
+| E0037 | a value of a result, what a `try` expression gives, used before its Error is checked (until results were only made by `try`, also the result of a call; that part is retired) | [9](spec/09-errors.md) |
 | E0038 | a generic constraint that is not an interface, such as a class or `Int` | [7](spec/07-generics.md) |
 | E0039 | a `static` field that is not `readonly` | [6](spec/06-classes.md) |
 | E0040 | an override that changes the visibility of the base method | [6](spec/06-classes.md) |
@@ -227,7 +227,7 @@ checks them, so the compiler and the spec agree from the first day.
 | E0056 | a method with the name of a base method, without `override` | [6](spec/06-classes.md) |
 | E0057 | a class that is not abstract leaves out an abstract method or a method of its interfaces | [6](spec/06-classes.md) |
 | E0058 | a method that implements an interface method with another visibility | [6](spec/06-classes.md) |
-| E0059 | a constructor that does not call `base(...)` when the base constructor needs arguments or can fail | [6](spec/06-classes.md) |
+| E0059 | a constructor that does not call `base(...)` when the base constructor needs arguments (until constructors stopped returning an Error, also when it could fail; that part is retired) | [6](spec/06-classes.md) |
 | E0060 | a namespace of your own that is `Bazzulto` or starts with `Bazzulto.` | [11](spec/11-namespaces-and-visibility.md) |
 | E0061 | a call that two overloads or more fit equally well | [4](spec/04-declarations.md) |
 | E0062 | a call that no overload fits | [4](spec/04-declarations.md) |
@@ -239,16 +239,17 @@ checks them, so the compiler and the spec agree from the first day.
 | E0068 | an object initializer leaves a field or an auto property with no value: no initial value, not set by the constructor on every path, not listed | [6](spec/06-classes.md) |
 | E0069 | in a format template known at compile time: a placeholder with no argument, or a brace that is not a placeholder, `{{` or `}}` | [5](spec/05-statements-and-expressions.md) |
 | E0070 | an accessor whose own visibility is not narrower than its property's | [6](spec/06-classes.md) |
-| E0071 | code that can throw where nothing handles the exception: a call of a `throws` function, or a `throw`, outside a `try` with `catch (e: Error)`, a `try` expression and a `throws` function | [10](spec/10-exceptions.md) |
+| E0071 | code that can throw where nothing handles the exception: a call of a `throws` function, a `throw` or an `.OrThrow(...)`, outside a `try` with `catch (e: Error)`, a `try` expression and a `throws` function | [10](spec/10-exceptions.md) |
 | E0072 | `throw` alone outside a `catch` block | [10](spec/10-exceptions.md) |
 | E0073 | a `catch` whose type is not `Error` or one of its classes, the library's or a class of the program | [10](spec/10-exceptions.md) |
 | E0074 | a `catch` that can never run: an earlier `catch` of the same class, or of a base of it | [10](spec/10-exceptions.md) |
 | E0075 | an override, or an interface implementation, marked `throws` where the method it replaces is not | [10](spec/10-exceptions.md) |
-| E0076 | `return`, `break`, `continue` or `.Try()` that would leave a `finally` block | [10](spec/10-exceptions.md) |
+| E0076 | `return`, `break` or `continue` that would leave a `finally` block (until `.Try()` was removed, also a `.Try()` there; that part is retired) | [10](spec/10-exceptions.md) |
 | E0077 | a `switch` on an open enum of the library with no `_` arm, even one that names every value the enum has now | [5](spec/05-statements-and-expressions.md), [13](spec/13-the-bazzulto-namespace.md) |
 | E0078 | a function, a lambda or a `get` with a result that can reach its closing `}` without returning | [4](spec/04-declarations.md) |
 | E0079 | `break` or `continue` outside a loop, or in a lambda inside one | [5](spec/05-statements-and-expressions.md) |
 | E0080 | `defer` in the script, outside every function | [5](spec/05-statements-and-expressions.md) |
+| E0081 | a static method of an interface called through the interface, which has no body to run | [6](spec/06-classes.md) |
 | W0001 | a file's namespace does not match its folder | [11](spec/11-namespaces-and-visibility.md) |
 | W0002 | an import is never used | [11](spec/11-namespaces-and-visibility.md) |
 | W0003 | `internal` on a top-level declaration, where it is already the default | [11](spec/11-namespaces-and-visibility.md) |

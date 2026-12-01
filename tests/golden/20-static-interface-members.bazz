@@ -1,0 +1,56 @@
+// Static methods in interfaces: IParsable<T> promises a static Parse,
+// which a generic calls through its type parameter, `T.Parse(text)`.
+// The numbers, Bool and Char implement it, and so can your classes.
+class Version : IParsable<Version> {
+  public readonly major: Int
+  public readonly minor: Int
+
+  public new(major: Int, minor: Int) {
+    this.major = major
+    this.minor = minor
+  }
+
+  public static function Parse(text: String) Version throws {
+    var parts = text.Split(".")
+    if parts.Length != 2 {
+      throw new FormatError("\"{text}\" is not a version")
+    }
+    return new Version(Int.Parse(parts[0]), Int.Parse(parts[1]))
+  }
+
+  public override function ToString() String { return "v{major}.{minor}" }
+}
+
+// One generic function reads any type that can be read from text.
+function ReadAll<T>(lines: List<String>) List<T> throws where T : IParsable<T> {
+  return lines.Map(line => T.Parse(line))
+}
+
+Console.WriteLine(ReadAll<Version>(["1.2", "10.0"]))
+Console.WriteLine(ReadAll<Int>(["7", "-3"]))
+Console.WriteLine(ReadAll<Byte>(["0", "255"]))
+Console.WriteLine(ReadAll<Float>(["0.5", "2e3"]))
+Console.WriteLine(ReadAll<Bool>(["true", "false"]))
+Console.WriteLine(ReadAll<Char>(["a", "z"]))
+
+// A generic class may call it too, and the try expression takes what
+// it throws.
+class Setting<T> where T : IParsable<T> {
+  public readonly name: String
+
+  public new(name: String) { this.name = name }
+
+  public function Read(text: String) String {
+    var value, err = try T.Parse(text)
+    if err != null {
+      return "{name}: {typeof(err).Name}: {err.Message}"
+    }
+    return "{name} = {value}"
+  }
+}
+
+Console.WriteLine(new Setting<Int32>("retries").Read("3"))
+Console.WriteLine(new Setting<Int32>("retries").Read("three"))
+Console.WriteLine(new Setting<Byte>("level").Read("300"))
+Console.WriteLine(new Setting<Version>("kernel").Read("6"))
+Console.WriteLine(new Setting<Version>("kernel").Read("6.x"))

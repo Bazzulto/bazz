@@ -31,14 +31,6 @@ fields fits a type. It does not mix well with nominal inheritance (types
 that match by name, like `class Circle : Shape`) and it would make the type
 checker much bigger.
 
-## Static members in interfaces
-
-An interface lists what each object of a class can do. Some promises are
-about the class itself: "this type can be read from text", which .NET
-writes as `IParsable<T>` with a static `Parse`. Bazz v1 interfaces hold no
-static members; they come later, together with the library interfaces
-that need them.
-
 ## Format specifiers
 
 `String.Format("\{0:N2}", x)` in C# formats a number with two decimals.

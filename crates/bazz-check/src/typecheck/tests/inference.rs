@@ -101,7 +101,7 @@ fn constants_are_known_at_compile_time_e0033() {
         OK
     );
     assert_eq!(
-        script_codes("const START = Int.Parse(\"1\").OrElse(0)\n"),
+        script_codes("const START = (try Int.Parse(\"1\")).OrElse(0)\n"),
         ["E0033"]
     );
     assert_eq!(script_codes("var n = 1\nconst TWICE = n * 2\n"), ["E0033"]);

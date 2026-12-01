@@ -57,10 +57,10 @@ runs, with a link to the environment around it.
 **Error recovery.** Carrying on after a mistake, so one error does not hide
 the others.
 
-**Exception.** An Error that is thrown instead of returned. It leaves the
-code it was thrown in, and every call around it, until a `catch` or a
-`try` expression takes it; a function that can throw one is marked
-`throws`. See spec chapter 10.
+**Exception.** An Error on its way out of the code that threw it. It
+leaves that code, and every call around it, until a `catch` or a `try`
+expression takes it; a function that can throw one is marked `throws`.
+Bazz has no other way to fail. See spec chapters 9 and 10.
 
 **Expected type.** The type the place an expression goes to asks for: the
 written type of a `var`, the type of a parameter. The checker passes it down
@@ -70,8 +70,10 @@ to the expression.
 exception: the call stack is full, or memory is exhausted. It stops the
 program at once, with no `catch` and no `finally`.
 
-**Fault.** An exception the library throws by itself, such as an
-`IndexError` for an index outside a list. It needs no `throws`.
+**Fault.** An exception the library throws: by itself in the middle of an
+operation, such as an `IndexError` for an index outside a list, which
+needs no `throws`; or from one of its functions marked `throws`, such as
+the `FormatError` of `Int.Parse`.
 
 **Finally block.** The block after `finally` in a `try` statement: it
 always runs last, whether the block ended, returned or threw.
@@ -160,6 +162,11 @@ grammar rule; a rule that contains another calls its function.
 **Root.** A value the running program can name directly, such as a
 variable: where the garbage collector starts marking.
 
+**Result.** What a `try` expression gives: the values of the code, and
+an `Error?` last, which is `null` when nothing failed. Its type, such as
+`(Int, Error)`, cannot be written; its Error must be looked at (E0012).
+See spec chapter 9.
+
 **Rethrow.** `throw` alone inside a `catch`: it throws again the exception
 that `catch` took, with its original stack trace.
 
@@ -193,6 +200,11 @@ and where it ends.
 **Stack trace.** The calls an exception went through, innermost first, each
 with the place of the call: what `bazz` prints for an exception nobody
 caught.
+
+**Static interface method.** A method an interface declares `static`: a
+promise about the class itself, such as the `Parse` of `IParsable<T>`. A
+generic calls it through its type parameter, `T.Parse(text)`. See spec
+chapters 6 and 7.
 
 **Struct.** A value type: assigning it or passing it copies it, and two
 are equal when their fields are.

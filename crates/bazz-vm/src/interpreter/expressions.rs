@@ -149,7 +149,7 @@ impl<'a> Interpreter<'a> {
                 let Type::Class { symbol, .. } = self.type_of(written) else {
                     unreachable!("an initializer makes an object of a class or struct")
                 };
-                let (object, _) = self.construct(symbol, written, None, Vec::new())?;
+                let object = self.construct(symbol, written, None, Vec::new())?;
                 for field in fields {
                     let value = self.eval(&field.value)?;
                     let member = self.symbol_at(field.name).expect("a resolved field");
@@ -230,7 +230,14 @@ impl<'a> Interpreter<'a> {
         object: &Expression,
     ) -> Option<bazz_check::symbols::SymbolId> {
         let symbol = match &object.kind {
-            ExpressionKind::Name => self.symbol_at(object.span)?,
+            ExpressionKind::Name => {
+                let symbol = self.symbol_at(object.span)?;
+                match self.program.symbol(symbol).kind {
+                    // `T.Parse`: the type `T` stands for in the running code.
+                    SymbolKind::TypeParameter => return Some(self.bound_owner(symbol)),
+                    _ => symbol,
+                }
+            }
             ExpressionKind::Member { object, name } => {
                 let qualifier = self.static_owner(object)?;
                 match self.program.symbol(qualifier).kind {
@@ -251,10 +258,34 @@ impl<'a> Interpreter<'a> {
         .then_some(symbol)
     }
 
+    /// The class, enum or library type that the type parameter `parameter`
+    /// stands for in the running code: the owner of `T.Parse(...)`.
+    fn bound_owner(
+        &self,
+        parameter: bazz_check::symbols::SymbolId,
+    ) -> bazz_check::symbols::SymbolId {
+        let ty = self
+            .bound_type(parameter)
+            .expect("a type parameter is bound while its code runs");
+        let library = |name: &str| self.program.library[name];
+        match self.type_of(ty) {
+            Type::Class { symbol, .. } | Type::Enum(symbol) => symbol,
+            Type::Int => library("Int"),
+            Type::Float => library("Float"),
+            Type::Sized(number) => library(number.name()),
+            Type::Bool => library("Bool"),
+            Type::Char => library("Char"),
+            _ => unreachable!("only a type with static methods meets such a constraint"),
+        }
+    }
+
     /// `object.name`, not called.
     fn member(&mut self, object: &'a Expression, name: Span, span: Span) -> Run<Value> {
         if let Some(owner) = self.static_owner(object) {
-            let Some(member) = self.symbol_at(name) else {
+            let member = self
+                .symbol_at(name)
+                .and_then(|member| self.static_of(owner, member));
+            let Some(member) = member else {
                 // A static function of the library taken as a value:
                 // `Console.WriteLine`.
                 let Type::Function { result, .. } = self.type_of(self.type_at(span)) else {
@@ -316,8 +347,8 @@ impl<'a> Interpreter<'a> {
         self.library_property(receiver, text)
     }
 
-    /// `new C(arguments)`: the object, or `(object, Error)` for a
-    /// constructor that can fail (spec chapter 6).
+    /// `new C(arguments)`: the object. A constructor that can fail throws
+    /// (spec chapter 6).
     fn new_object(
         &mut self,
         expression: &'a Expression,
@@ -354,21 +385,7 @@ impl<'a> Interpreter<'a> {
             None => values,
         };
         self.at = expression.span;
-        let (object, error) = self.construct(symbol, ty, constructor, values)?;
-        let result = self.type_at(expression.span);
-        match self.type_of(result) {
-            Type::Tuple(_) => {
-                let object = match error {
-                    Value::Null => object,
-                    _ => Value::Null,
-                };
-                Ok(self.allocate(Object::Tuple {
-                    ty: result,
-                    items: vec![object, error],
-                }))
-            }
-            _ => Ok(object),
-        }
+        self.construct(symbol, ty, constructor, values)
     }
 
     /// `typeof x`: the type of the value while the program runs, or the

@@ -201,9 +201,6 @@ impl<'a> Walker<'a> {
                 ast::Member::Constructor(constructor) => {
                     self.scopes.push(Scope::default());
                     self.parameters(&constructor.parameters);
-                    if let Some(result) = &constructor.result {
-                        self.lower(result);
-                    }
                     self.statements(&constructor.body);
                     self.scopes.pop();
                 }

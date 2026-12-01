@@ -152,6 +152,15 @@ impl Checker<'_> {
                         format!("{} is used where {} is expected", a(&found), a(&wanted)),
                         format!("{callee} takes {} here", a(&wanted)),
                     ),
+                    // An Error returned in place of the value is the old
+                    // way to fail; the one way now is to throw it.
+                    Place::Return if self.is_error_type(value) => (
+                        format!("{} is used where {} is expected", a(&found), a(&wanted)),
+                        format!(
+                            "to pass the Error on, throw it: `throw {}`, in a function marked `throws`",
+                            text.unwrap_or("err")
+                        ),
+                    ),
                     Place::Return => (
                         format!("{} is used where {} is expected", a(&found), a(&wanted)),
                         format!("return {}, as the declaration says", a(&wanted)),
@@ -171,6 +180,16 @@ impl Checker<'_> {
         };
         self.report(diagnostic);
         false
+    }
+
+    /// Is `ty` an Error: `Error`, a class of the library's, or a class of
+    /// the program derived from one?
+    fn is_error_type(&self, ty: TypeId) -> bool {
+        match self.get(ty) {
+            Type::Error | Type::BuiltinError(_) => true,
+            Type::Class { symbol, .. } => self.context.program.is_error_class(symbol),
+            _ => false,
+        }
     }
 
     /// Reports a value of type Nothing used as a value: `var x = Log()`.

@@ -17,10 +17,14 @@ fn a_char_is_a_type_of_its_own() {
 }
 
 #[test]
-fn char_from_code_is_a_result() {
-    let source = "var c, err = Char.FromCode(955)\n";
+fn char_from_code_throws() {
+    let source = "var c = Char.FromCode(955)\nvar d, err = try Char.FromCode(-1)\n";
     assert_eq!(script_codes(source), OK);
-    assert_eq!(type_of(source, "Char.FromCode(955)"), "(Char, Error)");
+    assert_eq!(type_of(source, "Char.FromCode(955)"), "Char");
+    assert_eq!(
+        script_codes("function Lambda() Char {\n  return Char.FromCode(955)\n}\n"),
+        ["E0071"]
+    );
 }
 
 #[test]

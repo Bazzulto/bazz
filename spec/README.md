@@ -20,24 +20,27 @@ in [tests/golden/](../tests/golden/) show every feature in action.
 5. [Statements and expressions](05-statements-and-expressions.md): control
    flow, iteration, `defer`, operators, `switch`, lambdas, lists, and a
    first look at the library.
-6. [Classes](06-classes.md): inheritance, abstract and override, interfaces,
-   constructors, `readonly`, `static`, properties, indexers, structs and
-   enums.
+6. [Classes](06-classes.md): inheritance, abstract and override, interfaces
+   and their static methods, constructors, `readonly`, `static`,
+   properties, indexers, structs and enums.
 7. [Generics](07-generics.md): classes and functions with type parameters,
-   and constraints with `where`.
+   constraints with `where`, and static methods called through a type
+   parameter.
 8. [Anonymous types and typeof](08-anonymous-types-and-typeof.md): objects
    without a class, and looking at types while the program runs.
-9. [Errors as values](09-errors.md): `Error`, the `(T, Error)` result,
-   `.Try()`, `OrElse`, `OrThrow`, `MapError`.
-10. [Exceptions](10-exceptions.md): `throw`, `try`, `catch` and `finally`,
-    `throws`, the built-in exceptions, and the fatal errors that stop a
-    program.
+9. [Errors](09-errors.md): `Error` and its classes, `throw`, the `try`
+   expression and its result, `OrElse`, `OrThrow`, `MapError`.
+10. [Exceptions](10-exceptions.md): how a thrown Error travels: `try`,
+    `catch` and `finally`, unwinding, `throws`, uncaught exceptions, the
+    fatal errors that stop a program, and the built-in exceptions with
+    their messages.
 11. [Namespaces, imports and visibility](11-namespaces-and-visibility.md):
     how files fit together and who can see what.
 12. [Roadmap](12-roadmap.md): `new dynamic {}`, and what comes after v1.
 13. [The Bazzulto namespace](13-the-bazzulto-namespace.md): the library
     every program has: `Object`, the built-in types, `IEnumerable<T>`,
-    `Console`, `Debug`, `Error` and its classes, with their members.
+    `IParsable<T>`, `Console`, `Debug`, `Error` and its classes, with their
+    members.
 
 ## How this reference changes
 

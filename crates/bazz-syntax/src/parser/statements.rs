@@ -115,7 +115,7 @@ impl<'source> Parser<'source> {
         if destructuring && value.is_none() {
             self.expected(
                 "`=` and a value",
-                "several names take their values from one result: `var q, err = Divide(10, 2)`",
+                "several names take their values from one tuple or result: `var q, err = try Divide(10, 2)`",
             );
         }
         StatementKind::Var { names, ty, value }

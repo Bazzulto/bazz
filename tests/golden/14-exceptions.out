@@ -21,7 +21,8 @@ divideErr = division by zero
 Load closes "b.txt"
 (17, null)
 Load closes ""
+LoadLength passes on: the path is empty
 (null, the path is empty)
-reading the port: invalid integer "http"
-inner: invalid integer "http"
+reading the port: "http" is not an Int
+inner: "http" is not an Int
 SwitchError: no such mode

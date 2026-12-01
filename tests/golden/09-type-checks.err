@@ -41,8 +41,8 @@ error[E0032]: a Float is used where an Int is expected
 error[E0033]: the value of `START` is not known at compile time
   --> 09-type-checks.bazz:31:15
    |
-31 | const START = Int.Parse("1").OrElse(0)  // runs only at run time
-   |               ^^^^^^^^^^^^^^^^^^^^^^^^ this runs only while the program runs
+31 | const START = (try Int.Parse("1")).OrElse(0)  // runs only at run time
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ this runs only while the program runs
    |
    = help: use literals and other constants, or a `static readonly` field in a class for a computed value
 
@@ -92,7 +92,7 @@ error[E0037]: `parsed` is used before `err` is checked
 51 | Console.WriteLine(parsed)          // err has not been checked
    |                   ^^^^^^ `parsed` means nothing if Int.Parse failed
    |
-   = help: check first: `if err == null { Console.WriteLine(parsed) }`, or take the value with `Int.Parse("12").OrElse(0)`
+   = help: check first: `if err == null { Console.WriteLine(parsed) }`, or take the value with `(try Int.Parse("12")).OrElse(0)`
 
 error[E0024]: `protected` does not apply to a top-level function
   --> 09-type-checks.bazz:53:1

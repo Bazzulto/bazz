@@ -126,8 +126,6 @@ pub(crate) struct Common {
     pub(crate) bool: TypeId,
     pub(crate) string: TypeId,
     pub(crate) error: TypeId,
-    /// `Error?`: the Error of a result.
-    pub(crate) maybe_error: TypeId,
     pub(crate) type_: TypeId,
     pub(crate) nothing: TypeId,
     pub(crate) null: TypeId,
@@ -137,8 +135,8 @@ pub(crate) struct Common {
     pub(crate) u: SymbolId,
 }
 
-/// The function whose body is being checked: where `return` and `.Try()`
-/// send their values.
+/// The function whose body is being checked: where `return` sends its
+/// values.
 pub(crate) struct Frame {
     /// How messages name it: `Half`, `this lambda`, `the script`.
     pub(crate) name: String,
@@ -146,10 +144,6 @@ pub(crate) struct Frame {
     pub(crate) result: Option<TypeId>,
     /// For a lambda that infers its result: the type of its first `return`.
     pub(crate) returned: Option<TypeId>,
-    /// False for a lambda whose result is not written: `.Try()` needs a
-    /// result written with an Error (spec chapter 9), even where the place
-    /// the lambda goes expects one.
-    pub(crate) written: bool,
     /// Marked `throws`, or the script: an exception may leave it
     /// (spec chapter 10).
     pub(crate) throws: bool,
@@ -182,7 +176,6 @@ impl Frame {
             name,
             result,
             returned: None,
-            written: true,
             throws: false,
             infers_throws: false,
             threw: false,
@@ -205,6 +198,9 @@ pub(crate) struct Checker<'a> {
     pub(crate) class: Option<SymbolId>,
     /// True in a static method or a static field: there is no `this`.
     pub(crate) is_static: bool,
+    /// How many `try` expressions are around an initial value, a field's
+    /// or a constant's, where there is no `Frame` to count them in.
+    pub(crate) covered_outside: usize,
     /// True in a constructor, where readonly fields may be set.
     pub(crate) in_constructor: bool,
     /// Set when the constructor being checked calls `base(...)`.
@@ -237,7 +233,6 @@ impl<'a> Checker<'a> {
             bool: types.intern(Type::Bool),
             string: types.intern(Type::String),
             error,
-            maybe_error: types.nullable(error),
             type_: types.intern(Type::Type),
             nothing: types.intern(Type::Nothing),
             null: types.intern(Type::Null),
@@ -254,6 +249,7 @@ impl<'a> Checker<'a> {
             namespace,
             class: None,
             is_static: false,
+            covered_outside: 0,
             in_constructor: false,
             base_called: false,
             frames: Vec::new(),
@@ -419,10 +415,7 @@ impl<'a> Checker<'a> {
     }
 
     fn constructor(&mut self, class: &ast::Class, constructor: &ast::Constructor) {
-        let result = match constructor.result {
-            Some(_) => self.common.maybe_error,
-            None => self.common.nothing,
-        };
+        let result = self.common.nothing;
         let name = format!("the constructor of {}", self.text(class.name));
         self.frames.push(Frame {
             throws: constructor.throws.is_some(),

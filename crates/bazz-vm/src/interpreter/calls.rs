@@ -1,6 +1,6 @@
 //! Calls: of functions, methods, lambdas, constructors and the library,
 //! and what happens at the boundary of every call (a new environment, the
-//! `.Try()` that returns early, the deferred calls).
+//! deferred calls).
 //!
 //! Entry points: `Interpreter::prepare_call` and `Interpreter::invoke`, the
 //! two halves of every call; `Interpreter::call_body`, the one place a body
@@ -223,14 +223,16 @@ impl<'a> Interpreter<'a> {
             if is_assert && self.options.release {
                 return Ok(None);
             }
+            let resolved = resolved.map(|symbol| self.static_of(owner, symbol));
             return Ok(Some(match resolved {
-                Some(symbol) if callable(self, symbol) => Target::Function {
+                Some(Some(symbol)) if callable(self, symbol) => Target::Function {
                     symbol,
                     this: None,
                     types: Vec::new(),
                 },
-                Some(symbol) => Target::Value(self.read_member(Value::Null, symbol)?),
-                None => Target::Native {
+                Some(Some(symbol)) => Target::Value(self.read_member(Value::Null, symbol)?),
+                // `T.Parse` with `T = Int`: the library's own `Int.Parse`.
+                Some(None) | None => Target::Native {
                     owner: Some(owner),
                     receiver: None,
                     name,
@@ -396,11 +398,11 @@ impl<'a> Interpreter<'a> {
                 // The base class is built completely, then the fields of
                 // the class whose constructor called `base(...)` get their
                 // initial values (spec chapter 6).
-                let error = self.run_constructor(class, constructor, this, arguments)?;
-                if let (Value::Null, Some(derived)) = (error, self.frame().class) {
+                self.run_constructor(class, constructor, this, arguments)?;
+                if let Some(derived) = self.frame().class {
                     self.initialize_fields(derived, this)?;
                 }
-                Ok(error)
+                Ok(Value::Null)
             }
         }
     }
@@ -421,8 +423,7 @@ impl<'a> Interpreter<'a> {
 
     /// Runs code as a call: in a new environment inside `call.parent`,
     /// with the parameters bound and the type arguments known, in a new
-    /// frame. This is where `.Try()` stops (an Error that reaches the call
-    /// becomes its result) and where the deferred calls run, last deferred
+    /// frame. This is where the deferred calls run, last deferred
     /// first, whether the body returned or an exception is passing through
     /// (spec chapter 5, "defer"). A deferred call that throws replaces the
     /// exception going on, and the other deferred calls still run.
@@ -485,11 +486,7 @@ impl<'a> Interpreter<'a> {
             }),
             Body::Expression(expression) => self.eval(expression),
         };
-        let mut outcome: Result<Value, Box<Thrown>> = match outcome {
-            Ok(value) => Ok(value),
-            Err(Stop::Fail(error)) => Ok(self.failed(result, error)),
-            Err(Stop::Throw(thrown)) => Err(thrown),
-        };
+        let mut outcome: Result<Value, Box<Thrown>> = outcome.map_err(|Stop::Throw(thrown)| thrown);
         if let (Ok(value), Some(result)) = (&mut outcome, result) {
             *value = self.coerce(*value, result);
         }
@@ -506,10 +503,8 @@ impl<'a> Interpreter<'a> {
             });
             let finished = self.invoke(deferred);
             self.in_flight.truncate(rooted);
-            match finished {
-                Ok(_) => {}
-                Err(Stop::Throw(thrown)) => outcome = Err(thrown),
-                Err(Stop::Fail(_)) => unreachable!("`.Try()` stops at the call it is in"),
+            if let Err(Stop::Throw(thrown)) = finished {
+                outcome = Err(thrown);
             }
         }
         self.frames.pop();
@@ -523,20 +518,6 @@ impl<'a> Interpreter<'a> {
                 }
                 Err(Stop::Throw(thrown))
             }
-        }
-    }
-
-    /// What a function returns when `.Try()` found `error` in it: the
-    /// Error itself for a function whose result is `Error`, or a tuple of
-    /// its result type with `null` in every value position.
-    fn failed(&mut self, result: Option<TypeId>, error: Value) -> Value {
-        match result.map(|result| (result, self.type_of(result))) {
-            Some((ty, Type::Tuple(elements))) => {
-                let mut items = vec![Value::Null; elements.len() - 1];
-                items.push(error);
-                self.allocate(Object::Tuple { ty, items })
-            }
-            _ => error,
         }
     }
 
@@ -658,6 +639,31 @@ impl<'a> Interpreter<'a> {
         let Some(class) = self.class_of(receiver) else {
             return member;
         };
+        self.find_in_class(class, member)
+    }
+
+    /// What a static `member` reached through `owner` runs. Most often
+    /// `member` itself. A static method of an interface, reached through a
+    /// type parameter (`T.Parse` with `T = Version`), runs the class's own
+    /// (`Version.Parse`), or `None`: the library's, for a type of the
+    /// library (`T = Int`).
+    pub(crate) fn static_of(&self, owner: SymbolId, member: SymbolId) -> Option<SymbolId> {
+        let declared_by_interface = self.program.symbol(member).parent.is_some_and(|parent| {
+            matches!(self.program.symbol(parent).kind, SymbolKind::Interface(_))
+        });
+        if !declared_by_interface || owner_is_interface(self, owner) {
+            return Some(member);
+        }
+        match self.index.classes.contains_key(&owner) {
+            true => Some(self.find_in_class(owner, member)),
+            false => None,
+        }
+    }
+
+    /// The method, or property, of `class` or its nearest base class with
+    /// the name and parameter types of `member`, and a body: what a call
+    /// of `member` runs on that class. `member` itself when none has.
+    fn find_in_class(&self, class: SymbolId, member: SymbolId) -> SymbolId {
         let name = &self.program.symbol(member).name;
         let is_property = matches!(self.program.symbol(member).kind, SymbolKind::Property);
         let wanted = self
@@ -702,4 +708,11 @@ impl<'a> Interpreter<'a> {
         }
         member
     }
+}
+
+fn owner_is_interface(interpreter: &Interpreter, owner: SymbolId) -> bool {
+    matches!(
+        interpreter.program.symbol(owner).kind,
+        SymbolKind::Interface(_)
+    )
 }
