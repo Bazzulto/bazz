@@ -1,0 +1,71 @@
+error[E0078]: `Sign` does not return a value on every path
+ --> 19-flow-checks.bazz:6:1
+  |
+6 | }                                 // no return when n is 0
+  | ^ a path reaches this `}` without a `return`
+  |
+  = help: return an Int at the end of every path, or `throw` where there is no value to give
+
+error[E0013]: `text` is read before it is assigned
+  --> 19-flow-checks.bazz:18:23
+   |
+18 |     Console.WriteLine(text)       // the exception may come before the assignment
+   |                       ^^^^ `text` has no value yet
+   |
+   = help: assign it first, for example `text = ""`, or declare it with a value: `var text = ""`
+
+error[E0013]: `new Point()` can leave `x` without a value
+  --> 19-flow-checks.bazz:29:18
+   |
+29 | var origin = new Point()          // nothing sets x
+   |                  ^^^^^ Point has no constructor, so nothing sets it
+   |
+   = help: write a constructor that sets it, or give it a value where it is declared, or list it: `new Point { x = ... }`
+
+error[E0013]: `total` is read before it is assigned
+  --> 19-flow-checks.bazz:36:20
+   |
+36 | var report = () => total + 1      // the lambda is made before total has a value
+   |                    ^^^^^ `total` has no value yet where this lambda is made
+   |
+   = help: assign it first, for example `total = 0`, or declare it with a value: `var total = 0`
+
+error[E0080]: `defer` is used outside a function
+  --> 19-flow-checks.bazz:38:1
+   |
+38 | defer Console.WriteLine("bye")    // defer belongs to a function
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the script has no function to return from
+   |
+   = help: move it into a function, or make the call at the end of the script
+
+error[E0079]: `break` is not inside a loop
+  --> 19-flow-checks.bazz:42:21
+   |
+42 |   if name == "Bo" { break }       // a lambda is a function of its own
+   |                     ^^^^^ there is no `for` or `while` around it
+   |
+   = help: a lambda is a function of its own, and the loop around it is not its loop; use `return` to leave the lambda
+
+error[E0013]: `limit` is read before it is assigned
+  --> 19-flow-checks.bazz:49:14
+   |
+49 |   return n < limit                // the script may not have run `limit = 10` yet
+   |              ^^^^^ `limit` is a variable of the script with no value where it is declared
+   |
+   = help: the script may not have assigned it yet when this runs: declare it with a value, `var limit = 0`
+
+error[E0013]: `base(...)` can leave `Name` without a value
+  --> 19-flow-checks.bazz:59:18
+   |
+59 |   public new() { base() }         // the constructor of Shape it runs leaves Name unset
+   |                  ^^^^ the constructor of Shape can end before it sets it
+   |
+   = help: set `Name` on every path through that constructor of Shape
+
+warning[W0012]: this code is never reached
+  --> 19-flow-checks.bazz:64:3
+   |
+64 |   Console.WriteLine("clamped")    // never reached: a warning
+   |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no path gets past the `return` before it
+   |
+   = help: remove it, or move it before the `return`

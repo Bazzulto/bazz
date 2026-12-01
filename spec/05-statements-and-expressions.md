@@ -27,6 +27,27 @@ between places cannot change what it means.
 A condition must be a `Bool`. `if count { ... }` with an Int is error
 E0043: write `if count > 0`.
 
+### Code that is never reached
+
+After `return`, `throw`, `break` or `continue`, the code that follows in
+the same block never runs. Neither does the code after an `if` whose
+branches all leave, nor after a `while true` with no `break`. That code is
+almost always a mistake, a line left behind or one in the wrong place, so
+the first statement no path reaches gets warning W0012. The statements
+after it are unreachable for the same reason and get no warning of their
+own. It is a warning, not an error: the program still runs, without that
+code.
+
+```text
+warning[W0012]: this code is never reached
+ --> main.bazz:3:3
+  |
+3 |   Console.WriteLine("clamped")
+  |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no path gets past the `return` before it
+  |
+  = help: remove it, or move it before the `return`
+```
+
 ### Loops
 
 ```bazz
@@ -76,8 +97,20 @@ error[E0043]: `for i, c` needs a List or pairs, and `"abc"` gives Chars
   = help: write `for c in "abc"`
 ```
 
-`break` leaves the loop. `continue` jumps to the next round. Both are compile
-errors outside a loop.
+`break` leaves the loop. `continue` jumps to the next round. Outside a
+loop, both are error E0079. A lambda is a function of its own, so a loop
+around the lambda is not its loop: `break` in the body of a lambda passed
+to `ForEach` is E0079 too. Leave the lambda with `return`.
+
+```text
+error[E0079]: `break` is not inside a loop
+ --> main.bazz:2:21
+  |
+2 |   if name == "Bo" { break }
+  |                     ^^^^^ there is no `for` or `while` around it
+  |
+  = help: a lambda is a function of its own, and the loop around it is not its loop; use `return` to leave the lambda
+```
 
 ### Iteration
 
@@ -222,7 +255,17 @@ function PrintAll(paths: List<String>) Error {
 ```
 
 Outside every function, in the top-level code of `main.bazz`, there is no
-function to return from, so `defer` there is a compile error.
+function to return from, so `defer` there is error E0080:
+
+```text
+error[E0080]: `defer` is used outside a function
+ --> main.bazz:1:1
+  |
+1 | defer Console.WriteLine("bye")
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the script has no function to return from
+  |
+  = help: move it into a function, or make the call at the end of the script
+```
 
 ## Exceptions: throw and try
 

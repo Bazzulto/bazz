@@ -47,15 +47,84 @@ This is called **definite assignment analysis**. It is why Bazz does not
 need default values such as `0` or `null` for every variable: a variable you
 read always holds a value you gave it.
 
-The same rule holds for the fields of an object. A field with no initial
-value must be assigned by the constructor, on every path through it,
-before the object is used. So `new Point()`, with no
+"Every path" means every way the code can run to the read:
+
+- **`if`**: after an `if` with an `else`, a variable is assigned when both
+  branches assign it; after an `if` without one, only when it was before.
+- **Paths that leave**: a branch that ends with `return`, `throw`,
+  `break` or `continue` never gets to the code after the `if`, so it does
+  not count there.
+- **Loops**: the body of a `for` or a `while` may run zero times, so what
+  it assigns is not assigned after the loop. `while true` stops only by
+  `break`, so after it count only the paths of its `break`s. A `var`
+  inside a loop body is a new variable each round, with no value until
+  that round assigns it.
+- **`try`**: an exception can leave the `try` block at any point, even
+  before its first assignment. So a `catch` and the `finally` know only
+  what was assigned before the `try`. After the whole statement, a
+  variable is assigned when the block and every `catch` that ends there
+  assign it, or when the `finally` does, since it runs on every path
+  ([chapter 10](10-exceptions.md#finally)).
+- **Lambdas**: a lambda may run whenever it is called, so what it reads
+  from around it must be assigned where the lambda is written. What it
+  assigns does not count after it: it may never run.
+
+```bazz
+var total: Int
+for x in xs { total = x }
+Console.WriteLine(total)  // error: the loop may run zero times
+```
+
+An expression never assigns a variable (an assignment is a statement), so
+the arms of a `switch` and a `try` expression change nothing here.
+
+A variable of the script declared with no value is a special case. A
+function, a method, or any code in a class can read it, but the order in
+which the script assigns it and the call happens is not something the
+compiler can follow: the function may be called before the assignment.
+So such code may read it only after assigning it itself; otherwise it is
+error E0013. Declare the variable with a value to read it there:
+
+```bazz
+var limit: Int
+limit = 10
+function UnderLimit(n: Int) Bool {
+  return n < limit   // error: write `var limit = 10` instead
+}
+```
+
+The same rule holds for the fields of an object, and for its auto
+properties (`Age: Int { get; set; }`), which keep their value in a hidden
+field with no initial value. A field with no initial value must be
+assigned by the constructor, on every path through it, before the object
+is used. So `new Point()`, with no
 [object initializer](06-classes.md#object-initializers), is error E0013
 when its constructor can reach its end with a field still unset. (An object
-initializer finishes the job itself: what it must list is E0068.)
+initializer finishes the job itself: what it must list is E0068.) The
+paths that count are the ones that make the object: the end of the
+constructor and its `return`s. In a [constructor that can
+fail](06-classes.md#constructors-that-can-fail), a `return` of a plain
+Error, such as `return new Error("...")`, and a `.Try()` that returns make
+no object, so a field may still be unset there; a `return null` does make
+one. A class with no constructor sets none of its fields. A field of a
+base class is the base constructor's to set, so the same rule applies to
+`base(...)`, and to the base constructor that takes nothing when a
+constructor does not call `base(...)` or a class has no constructor: the
+base constructor that runs must not be able to end with a field of the
+base unset (E0013). Inside the
+constructor, reading a field that has no value yet is not a compile
+error: it throws an `UnsetFieldError` while the program runs ([chapter
+6](06-classes.md#the-order-of-construction)).
 
-Not implemented yet: the checker does not follow the flow of a program,
-so E0013 and the rule for fields are not checked yet.
+```text
+error[E0013]: `new Point()` can leave `x` without a value
+ --> main.bazz:6:18
+  |
+6 | var origin = new Point()
+  |                  ^^^^^ Point has no constructor, so nothing sets it
+  |
+  = help: write a constructor that sets it, give it a value where it is declared, or list it: `new Point { x = ... }`
+```
 
 ### Several variables from one value
 
@@ -248,12 +317,25 @@ function Divide(a: Int, b: Int) (Int, Error) {
 
 The rules the compiler checks:
 
-- A function that returns something must return on every path. Reaching
-  the closing `}` without a `return` is a compile error.
+- A function that returns something must return, or throw, on every
+  path. Reaching the closing `}` is error E0078. The same holds for a
+  lambda whose body is a block and gives a value, and for the `get` of a
+  property or an indexer. A `while true` that only `return`s never
+  reaches what follows it.
 - A function that returns nothing cannot `return` a value, and one that
   returns something cannot `return` without one (E0043).
 - The returned value must fit the declared type (E0043,
   [chapter 3](03-types.md#when-a-value-does-not-fit)).
+
+```text
+error[E0078]: `Sign` does not return a value on every path
+ --> main.bazz:4:1
+  |
+4 | }
+  | ^ a path reaches this `}` without a `return`
+  |
+  = help: return an Int at the end of every path, or `throw` where there is no value to give
+```
 
 A call passes one value for each parameter, and each value must fit its
 parameter. Another number of arguments is error E0044:

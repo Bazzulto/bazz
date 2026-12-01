@@ -81,7 +81,7 @@ error[E0070]: `public set` is not less visible than `Weight`
 error[E0068]: `new Box { ... }` leaves `size` without a value
   --> 11-feature-checks.bazz:45:15
    |
-45 | var box = new Box { label = "big" }   // size gets no value
+45 | var box = new Box { label = "big", Weight = 2 }   // size gets no value
    |               ^^^ it has no initial value, and the constructor does not set it
    |
    = help: list it, as in `new Box { size = ... }`, or give it a value where it is declared

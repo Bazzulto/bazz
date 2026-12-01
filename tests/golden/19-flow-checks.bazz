@@ -1,0 +1,65 @@
+// Broken on purpose: each mistake here is found by following the paths
+// through the code (spec chapters 4, 5 and 10).
+function Sign(n: Int) Int {
+  if n > 0 { return 1 }
+  if n < 0 { return -1 }
+}                                 // no return when n is 0
+
+function Load(path: String) String throws {
+  if path == "" { throw new Error("no path") }
+  return path
+}
+
+function FirstLine(path: String) String {
+  var text: String
+  try {
+    text = Load(path)
+  } catch (e: Error) {
+    Console.WriteLine(text)       // the exception may come before the assignment
+    text = ""
+  }
+  return text
+}
+
+class Point {
+  public x: Int
+  public y: Int = 0
+}
+
+var origin = new Point()          // nothing sets x
+var corner = new Point { x = 1 }  // fine: the initializer sets it
+
+var total: Int
+for i in 0..3 {
+  total = i                       // the loop may run zero times
+}
+var report = () => total + 1      // the lambda is made before total has a value
+
+defer Console.WriteLine("bye")    // defer belongs to a function
+
+var names = ["Ana", "Bo"]
+names.ForEach(name => {
+  if name == "Bo" { break }       // a lambda is a function of its own
+  Console.WriteLine(name)
+})
+
+var limit: Int
+limit = 10
+function UnderLimit(n: Int) Bool {
+  return n < limit                // the script may not have run `limit = 10` yet
+}
+
+class Shape {
+  public Name: String { get; }    // an auto property is a hidden field
+  public new() { }                // sets nothing
+  public new(name: String) { Name = name }
+}
+
+class Square : Shape {
+  public new() { base() }         // the constructor of Shape it runs leaves Name unset
+}
+
+function Clamp(n: Int) Int {
+  return n
+  Console.WriteLine("clamped")    // never reached: a warning
+}

@@ -76,10 +76,17 @@ expected output follows the spec.
   from `Error`, from one of yours and from `IndexError`, with fields,
   methods and a `ToString`, caught by their class and by a base, and
   carried by `try` and `.OrThrow`.
+- `19-flow-checks` is broken on purpose: one mistake for each diagnostic
+  of flow analysis (phase D): a missing `return` (E0078), a variable read
+  before it is assigned in a `catch`, after a loop and in a lambda, a
+  `new` that leaves a field unset (E0013), `defer` in the script (E0080),
+  `break` in a lambda (E0079), a script variable with no value read from
+  a function, a `base(...)` that leaves an auto property of the base
+  unset (E0013), and code after a `return` (W0012).
 
 Diagnostics are printed in source order, errors and warnings mixed, with a
-blank line between two diagnostics. The `.err` files of `08` to `11` and
-`16` were rendered with `Diagnostic::render`, not typed by hand.
+blank line between two diagnostics. The `.err` files of `08` to `11`,
+`16` and `19` were rendered with `Diagnostic::render`, not typed by hand.
 
 The harness runs four tests:
 
@@ -90,14 +97,13 @@ The harness runs four tests:
    phase is left out of the comparison; a program without `.err` must get
    none;
 3. a program that prints nothing and whose `.err` holds only implemented
-   codes (today `09-type-checks`, `10-literal-errors`,
-   `11-feature-checks` and `16-throws-checks`) runs, and its stderr must
-   be exactly the `.err`;
+   codes (today `08-compile-checks`, `09-type-checks`,
+   `10-literal-errors`, `11-feature-checks`, `16-throws-checks` and
+   `19-flow-checks`) runs, and its stderr must be exactly the `.err`;
 4. every program runs with `bazz run`, and the three checks above hold:
    stdout, stderr and the exit status. A program whose `.err` expects a
    code of a later checker phase is left out until that phase lands.
-   Today that is `08-compile-checks`, which needs E0013 from phase D
-   (flow analysis).
+   Today every phase has landed, so every program runs.
 
 `crates/bazz-vm` also runs every program that does not fail to compile
 with a heap that collects before every allocation, to catch a value the

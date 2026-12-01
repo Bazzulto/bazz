@@ -72,7 +72,7 @@ The checker writes its answers down next to the tree (for example, "this
 `total` is the variable declared on line 1"), so later stages do not have
 to work them out again.
 
-Code: `crates/bazz-check` (names are built; types and flow are not yet).
+Code: `crates/bazz-check` (names, types and flow).
 Explained in [The checker](04-checker.md).
 
 ### 4. Running the program

@@ -42,6 +42,6 @@ class Box {
   public Weight: Int { get; public set; }   // not narrower than the property
 }
 
-var box = new Box { label = "big" }   // size gets no value
+var box = new Box { label = "big", Weight = 2 }   // size gets no value
 
 var line = String.Format("\{0} has \{1} items", "cart")   // no argument for {1}

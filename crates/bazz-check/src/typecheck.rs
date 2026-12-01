@@ -56,7 +56,7 @@ mod numbers;
 mod overloads;
 mod properties;
 mod relations;
-mod report;
+pub(crate) mod report;
 mod signatures;
 mod statements;
 mod switch;

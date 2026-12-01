@@ -3,8 +3,7 @@
 //!
 //! Entry point: `check`, which parses every file of a program and checks
 //! the files together. Read docs/04-checker.md first: it explains the
-//! ideas, with diagrams. The rules come from the spec, chapters 3 to 9
-//! and 11.
+//! ideas, with diagrams. The rules come from the spec, chapters 3 to 11.
 //!
 //! A parser only knows grammar. `Console.WriteLine(totl)` is a perfect call, even when
 //! nothing is called `totl`. The checker answers the questions that need
@@ -22,21 +21,13 @@
 //! | A | `collect`, `naming` | done | namespaces, top-level declarations, class members, the naming rule |
 //! | B | `imports`, `hierarchy`, `lookup`, `resolve` | done | every name to its symbol, bases, visibility |
 //! | C | `typecheck` | done | types: inference, mismatches, nullable values, members, overloads, properties, enums, `switch`, class rules |
-//! | D | | planned | flow: read before assigned, missing return, `break` outside a loop |
-//!
-//! TODO(check): phase D. It walks the bodies again with the types of
-//! phase C (`Program::expression_types`) and checks the rules that follow
-//! the paths of the code: a variable read before it is assigned (E0013),
-//! a constructor that can end with a field still unset (E0013 too, so
-//! `new T()` with no initializer never makes an object whose field holds
-//! nothing),
-//! a function that can reach its end without `return`, `break` and
-//! `continue` outside a loop, `defer` at the top level, unreachable code.
+//! | D | `flow` | done | flow: read before assigned, fields a `new` leaves unset, missing `return`, `break` outside a loop, `defer` in the script, unreachable code |
 
 pub mod symbols;
 pub mod types;
 
 mod collect;
+mod flow;
 mod hierarchy;
 mod imports;
 mod lookup;
@@ -135,6 +126,7 @@ pub fn check(files: &[SourceFile]) -> CheckResult {
     resolve::resolve_bodies(&parsed, &mut context);
     imports::finish(&parsed, &mut context);
     typecheck::check_types(&parsed, &mut context);
+    flow::check_flow(&parsed, &mut context);
     // A stable sort: at the same place, the earlier stage stays first.
     context
         .diagnostics

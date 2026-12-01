@@ -14,10 +14,15 @@ fn with_point(line: &str) -> Vec<&'static str> {
 #[test]
 fn a_struct_has_fields_methods_properties_and_interfaces() {
     assert_eq!(
-        with_point("var p = new Point()\np.x = 3\nvar s: IShape = p\nvar n: Int = p.Sum"),
+        with_point("var p = new Point { x = 0 }\np.x = 3\nvar s: IShape = p\nvar n: Int = p.Sum"),
         OK
     );
-    assert_eq!(with_point("var same = new Point() == new Point()"), OK);
+    assert_eq!(
+        with_point("var same = new Point { x = 1 } == new Point { x = 1 }"),
+        OK
+    );
+    // `x` has no initial value and no constructor sets it (spec chapter 4).
+    assert_eq!(with_point("var p = new Point()"), ["E0013"]);
 }
 
 #[test]

@@ -31,20 +31,18 @@ fn read_or_empty(path: &Path) -> String {
 }
 
 /// The diagnostic codes the compiler reports today: the lexer, the parser,
-/// and phases A, B and C of the checker. A program whose `.err` holds only
-/// these can be checked now, before the interpreter exists.
-///
-/// TODO(check): add the codes of phase D (E0013 and the flow rules) when
-/// it lands.
+/// and every phase of the checker. A code of a stage still to come would
+/// be left out of this list, and the programs that expect it skipped.
 const IMPLEMENTED: &[&str] = &[
     "E0001", "E0002", "E0003", "E0004", "E0005", "E0006", "E0007", "E0008", "E0010", "E0011",
-    "E0012", "E0014", "E0015", "E0016", "E0017", "E0018", "E0020", "E0021", "E0022", "E0023",
-    "E0024", "E0025", "E0026", "E0030", "E0031", "E0032", "E0033", "E0034", "E0035", "E0036",
-    "E0037", "E0038", "E0039", "E0040", "E0041", "E0042", "E0043", "E0044", "E0045", "E0046",
-    "E0047", "E0048", "E0049", "E0050", "E0051", "E0052", "E0053", "E0054", "E0055", "E0056",
-    "E0057", "E0058", "E0059", "E0060", "E0061", "E0062", "E0063", "E0064", "E0065", "E0066",
-    "E0068", "E0069", "E0070", "E0071", "E0072", "E0073", "E0074", "E0075", "E0076", "W0001",
-    "W0002", "W0003", "W0004", "W0005", "W0006", "W0007", "W0008", "W0009", "W0010", "W0011",
+    "E0012", "E0013", "E0014", "E0015", "E0016", "E0017", "E0018", "E0020", "E0021", "E0022",
+    "E0023", "E0024", "E0025", "E0026", "E0030", "E0031", "E0032", "E0033", "E0034", "E0035",
+    "E0036", "E0037", "E0038", "E0039", "E0040", "E0041", "E0042", "E0043", "E0044", "E0045",
+    "E0046", "E0047", "E0048", "E0049", "E0050", "E0051", "E0052", "E0053", "E0054", "E0055",
+    "E0056", "E0057", "E0058", "E0059", "E0060", "E0061", "E0062", "E0063", "E0064", "E0065",
+    "E0066", "E0068", "E0069", "E0070", "E0071", "E0072", "E0073", "E0074", "E0075", "E0076",
+    "E0077", "E0078", "E0079", "E0080", "W0001", "W0002", "W0003", "W0004", "W0005", "W0006",
+    "W0007", "W0008", "W0009", "W0010", "W0011", "W0012",
 ];
 
 /// Runs `bazz <command> <file>` from inside tests/golden/, so diagnostics
@@ -170,8 +168,6 @@ fn the_release_flag_does_not_change_what_check_reports() {
 /// later checker phase is left out until that phase lands, as in the tests
 /// above; its other diagnostics are compared by
 /// `bazz_check_reports_exactly_the_implemented_diagnostics`.
-///
-/// TODO(check): `08-compile-checks` runs here once phase D reports E0013.
 #[test]
 fn golden_programs_produce_the_expected_output() {
     let mut failures = Vec::new();

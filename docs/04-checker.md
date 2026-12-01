@@ -93,7 +93,7 @@ already complete.
 | A. Collect | namespaces, top-level declarations, class members, duplicates, naming | `collect.rs`, `naming.rs` | done |
 | B. Resolve | imports, bases, every name to its declaration, visibility | `imports.rs`, `hierarchy.rs`, `lookup.rs`, `resolve.rs` | done |
 | C. Types | the type of every expression, mismatches, nullable values, class rules | `typecheck.rs` and `typecheck/` | done |
-| D. Flow | read before assigned, missing return, unchecked Errors | | not implemented yet |
+| D. Flow | read before assigned, fields a `new` or `base(...)` leaves unset, missing `return`, `break` outside a loop, `defer` in the script, unreachable code | `flow.rs` and `flow/` | done |
 
 Phase B itself has two steps. First the **headers**: the imports at the top
 of each file, and what each class derives from and implements. Then the
@@ -547,7 +547,8 @@ a Byte), and keeps arithmetic between equal types. `properties.rs` checks
 the accessors of properties and indexers, and who may assign them.
 `switch.rs` checks the patterns of a `switch` and the enum values it leaves
 out (W0011), or, over an open library enum, that it has a `_` (E0077), and `enums.rs` the values of each enum. `initializers.rs` checks
-`new T { ... }`, including the fields that would get no value (E0068), and
+`new T { ... }` (the fields that would get no value, E0068, are a
+question of flow: phase D checks them), and
 `format.rs` the placeholders of a format template known at compile time
 (E0069). A constant expression such as `MAX * 2` adapts to a sized type
 like a literal: `numbers.rs` works out its value from the constants it
@@ -556,6 +557,139 @@ uses.
 `Bazzulto` is a namespace too (`Program::library_namespace`), so a
 qualified name such as `Bazzulto.Console` reaches the library's type even
 where a declaration of your own hides the bare name.
+
+## Flow analysis
+
+Phase C checked each piece of code where it is written. Some questions
+need more than that:
+
+```bazz
+var label: String
+if big { label = "big" }
+Console.WriteLine(label)
+```
+
+Every line is well typed. But when `big` is false, nothing assigns
+`label` before it is read. To see that, the checker must follow the
+**paths** through the code: the ways it can run, branch by branch. That is
+phase D, in `flow.rs`, with the fields of objects in `flow/fields.rs`.
+
+### The state on the walk
+
+Phase D walks every body again, in the order the code runs, and carries a
+**state** (`State`) along:
+
+- `reachable`: can any path get here? After `return`, `throw`, `break` or
+  `continue`, none can.
+- `unassigned`: the variables that may have no value yet, on at least one
+  path. `var label: String` puts `label` in; `label = "big"` takes it out.
+
+A read of a variable still in `unassigned` is E0013. Where paths split,
+each one gets a copy of the state; where they join again, `State::join`
+merges them: a variable may be unassigned after the join when it may be on
+any path that gets there. A path that cannot get there does not count,
+which is how a branch that ends with `return` stops mattering.
+
+Why is a set of maybe-unassigned variables all it takes? In Bazz an
+assignment is a statement, never an expression, so the state only changes
+between statements. The arms of a `switch` and a `try` expression read,
+but never assign.
+
+```mermaid
+flowchart TD
+    before["state before"] --> ifs{"if"}
+    ifs -->|then| then["then block"]
+    ifs -->|else| other["else block, or nothing"]
+    then --> join1["join: unassigned on either path"]
+    other --> join1
+    join1 --> loop{"for / while"}
+    loop -->|"runs zero times"| join2["join with every break"]
+    loop -->|"runs"| body["body, from the state before the loop"]
+    body -->|break| join2
+    join2 --> start["state before the try"]
+    start --> block["try block"]
+    start -->|"an exception, at any line"| catch["each catch"]
+    start --> finally["finally"]
+    block -->|"normal end"| join3["join"]
+    catch --> join3
+    join3 --> after["after: plus what the finally assigns"]
+    finally --> after
+```
+
+Each construct, the way `Flow::statement` handles it:
+
+- **`if`**: the two branches start from the same state and join after
+  the `if`. With no `else`, the state before is the other branch.
+- **Loops**: the body may run zero times, so the state after the loop
+  joins the state before it with the state of every `break`
+  (`Exit::Loop` collects them). The body is walked once, from the state
+  before the loop: an assignment only takes a variable *out* of
+  `unassigned`, so a later round can only know more than the first. That
+  makes one walk enough, with no need to repeat until nothing changes.
+  `while true` has no path out but its `break`s.
+- **`try`**: an exception can leave the block at any line, even the first.
+  So each `catch` and the `finally` start from the state *before* the
+  `try`, as C# does. After the statement come the block and the
+  `catch`es that end normally, plus what the `finally` assigns. A
+  `return` or `break` inside the `try` goes through the `finally` too:
+  `through_finally` gives it what the `finally` assigns, or drops it when
+  the `finally` never ends.
+- **Lambdas**: a lambda is a body of its own, with its own `return`s and
+  loops. It may run whenever it is called, so its body starts from the
+  state where it is written: what it reads must have a value there. What
+  it assigns is forgotten when it ends, since it may never run.
+
+### Missing returns, jumps and `defer`
+
+The same walk answers three more questions, at no extra cost:
+
+- **E0078**: a function, method, `get` or lambda with a result whose state
+  is still `reachable` at its closing `}` has a path that returns nothing.
+- **E0079**: `break` and `continue` look for the innermost loop in the
+  `Frame` of the body they are in. A lambda has a frame of its own, so a
+  loop around it does not count. A jump out of a `finally` is E0076 of
+  phase C, and is not reported twice.
+- **E0080**: `defer` in the frame of the script, which has no function to
+  return from.
+- **W0012**: `Flow::statements` warns at the first statement of a block
+  it walks while the state is not `reachable`. It warns once: the
+  statements after it are unreachable for the same reason, and so is a
+  nested block that starts unreachable. `Flow::cause` remembers what ended
+  the path (`return`, `throw`, `break`, `continue`, an endless
+  `while true`) for the message. A jump out of a `finally` is already
+  E0076, so it is not taken to end the path, and no warning follows it.
+
+### Variables of the script
+
+A function, a method or a class may read a variable of the script. But
+whether the script assigned it before the call is a question about the
+order of the whole run, which the walk of one body cannot answer. So every
+declaration body starts with the script's variables that have no value in
+`unassigned` (`Flow::fresh`, filled from `Flow::script_unvalued` while
+the script is walked first): reading one there is E0013, unless the body
+assigned it itself.
+
+### Fields: what a constructor leaves unset
+
+A field with no initial value must get one before the object is used
+(spec chapter 4). An auto property, `Age: Int { get; set; }`, is one too:
+its value is a hidden field. `flow/fields.rs` walks each constructor with
+the class's own fields and auto properties in `unassigned` from the start. The states where the object is
+made (the closing `}`, a `return`, and in a constructor that can fail a
+`return` whose value may be `null`) are collected in `Frame::ends`; a field
+still unassigned in one of them can be left unset. That is worked out
+first for every constructor, quietly, into `Flow::leaves_unset`, since a
+`new` may come before its class.
+
+Then each `new` is checked against the constructor phase C chose for it
+(`Program::constructor_calls`): `new Point()` that can leave `x` unset is
+E0013, and `new Point { ... }` that does not list it is E0068. The check is
+at the `new`, not at the constructor, because a constructor may leave a
+field to an object initializer on purpose. A derived class runs a base
+constructor too: the one its `base(...)` chose, or, without one, the one
+that takes nothing. That constructor is checked against the fields of
+the base (E0013 at `base`, at the word `new` of the constructor, or at
+the class name when the class has no constructor).
 
 ## What the checker writes back
 
@@ -601,6 +735,7 @@ The tree stays exactly what the parser built.
 | E0026 | a `namespace` line in `main.bazz` | A |
 | E0011 | `var x` with neither a type nor a value | C |
 | E0012 | the Error of a call is discarded | C |
+| E0013 | a variable read before it is assigned, or a `new` or `base(...)` that can leave a field unset | D |
 | E0014 | a readonly field is assigned outside its constructor | C |
 | E0015 | `.Try()` where the function returns no Error | C |
 | E0016 | a field added to an anonymous object | C |
@@ -638,7 +773,7 @@ The tree stays exactly what the parser built.
 | E0063 | a number literal or constant too large for its sized type | C |
 | E0065 | `base.M()` on an abstract method | C |
 | E0066 | a `switch` pattern that is not a constant, an enum value or `_` | C |
-| E0068 | an object initializer leaves a field with no value | C |
+| E0068 | an object initializer leaves a field with no value | D |
 | E0069 | a placeholder with no argument in a known format template | C |
 | E0071 | code that can throw where nothing handles the exception | C |
 | E0072 | `throw` alone outside a `catch` | C |
@@ -647,6 +782,9 @@ The tree stays exactly what the parser built.
 | E0075 | an override or interface implementation that adds `throws` | C |
 | E0076 | a jump out of a `finally` | C |
 | E0077 | a `switch` on an open library enum with no `_` | C |
+| E0078 | a function with a result that can reach its end | D |
+| E0079 | `break` or `continue` outside a loop | D |
+| E0080 | `defer` in the script | D |
 | W0001 | a file's namespace does not match its folder | A |
 | W0002 | an import is never used | B |
 | W0003 | `internal` on a top-level declaration | A |
@@ -654,6 +792,7 @@ The tree stays exactly what the parser built.
 | W0005 | a name hides a variable of an outer scope | B |
 | W0006 | a name that does not follow the naming rule | A, B |
 | W0011 | a `switch` on an enum that leaves out a value | C |
+| W0012 | code that is never reached | D |
 
 They are registered in [STYLE.md](../STYLE.md#the-code-registry).
 
@@ -663,11 +802,6 @@ W0006 checks every declared name against the naming rule of spec chapter
 rule says, and compares: if the result is not the name, the result is the
 fix to suggest. One function both checks and suggests, so the two never
 disagree.
-
-Not implemented yet: phase D, the flow rules: a variable read before it
-is assigned (E0013), a function that does not return on every path,
-`break` and `continue` outside a loop, `defer` at the top level, and
-unreachable code.
 
 ## How it is tested
 
@@ -679,12 +813,12 @@ projects: the shapes project of spec chapter 11 must check without a word,
 and a broken one must report each of its mistakes once.
 
 The golden programs in [tests/golden/](../tests/golden/) are checked too.
-`bazz check` must print exactly the diagnostics of their `.err` files
-whose codes are implemented, so `01` to `07` check without a word, and a
-program whose mistakes are all found by the stages built so far (today,
-`09-type-checks`, `10-literal-errors`, `11-feature-checks` and
-`16-throws-checks`) must print exactly its `.err`.
-The tests of phase C are in `typecheck/tests/`, one file per topic.
+`bazz check` must print exactly the diagnostics of their `.err` files,
+so the programs that run check without a word, and the ones broken on
+purpose (`08-compile-checks`, `09-type-checks`, `10-literal-errors`,
+`11-feature-checks`, `16-throws-checks` and `19-flow-checks`) must print
+exactly their `.err`. The tests of phase C are in `typecheck/tests/`, one
+file per topic; those of phase D in `flow/tests.rs`.
 
 The rules the checker implements are in spec chapters
 [3](../spec/03-types.md), [4](../spec/04-declarations.md),

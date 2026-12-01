@@ -90,12 +90,12 @@ var text, err = try Load("notes.txt")   // or turn the exception into a result
 
 The language is designed (read the [spec](spec/README.md)), and programs
 run. This repo builds the real compiler step by step. Today it has the
-lexer, the parser, the checker up to types (names, namespaces, imports,
-visibility, inference, overloads and the class rules) and a tree-walking
+lexer, the parser, the whole checker (names, namespaces, imports,
+visibility, inference, overloads, the class rules and flow analysis:
+a variable read before it is assigned, a missing `return`) and a tree-walking
 interpreter with a mark-and-sweep garbage collector. `bazz check
 <program>` prints every mistake the compiler finds; `bazz run <program>`
-also runs it. Not implemented yet: the flow checks of the checker (a
-variable read before it is assigned, a missing `return`).
+also runs it.
 
 The plan: lexer, parser, checker, a tree-walking interpreter, then bytecode
 and a virtual machine with a garbage collector, then native AArch64 code.
@@ -124,7 +124,7 @@ cargo test
 ```text
 crates/
   bazz-syntax/   source positions, tokens, diagnostics, lexer, parser, AST
-  bazz-check/    name resolution and type checking; flow checks are next
+  bazz-check/    name resolution, type checking and flow analysis
   bazz-vm/       the heap and its GC, the interpreter; the virtual machine is next
   bazz-cli/      the `bazz` command and the golden test harness
 spec/            the language reference, one chapter per topic

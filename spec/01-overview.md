@@ -76,9 +76,8 @@ error, nothing runs, and you get every error it found, each with a fix.
 ## Where the implementation is
 
 The compiler checks programs and runs them with a tree-walking
-interpreter. Not implemented yet: the flow checks (such as E0013), the
-bytecode virtual machine and native code. This spec is the reference for
-the compiler.
+interpreter. Not implemented yet: the bytecode virtual machine and native
+code. This spec is the reference for the compiler.
 
 The plan, in order: a tree-walking interpreter, then bytecode and a virtual
 machine with a garbage collector, then a native AArch64 backend. Later, Bazz

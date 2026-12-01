@@ -6,7 +6,7 @@ use crate::tests::{rendered, script_codes};
 
 const OK: [&str; 0] = [];
 
-const PERSON: &str = "class Person {\n  public Name: String { get; private set; }\n  public Age: Int { get; set; }\n  public Born: Int { get; }\n  w: Float = 2.0\n  public Area: Float {\n    get { return w * w }\n    set { w = value }\n  }\n  public Initial: Char => Name[0]\n  public new(name: String) {\n    Name = name\n    Born = 2000\n  }\n  public function Rename(name: String) { Name = name }\n}\n";
+const PERSON: &str = "class Person {\n  public Name: String { get; private set; }\n  public Age: Int { get; set; }\n  public Born: Int { get; }\n  w: Float = 2.0\n  public Area: Float {\n    get { return w * w }\n    set { w = value }\n  }\n  public Initial: Char => Name[0]\n  public new(name: String) {\n    Name = name\n    Age = 0\n    Born = 2000\n  }\n  public function Rename(name: String) { Name = name }\n}\n";
 
 fn with_person(line: &str) -> Vec<&'static str> {
     script_codes(&format!("{PERSON}var p = new Person(\"Ana\")\n{line}\n"))
@@ -36,9 +36,9 @@ fn a_property_is_assigned_through_a_set_it_can_see() {
         )]),
         "\
 error[E0021]: the `set` of `Name` is private to Person
-  --> main.bazz:18:3
+  --> main.bazz:19:3
    |
-18 | p.Name = \"Bo\"
+19 | p.Name = \"Bo\"
    |   ^^^^ it can be read here, but not assigned
    |
    = help: assign it inside Person, or make the `set` public

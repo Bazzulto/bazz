@@ -212,6 +212,23 @@ error[E0076]: `return` cannot leave a `finally` block
 A `finally` may throw. Its exception then replaces whatever was going on,
 an exception included, as in C#.
 
+Since an exception can leave the `try` block before any of its lines has
+run, a `catch` and the `finally` cannot count on what the block assigns.
+A variable assigned only in the `try` block has no value in its `catch`
+(error E0013); one the `finally` assigns has a value after the statement
+([chapter 4](04-declarations.md#assign-before-you-read)):
+
+```bazz
+var text: String
+try {
+  text = Load(path)
+} catch (e: Error) {
+  Console.WriteLine(text)   // error: `text` is read before it is assigned
+  text = ""
+}
+Console.WriteLine(text)     // fine: the block and the `catch` both assign it
+```
+
 ## Unwinding: finally and defer
 
 When an exception is thrown, it leaves the code it was thrown in, then the

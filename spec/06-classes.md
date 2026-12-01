@@ -237,6 +237,11 @@ error[E0059]: the constructor of `Circle` does not call `base(...)`
   = help: call it first thing in the constructor: `base(...)`
 ```
 
+The base constructor that runs, the one `base(...)` chooses or the one that
+takes nothing, sets the fields of the base: it must not be able to end with
+one of them unset, or the derived object would hold a field with no value
+(error E0013, [chapter 4](04-declarations.md#assign-before-you-read)).
+
 If the base constructor can fail, the derived constructor must be able to
 fail too, and must pass the failure on:
 
@@ -630,7 +635,9 @@ A property comes in three shapes:
 
 - **auto**: `{ get; set; }` or `{ get; }`. The compiler stores the value
   for you. A property with only `get` can be set by the constructor of its
-  class, as a [readonly](#readonly) field can, and by nothing else.
+  class, as a [readonly](#readonly) field can, and by nothing else. The value is kept in a hidden field with no initial
+  value, so it follows the rules of such a field: the constructor, or an
+  [object initializer](#object-initializers), must set it (E0013, E0068).
 - **computed**: `{ get { ... } set { ... } }`, each accessor a block. `get`
   returns a value of the property's type; inside `set`, `value` is the
   value being assigned. Either may be left out: a property with no `set`
@@ -806,7 +813,10 @@ error[E0068]: `new Circle { ... }` leaves `radius` without a value
 ```
 
 A field of a base class is the base constructor's to set, so the rule
-looks at the fields the type declares itself. Without an initializer,
+looks at the fields the type declares itself. An auto property counts as
+a field here: the compiler keeps its value in a hidden field with no
+initial value, so the constructor or the initializer must set it (one
+with only `get` can be set only by the constructor). Without an initializer,
 `new Circle()` falls under the [definite assignment
 rule](04-declarations.md#assign-before-you-read) instead: its constructor
 must set every field that has no initial value.

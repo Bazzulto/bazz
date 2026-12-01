@@ -185,7 +185,7 @@ checks them, so the compiler and the spec agree from the first day.
 | E0010 | a name is not defined where it is used | [4](spec/04-declarations.md) |
 | E0011 | `var x` has neither a type nor a value | [4](spec/04-declarations.md) |
 | E0012 | the Error of a call is discarded | [9](spec/09-errors.md) |
-| E0013 | a variable is read before it is assigned, or a constructor can end with a field still unset | [4](spec/04-declarations.md) |
+| E0013 | a variable is read before it is assigned (including a script variable with no value, read from a function or a class), or a constructor that `new` or `base(...)` runs can end with a field or an auto property still unset | [4](spec/04-declarations.md) |
 | E0014 | a readonly field is assigned outside its constructor | [6](spec/06-classes.md) |
 | E0015 | `.Try()` in a function whose last result is not Error, or in a lambda that does not write an Error result | [9](spec/09-errors.md) |
 | E0016 | a field is added to an anonymous type after creation | [8](spec/08-anonymous-types-and-typeof.md) |
@@ -236,7 +236,7 @@ checks them, so the compiler and the spec agree from the first day.
 | E0065 | `base.M()` where the base method `M` is abstract | [6](spec/06-classes.md) |
 | E0066 | a `switch` pattern that is not a constant, an enum value or `_` | [5](spec/05-statements-and-expressions.md) |
 | E0067 | retired: an object initializer on a type that is not a struct (initializers work on classes too; a type `new T()` cannot make gets the error `new T()` gets) | [6](spec/06-classes.md) |
-| E0068 | an object initializer leaves a field with no value: no initial value, not set by the constructor, not listed | [6](spec/06-classes.md) |
+| E0068 | an object initializer leaves a field or an auto property with no value: no initial value, not set by the constructor on every path, not listed | [6](spec/06-classes.md) |
 | E0069 | in a format template known at compile time: a placeholder with no argument, or a brace that is not a placeholder, `{{` or `}}` | [5](spec/05-statements-and-expressions.md) |
 | E0070 | an accessor whose own visibility is not narrower than its property's | [6](spec/06-classes.md) |
 | E0071 | code that can throw where nothing handles the exception: a call of a `throws` function, or a `throw`, outside a `try` with `catch (e: Error)`, a `try` expression and a `throws` function | [10](spec/10-exceptions.md) |
@@ -246,6 +246,9 @@ checks them, so the compiler and the spec agree from the first day.
 | E0075 | an override, or an interface implementation, marked `throws` where the method it replaces is not | [10](spec/10-exceptions.md) |
 | E0076 | `return`, `break`, `continue` or `.Try()` that would leave a `finally` block | [10](spec/10-exceptions.md) |
 | E0077 | a `switch` on an open enum of the library with no `_` arm, even one that names every value the enum has now | [5](spec/05-statements-and-expressions.md), [13](spec/13-the-bazzulto-namespace.md) |
+| E0078 | a function, a lambda or a `get` with a result that can reach its closing `}` without returning | [4](spec/04-declarations.md) |
+| E0079 | `break` or `continue` outside a loop, or in a lambda inside one | [5](spec/05-statements-and-expressions.md) |
+| E0080 | `defer` in the script, outside every function | [5](spec/05-statements-and-expressions.md) |
 | W0001 | a file's namespace does not match its folder | [11](spec/11-namespaces-and-visibility.md) |
 | W0002 | an import is never used | [11](spec/11-namespaces-and-visibility.md) |
 | W0003 | `internal` on a top-level declaration, where it is already the default | [11](spec/11-namespaces-and-visibility.md) |
@@ -257,6 +260,7 @@ checks them, so the compiler and the spec agree from the first day.
 | W0009 | `internal` on a method of an internal interface, where it is already the effect | [6](spec/06-classes.md) |
 | W0010 | a `///` doc comment that documents nothing: no declaration follows it | [2](spec/02-lexical-structure.md) |
 | W0011 | a `switch` on a closed enum that leaves out a value, with no `_` arm | [5](spec/05-statements-and-expressions.md) |
+| W0012 | code that is never reached: the first statement after `return`, `throw`, `break`, `continue`, or a `while true` with no `break` | [5](spec/05-statements-and-expressions.md) |
 
 An exception is not a diagnostic and has no code: it happens while the
 program runs, not before. See [chapter 10](spec/10-exceptions.md).

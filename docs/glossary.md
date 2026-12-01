@@ -35,6 +35,10 @@ in an import. Everywhere else it can be used as a name.
 **Cycle.** A path in a graph that leads back to where it started: two
 namespaces that import each other, or a class that inherits from itself.
 
+**Definite assignment.** The rule that a variable must be assigned on every
+path that reaches a read of it. The checker follows the paths through `if`,
+loops and `try` to check it (error E0013).
+
 **Depth-first search.** Exploring a graph by following one path as deep as
 it goes before trying the next. The checker uses it to find cycles.
 

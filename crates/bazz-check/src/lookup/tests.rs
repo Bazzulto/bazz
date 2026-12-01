@@ -149,10 +149,10 @@ const STORE: (&str, &str) = (
     "namespace Store
 
 public class Inventory {
-  items: Int
-  protected label: String
-  internal count: Int
-  public owner: String
+  items: Int = 0
+  protected label: String = \"\"
+  internal count: Int = 0
+  public owner: String = \"\"
 }
 
 public class Shelf : Inventory {

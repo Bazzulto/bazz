@@ -16,7 +16,8 @@ sized from the system's stack limit (`crates/bazz-vm/src/stack.rs`).
 - `crates/bazz-check/`: the checker, built in phases (plan in
   `src/lib.rs`): `collect.rs` and `naming.rs` (phase A), then `imports.rs`,
   `hierarchy.rs`, `lookup.rs` and `resolve.rs` (phase B, names), then
-  `typecheck.rs` with `typecheck/` (phase C, types); flow is next.
+  `typecheck.rs` with `typecheck/` (phase C, types), then `flow.rs` with
+  `flow/` (phase D, flow: definite assignment, missing `return`).
   docs/04-checker.md explains it.
 - `crates/bazz-vm/`: the runtime (plan in `src/lib.rs`): `value.rs`,
   `object.rs`, `heap.rs` (mark-and-sweep GC), `stack.rs` (the size of the
