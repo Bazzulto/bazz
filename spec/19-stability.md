@@ -151,6 +151,7 @@ A minor adds what no program that compiled before can notice:
   something only in one place, so it can still be a name everywhere else.
 - **New warnings**, and **new error codes** for code that was already an
   error.
+- **Deprecations**, [below](#deprecation).
 
 ## What needs Bazz 2.0
 
@@ -177,6 +178,68 @@ Everything else that a program could notice:
   described above, and turning a warning into an error.
 - **Changing what a program does**: a documented behavior, the class or
   the message of an exception, an exit code, the numbers of a seed.
+
+## Deprecation
+
+Sometimes a declaration should go: a better one replaced it, or it was a
+mistake. Removing it would break every program that uses it, so first it
+is **deprecated**: it keeps working, and every use gets a warning that
+says what to use instead. You mark it in its doc comment
+([chapter 2](02-lexical-structure.md#doc-comments)), with a
+`- Deprecated` section:
+
+```bazz
+/// Writes a line, loudly.
+/// - Deprecated 1.2: use `Yell` instead
+function Shout(text: String) {
+  Console.WriteLine(text + "!")
+}
+
+Shout("hello")
+```
+
+The program runs, and the compiler warns you:
+
+```text
+warning[W0013]: `Shout` is deprecated since 1.2
+ --> main.bazz:7:1
+  |
+7 | Shout("hello")
+  | ^^^^^ deprecated
+  |
+  = help: use `Yell` instead
+```
+
+The section is one line, and may go on over the lines below it, like any
+section:
+
+- `- Deprecated 1.2: text` names the version that deprecated it, and
+  `- Deprecated: text` names none. Every deprecation in the library names
+  the Bazz version; in your own code, the version is yours to give or
+  leave out.
+- The text becomes the help line. Name the replacement, in backticks, so
+  the person who reads it knows what to write.
+
+The rules:
+
+- **It is a warning, never an error.** A deprecated declaration works
+  exactly as before; only the compiler's words change.
+- **Every use warns**: a call, a type, a member, a value of an enum, a
+  constant, an import of it, and a `new` or `base(...)` that picks a
+  deprecated constructor. The declaration itself is not a use.
+- **Deprecated code may use deprecated code quietly.** A use inside a
+  declaration that is deprecated too gets no warning: both leave together.
+- **Any declaration that takes a doc comment can be deprecated**: a class,
+  a struct, an interface, an enum, a value of an enum, a function, a
+  method, a field, a property, an indexer, a constructor or a constant.
+- **The library removes a deprecated declaration only in a major.** It
+  stays for the rest of 1.x, deprecated, and the changelog lists it under
+  "Deprecated" in the version that marked it, and under "Removed" in 2.0.
+
+Why the doc comment, and not a new piece of syntax? A deprecation changes
+nothing a program does, only what the compiler tells you about it, and the
+doc comment is where a declaration already explains itself. The library's
+own declarations carry the same comments, so one mechanism serves both.
 
 ## Editions
 

@@ -74,7 +74,20 @@ pub struct Doc {
     pub remarks: Option<String>,
     /// The paragraph after `Example:`, usually a code block.
     pub example: Option<String>,
+    /// `- Deprecated 1.2: use Yell instead`: the declaration is on its way
+    /// out (spec chapter 19, "Deprecation").
+    pub deprecated: Option<Deprecation>,
     pub span: Span,
+}
+
+/// The `- Deprecated` section of a doc comment. Every use of the
+/// declaration gets warning W0013, with `text` as its help line.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Deprecation {
+    /// The version that deprecated it, such as `1.2`, when one is written.
+    pub since: Option<String>,
+    /// What to do instead, usually naming the replacement.
+    pub text: String,
 }
 
 #[derive(Clone, Debug, PartialEq)]

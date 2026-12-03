@@ -127,3 +127,17 @@ fn a_doc_that_documents_nothing_is_w0010() {
 "
     );
 }
+
+#[test]
+fn a_deprecated_section_keeps_its_version_and_text() {
+    let doc = function_doc(
+        "/// Shouts.\n/// - Deprecated 1.2: use `Yell`,\n///   which is louder\nfunction Shout() { }",
+    );
+    let deprecation = doc.deprecated.expect("deprecated");
+    assert_eq!(deprecation.since.as_deref(), Some("1.2"));
+    assert_eq!(deprecation.text, "use `Yell`,\n  which is louder");
+    let doc = function_doc("/// - Deprecated: use `Yell`\nfunction Shout() { }");
+    assert_eq!(doc.deprecated.expect("deprecated").since, None);
+    let doc = function_doc("/// - Deprecatedness: not a section\nfunction Shout() { }");
+    assert_eq!(doc.deprecated, None);
+}

@@ -60,6 +60,7 @@ The text is Markdown. A few lines start sections:
 | `- Parameter name: text` | what one parameter means |
 | `- Returns: text` | what the result means |
 | `- Throws ErrorClass: text` | an exception it can throw, and when; one line per class |
+| `- Deprecated version: text` | the declaration is deprecated: every use is warning W0013, with `text` as its help ([chapter 19](19-stability.md#deprecation)) |
 | `Remarks: text` | a paragraph of details |
 | `Example: text` | a paragraph with an example, usually a code block |
 
