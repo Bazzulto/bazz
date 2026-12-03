@@ -10,6 +10,7 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use bazz_check::CheckResult;
 use bazz_project::{
     add_to_solution, check, check_build, create, find_in_folder, find_solution,
     is_project_or_solution, load, render, Template,
@@ -79,6 +80,20 @@ pub(crate) fn check_or_run(
     } else {
         super::run_program(&mut checked.result, &checked.program.names, options)
     }
+}
+
+/// What `bazz build` compiles when its program is a project or a
+/// solution: the checked exe (`bazz run` picks it, as for a solution) and
+/// the name of each file, or the exit code of the failure.
+pub(crate) fn checked_exe(path: &str) -> Result<(CheckResult, Vec<String>), ExitCode> {
+    let build = load(Path::new(path)).map_err(|messages| fail(&messages))?;
+    let project = build.runnable().map_err(|message| fail(&[message]))?;
+    let checked = check(&build, project).map_err(|message| fail(&[message]))?;
+    print(&render(&checked));
+    if checked.result.has_errors() {
+        return Err(ExitCode::FAILURE);
+    }
+    Ok((checked.result, checked.program.names))
 }
 
 /// `bazz new console|library|sln <Name>`.

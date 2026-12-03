@@ -238,3 +238,19 @@ fn compile_flags_do_not_apply_to_a_bytecode_file() {
     assert_eq!(ran.status.code(), Some(2));
     assert!(ran.stdout.is_empty());
 }
+
+/// A solution builds like a program: the executable of its startup
+/// project, with the libraries it uses inside, prints what `bazz run` does.
+#[test]
+fn a_solution_builds_to_the_executable_of_its_exe() {
+    let solution = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/projects/shapes");
+    let expected = fs::read_to_string(solution.join("run.out")).unwrap();
+    let output = scratch("solution");
+    let built = Command::new(env!("CARGO_BIN_EXE_bazz"))
+        .args(["build", "Shapes.bazzsln", "-o", output.to_str().unwrap()])
+        .current_dir(&solution)
+        .output()
+        .expect("the bazz binary starts");
+    assert!(built.status.success(), "{}", text(&built.stderr));
+    assert_eq!(text(&run(&output, &[]).stdout), expected);
+}

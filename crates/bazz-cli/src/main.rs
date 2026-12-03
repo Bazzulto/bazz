@@ -250,10 +250,17 @@ fn build_command(words: &[String]) -> ExitCode {
     let Some(output) = line.output_path() else {
         return fail("bazz: the program has no name to give the output: name it with -o");
     };
-    let (mut result, names) = match check_program(&line.program) {
-        Ok((result, _)) if result.has_errors() => return ExitCode::FAILURE,
-        Ok(checked) => checked,
-        Err(message) => return fail(&message),
+    let (mut result, names) = if projects::applies(&line.program) {
+        match projects::checked_exe(line.program[0]) {
+            Ok(checked) => checked,
+            Err(code) => return code,
+        }
+    } else {
+        match check_program(&line.program) {
+            Ok((result, _)) if result.has_errors() => return ExitCode::FAILURE,
+            Ok(checked) => checked,
+            Err(message) => return fail(&message),
+        }
     };
     // Writing over a file of the program would lose it.
     let same_file = |a: &Path, b: &Path| matches!((fs::canonicalize(a), fs::canonicalize(b)), (Ok(a), Ok(b)) if a == b);
