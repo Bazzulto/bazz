@@ -91,9 +91,10 @@ it, and Bazz will use them in this order, from simplest to fastest:
    code, the instructions the processor itself understands. This is the
    fastest, and the hardest.
 
-Code: `crates/bazz-vm`: the tree-walking interpreter is built; the
-virtual machine and native code are not. Explained in
-[The interpreter](05-interpreter.md).
+Code: `crates/bazz-vm`: the tree-walking interpreter was built first,
+and the virtual machine has replaced it; native code is not built yet.
+Explained in [The interpreter](05-interpreter.md) and
+[The virtual machine](06-vm.md).
 
 ### 5. The runtime: what the program needs while it runs
 

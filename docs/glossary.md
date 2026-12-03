@@ -9,6 +9,9 @@ parser. "Abstract" because it keeps the meaning and drops the punctuation.
 **Back end.** The part of the compiler that runs the program or produces
 code: the interpreter, the virtual machine or the native code generator.
 
+**Backpatching.** Writing a jump before its target is known, and filling
+the target in once the compiler gets there.
+
 **Backtracking.** Trying to read the code one way, and going back to try
 another if it does not fit. The parser does it for `<` after a name.
 
@@ -22,12 +25,21 @@ operands. Higher binds tighter: `*` has more than `+`.
 **Bytecode.** A list of simple instructions for a virtual machine, such as
 `push 2` or `multiply`. Simpler and faster to run than a tree.
 
+**Captured variable.** A variable a lambda uses that is declared outside
+the lambda. It lives in a cell, so the lambda and the code around it
+share it.
+
+**Cell.** A small object on the heap that holds one captured variable.
+The slot of the variable and the closures that capture it all point at
+the same cell.
+
 **Checker.** The stage that checks the program makes sense: names exist,
 types match, the language rules hold.
 
 **Closure.** A function value that carries the variables of the place it
-was written: a lambda plus its environment. The variables live as long as
-the closure does.
+was written: a lambda plus the cells of the variables it captures (the
+tree-walking interpreter kept its whole environment). The variables live
+as long as the closure does.
 
 **Contextual keyword.** A word that is special only in one place, like `as`
 in an import. Everywhere else it can be used as a name.
@@ -48,11 +60,16 @@ a position and a hint.
 **Doc comment.** A `///` comment right before a declaration: its
 documentation, in Markdown, kept by the compiler with the declaration.
 
+**Entry frame.** A frame that Rust code started and waits for, such as the
+lambda `Map` calls: when it returns, the loop gives its result back to
+that Rust code.
+
 **Enum.** A type with a fixed list of named values, such as
 `enum Color { Red, Green, Blue }`, each backed by an Int.
 
-**Environment.** The variables of one block or call while the program
-runs, with a link to the environment around it.
+**Environment.** In the tree-walking interpreter, the variables of one
+block or call while the program ran, with a link to the environment
+around it. The virtual machine uses slots and cells instead.
 
 **Error recovery.** Carrying on after a mistake, so one error does not hide
 the others.
@@ -81,6 +98,10 @@ always runs last, whether the block ended, returned or threw.
 **Flow narrowing.** A variable's type becoming narrower after a check: after
 `if nick != null`, a `String?` is a `String`.
 
+**Frame.** The record of one running call: what runs, the next
+instruction, where its slots start on the value stack, its `this`, its
+deferred calls.
+
 **Front end.** The lexer, parser and checker: the part that understands the
 program.
 
@@ -94,11 +115,17 @@ word `while`, an expression, then a block.
 **Handle.** The number of an object's slot on the heap. A value holds a
 handle, never the object itself.
 
+**Handler.** What a `try` leaves while its body runs: where the code that
+takes an exception starts, and how high the value stack was.
+
 **Heap.** Where the objects of a running program live: Strings, Lists,
 objects of classes, closures.
 
 **Indexer.** A member declared as `this[key: K]: V` that makes `c[i]` work
 on objects of a class.
+
+**Instruction.** One step of bytecode, such as `GetLocal 2` or
+`Binary Add`: what to do, and its operands.
 
 **Interning.** Storing each distinct value once and handing out a number
 for it, so two values are equal exactly when their numbers are. The
@@ -185,14 +212,18 @@ Lookup walks it outwards.
 **Script.** The top level of `main.bazz`: its statements run from top to
 bottom.
 
-**Shadow stack.** The interpreter's list of values half way through an
-expression, kept so the garbage collector treats them as roots.
+**Shadow stack.** The tree-walking interpreter's list of values half way
+through an expression, kept so the garbage collector treated them as
+roots. The virtual machine's value stack replaced it.
 
 **Shadowing.** A name in an inner scope that hides the same name of an
 outer scope.
 
 **Side table.** A table kept next to the syntax tree, keyed by the place of
 a node, where a later stage writes what it found out.
+
+**Slot.** The place of one variable in a frame, numbered by the compiler,
+so a variable is read with `GetLocal 3` and never looked up by name.
 
 **Span.** A token's or node's position in the source file: where it starts
 and where it ends.
@@ -233,8 +264,14 @@ is used.
 **Unification.** Lining up two types to find what their unknown parts must
 be. A generic call uses it to infer its type arguments.
 
-**Unwinding.** An exception leaving statements and calls one by one, on its
+**Unit.** The bytecode of one function, method, constructor, accessor,
+lambda or initial value, or of the script.
+
+**Unwinding.** An exception leaving blocks and calls one by one, on its
 way to a `catch`, running every `finally` and deferred call it passes.
+
+**Value stack.** The one stack of the virtual machine: the slots of every
+frame, and above them the values its instructions work on.
 
 **Virtual dispatch.** Choosing, while the program runs, the method of the
 object's own class: the override, not the method of the type written.

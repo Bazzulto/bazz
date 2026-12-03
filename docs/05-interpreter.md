@@ -1,9 +1,18 @@
 # The interpreter
 
 The checker said your program makes sense. Now it has to run. This page
-explains the first way Bazz runs a program: a **tree-walking
+explains the first way Bazz ran a program: a **tree-walking
 interpreter**, a function that visits the syntax tree node by node and
 does what each node says.
+
+Step 2 replaced it with a bytecode virtual machine, explained in [The
+virtual machine](06-vm.md). Read this page first anyway, for two reasons.
+The tree-walker is the simplest way to see what running a program means,
+and the VM does exactly what it did, faster. And most of what this page
+explains is still there, shared by the VM: values and objects, how an
+object is built, generics, the heap and its garbage collector, faults,
+fatal errors and the library. Where the VM works differently (variables,
+calls, unwinding, the roots), this page says so and points to the next.
 
 ```bazz
 var total = 0
@@ -19,9 +28,10 @@ interesting parts are around it: where values live, how a call works, how
 an exception finds its `catch`, how `T.Parse` finds the class `T` stands
 for, and who frees the memory.
 
-The code is in `crates/bazz-vm`. Its entry point is `run`, in
-`src/interpreter.rs`. `bazz run` calls it after the checker found no
-error.
+The code that stayed is in `crates/bazz-vm/src/vm/`. The tree-walker's
+own code (`interpreter.rs`, with `statements.rs`, `expressions.rs` and
+`calls.rs`, which the names below point to) is in the git history, up to
+the commit that replaced it.
 
 ## The checker already did the thinking
 
@@ -55,7 +65,8 @@ object really has. `s.Area()` was resolved to the `Area` of `Shape`, but
 the object in `s` may be a `Circle`, which overrides it. Finding the
 override is called **virtual dispatch**, and `dispatch` in `calls.rs`
 does it: it starts at the object's own class and walks up its bases to the
-first method with that name and the same parameter types.
+first method with that name and the same parameter types. The VM still
+calls it.
 
 ## Values and objects
 
@@ -77,7 +88,7 @@ speaks of. `typeof` reads it, and so does `ToString`, to print
 A **struct** is a value type: assigning it copies it (spec chapter 6). The
 interpreter keeps a struct on the heap like any object, and copies it
 every time it is stored: in a variable, a field, a parameter or a List
-(`store` in `expressions.rs`). That is also where the one implicit
+(`store`, now in `vm/values.rs`). That is also where the one implicit
 conversion happens: an Int stored where a Float is expected becomes a
 Float.
 
@@ -104,8 +115,9 @@ for one object and `String` for another. Two things need to know which:
 `typeof(T)`, and the type an object records in its header, so that
 `typeof([value])` inside a `Box<Int>` is `List<Int>`.
 
-So each call of generic code puts its type arguments in its environment,
-next to its variables (`generics.rs`): a method of a generic class takes
+So each call of generic code keeps its type arguments with it: the
+tree-walker put them in its environment, next to its variables; the VM
+keeps them in the frame (`generics.rs`): a method of a generic class takes
 them from the type of `this` (through the bases, for `class IntBox :
 Box<Int>`), and a generic function from `Program::type_arguments`. Every
 type the interpreter reads from the checker goes through `concrete`,
@@ -114,7 +126,11 @@ interpreter's own copy of the type table.
 
 ## Environments and closures
 
-The variables of a block live in an **environment**: a table from symbol
+The VM keeps variables in numbered slots, and a captured variable in a
+cell ([Variables: slots, globals, cells](06-vm.md#variables-slots-globals-cells)).
+The tree-walker did it with environments, which are easier to see.
+
+The variables of a block lived in an **environment**: a table from symbol
 to value, with a link to the environment around it. A call makes a new
 environment for its parameters; a block, or one round of a loop, makes one
 inside the current one.
@@ -144,11 +160,16 @@ flowchart TD
     next["variable next"] --> closure
 ```
 
-Each round of a `for` gets a new environment, so a closure made in the
-loop keeps the value of that round: `fs.Add(() => i)` three times gives
-functions that return 0, 1 and 2.
+Each round of a `for` got a new environment, so a closure made in the
+loop kept the value of that round: `fs.Add(() => i)` three times gives
+functions that return 0, 1 and 2. The VM keeps that promise by giving a
+captured variable a new cell each time its declaration runs.
 
 ## Statements, expressions and flow
+
+This section is how the tree-walker ran code; the VM compiles the same
+steps to instructions ([The compiler](06-vm.md#the-compiler)) and unwinds
+in its loop ([Exceptions and unwinding](06-vm.md#exceptions-and-unwinding)).
 
 `eval` computes an expression and returns a value. `statement` runs a
 statement and returns a `Flow`: `Normal` to go on, or a jump, `Break`,
@@ -176,17 +197,18 @@ sequenceDiagram
     Note over Script: the try expression stops it: (null, FormatError)
 ```
 
-Every call runs through one function, `call_body`: it makes the
-environment, pushes a **frame** (the record of one running call: what
+Every call ran through one function, `call_body`: it made the
+environment, pushed a **frame** (the record of one running call: what
 runs, for a stack trace, its environment, its file, its result type, its
-deferred calls), runs the body, runs the deferred calls last first, and
-pops the frame. The deferred calls run on the way
+deferred calls), ran the body, ran the deferred calls last first, and
+popped the frame. The deferred calls run on the way
 out of an exception too; one that throws replaces the exception going on,
-and the others still run.
+and the others still run. In the VM, `enter` and `finish` (`vm/calls.rs`)
+are the two ends of a frame, and `finish` runs the deferred calls.
 
-`defer` is why a call has two halves, `prepare_call` and `invoke`: the
-callee and the arguments are evaluated when the `defer` line runs, and the
-prepared call waits in the frame until the function returns.
+`defer` is why a call has two halves: the callee and the arguments are
+evaluated when the `defer` line runs, and the prepared call (`Prepared`)
+waits in the frame until the function returns.
 
 ## The heap and the garbage collector
 
@@ -203,10 +225,10 @@ the oldest design there is, **mark and sweep**:
 
 ```mermaid
 flowchart LR
-    roots["Roots: frames, shadow stack, script variables, statics"] --> a["Environment"]
+    roots["Roots: value stack, frames, globals, statics"] --> a["Instance"]
     a --> b["List"]
     b --> c["String"]
-    x["Closure"] --> y["Environment"]
+    x["Closure"] --> y["Cell"]
     y --> x
     style x stroke-dasharray: 5 5
     style y stroke-dasharray: 5 5
@@ -220,7 +242,10 @@ not with `Rc<RefCell<...>>`.
 
 ### The roots
 
-The roots are:
+The VM's roots are listed in [The roots of the garbage
+collector](06-vm.md#the-roots-of-the-garbage-collector): its value stack
+replaced the shadow stack and the environments below. The tree-walker's
+roots were:
 
 - the environment of every frame (each one leads to the ones around it);
 - the deferred calls waiting in the frames;
@@ -241,8 +266,9 @@ A value that must outlive that point has been stored somewhere the roots
 reach, or is the result of the call, which is pushed again.
 
 A test runs every golden program with a heap that collects before every
-allocation (`Heap::stressed`): a value the interpreter forgot to root is
-freed at once, and its next use stops the test.
+allocation (`Heap::stressed`): a value the runtime forgot to root is
+freed at once, and its next use stops the test. That test runs the VM
+now.
 
 ### When it runs
 
@@ -266,7 +292,12 @@ roots.
 
 ## Exceptions
 
-An exception is `Stop::Throw`, and Rust's `?` already does the hard part:
+The VM finds a `catch` with handlers instead
+([Exceptions and unwinding](06-vm.md#exceptions-and-unwinding)); what an
+exception is, what a fault is and how a trace is built did not change.
+
+In the tree-walker, an exception was `Stop::Throw`, and Rust's `?` did the
+hard part:
 every expression and statement that meets an error passes it to its
 caller, so the exception leaves the code it was thrown in without any
 machinery of its own. This going out, call after call, is **unwinding**.
@@ -288,13 +319,13 @@ flowchart TD
 ```
 
 What is thrown is a `Thrown`: the exception, and its **stack trace**,
-taken when it was thrown (`Interpreter::trace`): one line per frame, the
+taken when it was thrown (`Machine::trace`): one line per frame, the
 innermost at the place of the throw, every other one at the place where
 it called the next. Each frame keeps that place in `Frame::site`, which
-`call_body` sets from `Interpreter::at` when the frame makes a call, and
+a new frame sets from `Machine::at` when its caller makes the call, and
 names what it runs with a `Code`, so the trace can say `Stack.Pop` or `a
 lambda`. `throw` alone throws again the exception of the innermost `catch`
-running, kept in `Interpreter::caught`, with the trace it had.
+running, kept in `Machine::caught`, with the trace it had.
 
 The library throws its own exceptions, the **faults**, from places that
 only read the heap, such as an index outside a list, and from its
@@ -324,7 +355,7 @@ the class and its bases, like an override, by `find_in_class`), or, for a
 library type, the native `Int.Parse`. A
 message is a promise, like an error code: it never changes meaning. A
 fault raised where no span is at hand, such as reading an unset field,
-points at `Interpreter::at`, the expression being evaluated.
+points at `Machine::at`, the expression being evaluated.
 
 An Error object, `Object::Error`, knows its class: `None` for `Error`
 itself, or one of the built-in classes. A `catch` takes the exception when
@@ -335,13 +366,15 @@ its type is `Error`, or that class.
 Two failures stop the program with no `catch` and no `finally` (spec
 chapter 10): a full call stack and exhausted memory. No Bazz code may run
 after them, so they do not travel as a `Result`, which every `finally` on
-the way would look at. `Interpreter::fatal` builds the `Failure` and ends
+the way would look at. `Machine::fatal` builds the `Failure` and ends
 the Rust stack with `std::panic::resume_unwind`, which prints nothing;
 `run` catches it with `catch_unwind` and hands back the failure, and the
 heap as it was.
 
-**The call stack is full.** Every Bazz call is a few Rust calls of the
-tree-walker, so deep recursion in Bazz is deep recursion in Rust, and a
+**The call stack is full.** The VM holds its frames to a budget of its
+own ([When the call stack is full](06-vm.md#when-the-call-stack-is-full)).
+In the tree-walker, every Bazz call was a few Rust calls,
+so deep recursion in Bazz was deep recursion in Rust, and a
 Rust stack that overflows kills the process with no message. To stop
 first, the interpreter must know how big its stack is, and Rust cannot
 ask the main thread. So `run` runs the program on a thread of its own,
@@ -364,12 +397,13 @@ The thread notes the address of a local of its first function, and
 is one block of memory, and the distance is how much of it is used. Past
 seven eighths of the stack, the call stack is full: the eighth kept free
 is room for the Rust code that runs between two checks, and grows with
-the stack. `call_body` checks before every call, and showing or comparing
-a value checks before every nested element, since a List can hold itself.
-The depth this allows depends on the stack and on how much a call takes:
-with the usual limit of 8 MiB, about 250 calls of a simple recursive
-function in a debug build of `bazz` and about 1350 in a release build;
-`ulimit -s` raises it.
+the stack. The tree-walker checked before every call, and showing or
+comparing a value checks before every nested element, since a List can
+hold itself. The depth this allowed depended on the stack and on how much
+a call took: with the usual limit of 8 MiB, about 250 calls of a simple
+recursive function in a debug build of `bazz` and about 1350 in a release
+build. The VM checks the same limit where Rust code calls Bazz code, and
+holds its own frames to the same seven eighths, which allows about 25 000.
 
 **Memory is exhausted.** `allocate` asks the heap whether it has room
 (`Heap::has_room`): a free slot, or a slot table that can grow, which
@@ -380,8 +414,8 @@ that limit with `Heap::limited`.
 A String or a List grows too, and Rust's `push` ends the process with a
 message of its own when the allocator has no memory to give. So every
 place a buffer grows with the program's data goes through
-`Interpreter::push_text`, `copy_text`, `join_texts` or `grow_items`
-(`interpreter.rs`), which ask first with `try_reserve`: joining Strings,
+`Machine::push_text`, `copy_text`, `join_texts` or `grow_items`
+(`vm.rs`), which ask first with `try_reserve`: joining Strings,
 interpolation, `Join`, `Format`, `Upper`, `Lower`, `Split`, showing a
 value, and `Add` and the Lists `Map` and `Filter` build. A refusal is the
 same fatal error. `Heap::limited` also caps how long a buffer may grow, so
@@ -396,10 +430,11 @@ the dot, and the value says which type's member it is: `Contains` on a
 String and `Contains` on a List are two functions. The methods that take a
 function, such as `Map`, call it back like any other call.
 
-## What comes next
+## What came next
 
-The heap does not know whether a tree or bytecode is running. Step 2 is a
-**bytecode** virtual machine: a compiler turns the tree into a flat list of
-instructions, and a loop runs them on the same values, objects and heap.
-Its roots will be its value stack and its frames, which replace the
-shadow stack and the environments.
+The heap did not know whether a tree or bytecode was running. Step 2 is
+the **bytecode** virtual machine: a compiler turns the tree into a flat
+list of instructions, and a loop runs them on the same values, objects and
+heap. Its roots are its value stack and its frames, which replaced the
+shadow stack and the environments. [The virtual machine](06-vm.md)
+explains it.

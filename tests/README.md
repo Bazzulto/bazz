@@ -121,7 +121,8 @@ The harness runs four tests:
 
 `crates/bazz-vm` also runs every program that does not fail to compile
 with a heap that collects before every allocation, to catch a value the
-interpreter forgot to keep alive (docs/05-interpreter.md, "The roots").
+virtual machine forgot to keep alive (docs/06-vm.md, "The roots of the
+garbage collector").
 That includes the programs that end with an uncaught exception or a fatal
 error.
 
