@@ -40,7 +40,17 @@ impl Checker<'_> {
                     .classes
                     .get(&symbol)
                     .is_some_and(|(_, class)| class.is_abstract);
-                let is_library = !self.tables.classes.contains_key(&symbol);
+                // A class of a library file that declares no constructor is
+                // one of static functions only, as `Console` is.
+                let is_library = match self.tables.classes.get(&symbol) {
+                    None => true,
+                    Some(&(file, class)) => {
+                        self.files[file].library
+                            && !class.members.iter().any(|member| {
+                                matches!(member, bazz_syntax::ast::Member::Constructor(_))
+                            })
+                    }
+                };
                 let kind = match (is_abstract, is_library) {
                     (true, _) => Some("an abstract class"),
                     (_, true) => Some("a library class with only static functions"),

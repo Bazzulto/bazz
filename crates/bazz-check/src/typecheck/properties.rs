@@ -118,8 +118,9 @@ impl Checker<'_> {
             (None, None) => return true,
         };
         let owner = self.context.program.symbol(member).parent;
+        // The property may be declared in another file than this code.
         let name = match property {
-            Some(property) => self.text(property.name).to_string(),
+            Some(_) => self.context.program.symbol(member).name.clone(),
             None => "this[...]".to_string(),
         };
         let (get, set) = match body {

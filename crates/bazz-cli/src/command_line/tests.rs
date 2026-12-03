@@ -72,9 +72,31 @@ fn run_takes_a_folder_or_a_bytecode_file_as_the_whole_program() {
 }
 
 #[test]
-fn run_without_a_program_or_with_an_unknown_flag_is_a_usage_error() {
-    assert_eq!(run(""), None);
-    assert_eq!(run("--release"), None);
+fn run_takes_a_project_or_a_solution_as_the_whole_program() {
+    for (line, program, arguments) in [
+        ("App.bazzproj Ana Bo", "App.bazzproj", &["Ana", "Bo"][..]),
+        (
+            "App.bazzproj notes.bazz 3",
+            "App.bazzproj",
+            &["notes.bazz", "3"],
+        ),
+        ("Shop.bazzsln -- --strict", "Shop.bazzsln", &["--strict"]),
+        ("--release Shop.bazzsln x", "Shop.bazzsln", &["x"]),
+    ] {
+        let (_, found, passed) = run(line).expect("a program");
+        assert_eq!(found, [program], "bazz run {line}");
+        assert_eq!(passed, strings(arguments), "bazz run {line}");
+    }
+}
+
+#[test]
+fn run_without_a_program_takes_the_project_of_the_folder() {
+    assert_eq!(run(""), Some((false, vec![], vec![])));
+    assert_eq!(run("--release"), Some((true, vec![], vec![])));
+}
+
+#[test]
+fn run_with_an_unknown_flag_is_a_usage_error() {
     assert_eq!(run("--fast greet.bazz"), None);
 }
 

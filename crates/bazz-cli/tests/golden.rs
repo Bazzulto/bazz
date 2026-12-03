@@ -50,7 +50,12 @@ const IMPLEMENTED: &[&str] = &[
 /// print the bare file name, exactly as the .err files spell it.
 fn bazz(command: &str, program: &Path) -> std::process::Output {
     let file_name = program.file_name().unwrap().to_str().unwrap();
+    // A folder of its own for the programs that write files, so two tests
+    // running the same program never meet in it.
+    let scratch =
+        Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("golden-{command}-{file_name}"));
     Command::new(env!("CARGO_BIN_EXE_bazz"))
+        .env("BAZZ_SCRATCH", scratch)
         .args([command, file_name])
         .current_dir(golden_directory())
         .output()

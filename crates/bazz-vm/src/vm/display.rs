@@ -150,7 +150,7 @@ impl<'a> Machine<'a> {
 
     /// A String as it shows inside another value: in quotes, with the
     /// characters that need it escaped.
-    fn quote(&self, text: &str) -> String {
+    pub(crate) fn quote(&self, text: &str) -> String {
         let mut quoted = String::new();
         self.push_text(&mut quoted, "\"");
         let mut buffer = [0; 4];

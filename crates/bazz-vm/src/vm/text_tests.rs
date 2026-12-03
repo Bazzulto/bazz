@@ -25,6 +25,7 @@ fn run_text(source: &str) -> (String, Option<Failure>) {
         &mut out,
         Options::default(),
         Heap::new(),
+        Vec::new(),
     );
     (String::from_utf8(out).expect("UTF-8"), outcome.err())
 }

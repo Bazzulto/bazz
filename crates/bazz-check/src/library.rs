@@ -97,6 +97,7 @@ pub const SOURCES: &[(&str, &str)] = declaration_files![
 /// the sort: the checker reads them with the same phases as your files,
 /// so generics, structs, inheritance and `import` work for them as they
 /// do for yours. `check` adds them to every program.
+#[rustfmt::skip]
 pub const PROGRAM_SOURCES: &[(&str, &str)] = declaration_files![
     "Collections/Dictionary",
     "Collections/KeyNotFoundError",
@@ -108,6 +109,11 @@ pub const PROGRAM_SOURCES: &[(&str, &str)] = declaration_files![
     "Text/Match",
     "Text/Regex",
     "Text/StringBuilder",
+    "Environment",
+    "IO/Directory",
+    "IO/File",
+    "IO/IOError",
+    "IO/Path",
 ];
 
 /// Other names of three library types (spec chapter 3, "Sized numbers"):
