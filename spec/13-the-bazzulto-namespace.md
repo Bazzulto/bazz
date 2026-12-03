@@ -25,9 +25,11 @@ imports `System` for you. It is the last step of name lookup
 declaration of your own with the same name, such as a class `Console`,
 hides the library's where it is visible.
 
-Only `Bazzulto` itself is imported this way. Its sub-namespaces, such as
-`Bazzulto.IO` or `Bazzulto.Text`, are named after the crates of the
-Bazzulto Standard Library and need an `import` like any other namespace.
+Only `Bazzulto` itself is imported this way. Its sub-namespaces need an
+`import` like any other namespace. `Bazzulto.IO` and `Bazzulto.Text` are
+named after the crates of the Bazzulto Standard Library, and
+`Bazzulto.Collections`, which no crate has, after .NET's
+`System.Collections`.
 
 A name of the library can always be written with its namespace:
 `Bazzulto.Console`, `Bazzulto.Int`. That is how code with a `Console` of
@@ -41,7 +43,7 @@ the form you would write it. The chapters after this one add the rest of
 the library, in the same form:
 
 - [chapter 14](14-collections.md): `Dictionary<TKey, TValue>`, `Set<T>`,
-  `Queue<T>` and `Stack<T>`, in `Bazzulto`;
+  `Queue<T>` and `Stack<T>`, in `Bazzulto.Collections`;
 - [chapter 15](15-math-and-random.md): `Math` and `Random`, in `Bazzulto`;
 - [chapter 16](16-files-and-the-environment.md): `File`, `Directory`,
   `Path` and `IOError`, in `Bazzulto.IO`, and `Environment`, in

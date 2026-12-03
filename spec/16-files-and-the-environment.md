@@ -230,7 +230,7 @@ from the system when it started, and what it gives back when it ends.
 | `Args` | `static Args List<String>` | the arguments given to the program, without its own name ([below](#how-a-program-gets-its-arguments)); a new List each time you read it |
 | `GetVariable` | `static GetVariable(name: String) String?` | the value of the environment variable `name`, or `null` when it is not set |
 | `SetVariable` | `static SetVariable(name: String, value: String?)` | sets the variable for the rest of the program's run; `null` removes it |
-| `GetVariables` | `static GetVariables() Dictionary<String, String>` | every variable with its value, sorted by name, comparing the characters' codes |
+| `GetVariables` | `static GetVariables() Dictionary<String, String>` | every variable with its value, sorted by name, comparing the characters' codes; a `Dictionary` of `Bazzulto.Collections` ([chapter 14](14-collections.md#dictionarytkey-tvalue)), which you import to name its type |
 | `ExitCode` | `static ExitCode Int { get; set; }` | the exit code the program ends with when its script runs to the end: `0` unless you set it |
 | `Exit` | `static Exit(code: Int)` | ends the program now, with this exit code |
 

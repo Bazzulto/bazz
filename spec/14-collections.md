@@ -1,6 +1,8 @@
 # 14. Collections
 
 ```bazz
+import Bazzulto.Collections
+
 var ages = new Dictionary<String, Int>()
 ages["Ana"] = 31
 ages["Bo"] = 27
@@ -13,8 +15,9 @@ for name, age in ages {
 A List keeps values in a row and finds them by position. Often you want
 something else: find a value by a name, keep each value once, or take
 values out in the order they came in. These four classes do that. They
-live in `Bazzulto`, next to `List<T>`, so you use them without an
-`import`:
+live in the namespace `Bazzulto.Collections`, which a program imports
+like any other namespace
+([chapter 11](11-namespaces-and-visibility.md#imports)):
 
 | Class | What it holds | You reach a value by |
 |-------|---------------|----------------------|
@@ -23,12 +26,20 @@ live in `Bazzulto`, next to `List<T>`, so you use them without an
 | `Queue<T>` | values in the order they were added | taking the oldest: first in, first out |
 | `Stack<T>` | values in the order they were added | taking the newest: last in, first out |
 
-Why in `Bazzulto` and not in a namespace of their own, as .NET's
-`System.Collections.Generic`? `List<T>` is already there, and these are
-just as basic. The sub-namespaces of `Bazzulto` are named after the crates
-of the Bazzulto Standard Library ([chapter 13](13-the-bazzulto-namespace.md#imported-without-writing-it)),
-and the collections are not one. A class of your own named `Stack` still
-works: it hides the library's where it is visible.
+```bazz
+import Bazzulto.Collections                 // the four of them
+import Bazzulto.Collections.{Dictionary}    // or only the ones you use
+```
+
+The examples in this chapter assume the first line. `List<T>` stays in
+`Bazzulto`, imported without writing it
+([chapter 13](13-the-bazzulto-namespace.md#imported-without-writing-it)):
+it has its own literal, `[1, 2, 3]`, so the language itself needs it,
+while these four are plain classes of the library. Why a namespace of
+their own, as .NET's `System.Collections.Generic`? Names such as `Set`,
+`Queue` and `Stack` are names a program often wants for its own classes;
+in a namespace you import, they stay out of the way of a program that
+does not use them.
 
 Not implemented yet: none of these classes exists in the compiler today.
 
