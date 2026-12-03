@@ -706,4 +706,5 @@ codec_enum!(Op {
     63 => Rethrow,
     64 => TryValue { ty, inner },
     65 => TryError(ty),
+    66 => IsType(ty),
 });

@@ -3,7 +3,7 @@
 //!
 //! Entry points: `write_executable` (for `bazz build`) and
 //! `embedded_bytecode` (the first thing `main` does). docs/07-executables.md
-//! draws the layout; spec chapter 19 states the guarantees.
+//! draws the layout; spec chapter 20 states the guarantees.
 //!
 //! # A copy of bazz, with a program at its end
 //!
@@ -23,7 +23,7 @@
 //!
 //! The runtime is `bazz` itself, the binary that runs `bazz build`
 //! (`runtime_binary`). Why not a smaller binary of its own? A bytecode
-//! file runs only on the bazz version that wrote it (spec chapter 19), and
+//! file runs only on the bazz version that wrote it (spec chapter 20), and
 //! the running `bazz` is the one binary sure to be that version, with
 //! nothing else to install or find. What a dedicated runtime would save is
 //! the checker and the command line, a part of the size only: the machine
@@ -92,7 +92,7 @@ const MACH_PAGE_SIZE: u64 = 16 * 1024;
 /// The runtime an executable is built on: the running `bazz`.
 ///
 /// This is where a target will choose. `bazz build --target <name>`, which
-/// is planned and not built yet (spec chapter 19), will take the runtime
+/// is planned and not built yet (spec chapter 20), will take the runtime
 /// built for that target, such as Bazzulto OS on AArch64, from the folder
 /// of runtimes installed with `bazz`; the host target keeps this one.
 pub fn runtime_binary() -> Result<PathBuf, String> {

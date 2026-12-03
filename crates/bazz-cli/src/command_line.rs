@@ -9,7 +9,7 @@
 //!
 //! - a file: more `.bazz` files may follow, up to the first word that
 //!   is not one, which starts the arguments;
-//! - a folder, or a `.bzc` bytecode file (spec chapter 19): the program is
+//! - a folder, or a `.bzc` bytecode file (spec chapter 20): the program is
 //!   that one word;
 //! - `--` ends the program early, and is not passed on.
 //!

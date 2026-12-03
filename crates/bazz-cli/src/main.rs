@@ -29,7 +29,7 @@
 //! `bazz build hello.bazz` checks the program, compiles it to bytecode,
 //! and writes `hello`, an executable that runs it with no `bazz`
 //! installed; `--bytecode` writes the bytecode alone, `hello.bzc`, which
-//! `bazz run hello.bzc` runs (spec chapter 19). An executable is a copy
+//! `bazz run hello.bzc` runs (spec chapter 20). An executable is a copy
 //! of this very binary with the bytecode at its end (`executable.rs`), so
 //! the first thing `main` does is look for one: when it is there, the
 //! binary runs it instead of reading a command line of its own.

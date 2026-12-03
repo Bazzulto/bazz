@@ -6,7 +6,7 @@
 //! back and checks that they are whole and made by this `bazz`;
 //! `Bytecode::run` runs what was loaded. `bazz build` puts these bytes in
 //! a `.bzc` file or inside an executable. docs/07-executables.md draws
-//! the layout, and spec chapter 19 states what is guaranteed.
+//! the layout, and spec chapter 20 states what is guaranteed.
 //!
 //! # What goes in
 //!
@@ -47,7 +47,7 @@
 //! file of any other version. The instructions, and the numbering of
 //! symbols and types, change from one version to the next; a file that
 //! promised to outlive them would need a stable instruction set, which
-//! Bazz does not promise yet (spec chapter 19).
+//! Bazz does not promise yet (spec chapter 20).
 //!
 //! # Damage
 //!
@@ -123,6 +123,7 @@ pub fn compile_to_bytecode(
     program.symbol_types.encode(types);
     program.signatures.encode(types);
     program.overloads.encode(types);
+    program.supertypes.encode(types);
     index.encode(index_section);
     common.encode(index_section);
     code.encode(code_section);
@@ -262,12 +263,13 @@ fn read_sections(mut sections: Vec<(std::borrow::Cow<str>, Reader)>) -> Result<B
             NamespaceId::decode(reader)?,
         ))
     })?;
-    let (types, symbol_types, signatures, overloads) = whole(types, |reader| {
+    let (types, symbol_types, signatures, overloads, supertypes) = whole(types, |reader| {
         Ok((
             TypeTable::decode(reader)?,
             HashMap::<SymbolId, TypeId>::decode(reader)?,
             HashMap::<SymbolId, Signature>::decode(reader)?,
             HashMap::<SymbolId, Vec<SymbolId>>::decode(reader)?,
+            HashMap::<SymbolId, Vec<TypeId>>::decode(reader)?,
         ))
     })?;
     let (index, common) = whole(index, |reader| {
@@ -290,6 +292,7 @@ fn read_sections(mut sections: Vec<(std::borrow::Cow<str>, Reader)>) -> Result<B
         symbol_types,
         signatures,
         overloads,
+        supertypes,
         // The checker's notes about each expression: the compiler turned
         // them into operands, and the machine never reads them.
         resolutions: HashMap::new(),
