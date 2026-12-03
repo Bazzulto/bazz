@@ -57,8 +57,20 @@ it goes before trying the next. The checker uses it to find cycles.
 **Diagnostic.** A message about a problem in the program: a code, a message,
 a position and a hint.
 
+**Declaration file.** A `.bazz` file of the library, such as
+`library/Bazzulto/String.bazz`, that declares a type's members with their
+signatures and doc comments, and no bodies. The checker reads the
+library's signatures from these files, `bazz doc` its pages, and bazz-vm
+binds each member to the Rust that does it.
+
 **Doc comment.** A `///` comment right before a declaration: its
 documentation, in Markdown, kept by the compiler with the declaration.
+`bazz doc` turns doc comments into pages.
+
+**Member key.** The name of a library member as the type and the member,
+`"String.Upper"` or `"Error.new"` for a constructor. bazz-vm binds one
+Rust function to each key, and a test checks that the keys and the
+declaration files agree.
 
 **Entry frame.** A frame that Rust code started and waits for, such as a
 deferred call: when it returns, the loop gives its result back to that

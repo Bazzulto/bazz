@@ -50,8 +50,8 @@ A line comment with exactly three slashes, `///`, is a **doc comment**: the
 documentation of the declaration right below it. Why in the code, and not
 in a separate file? Because then the explanation changes with the code, in
 the same edit, and a tool can show it wherever the declaration is used.
-`bazz doc`, which will turn doc comments into pages, comes later; the
-compiler already reads them and keeps them with their declarations.
+The compiler reads them and keeps them with their declarations, and
+`bazz doc` turns them into pages, [below](#pages-from-doc-comments).
 
 The text is Markdown. A few lines start sections:
 
@@ -86,6 +86,57 @@ warning[W0010]: this doc comment documents nothing
 ```
 
 Four slashes or more, `////`, make an ordinary comment, as in C#.
+
+### Pages from doc comments
+
+```text
+bazz doc shapes/ --out site/reference
+bazz doc --library --out site/reference
+bazz doc --check shapes/
+```
+
+`bazz doc` writes one Markdown page per type of a program: its doc
+comment, its declaration, and a section for each kind of member
+(constructors, constants, fields, properties, indexers, methods, and the
+values of an enum), each with its signature, its parameters, what it
+returns, what it throws, its remarks and its example. Each namespace gets
+an index page that lists its types and holds its functions and
+constants. `--library` documents the standard library, which is declared
+the same way ([chapter 13](13-the-bazzulto-namespace.md#how-the-library-is-declared)).
+
+A page documents what code outside its file can use: every declaration
+but the private ones. A class member is private unless it says otherwise
+([chapter 11](11-namespaces-and-visibility.md)), so a member gets a section
+when it is marked `public`, `protected` or `internal`.
+
+The pages go under the folder given with `--out`, one folder per
+namespace, in lowercase: the page of `Shapes.Circle` is
+`shapes/circle.md`, and the index of `Shapes` is `shapes/index.md`. A type
+of `main.bazz`, in the global namespace, has its page at the top. Each page
+starts with a block of YAML, the front matter that site generators such as
+Astro Starlight read:
+
+```text
+---
+title: "Circle"
+description: "A circle, given by its radius."
+sidebar:
+  label: "Circle"
+---
+```
+
+The description is the first sentence of the summary. A type named on a
+page links to that type's page, with a relative link such as
+`./ishape.md`. The pages are the same every time for the same code, so
+you can keep them in a repository and compare them.
+
+An example that does not compile teaches something false. `bazz doc
+--check` compiles every ` ```bazz ` block of the doc comments instead of
+writing pages, and fails if one does not compile. A block is compiled as a
+`main.bazz` of its own, next to the other files of the program, so it can
+`import` the program's namespaces; it cannot reach the program's own
+`main.bazz`. The library's examples are checked this way by the tests of
+`bazz` itself.
 
 ## Names
 

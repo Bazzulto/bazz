@@ -99,6 +99,9 @@ compiler to bytecode with a virtual machine and a mark-and-sweep garbage
 collector, which replaced the first tree-walking interpreter. `bazz check
 <program>` prints every mistake the compiler finds; `bazz run <program>`
 also runs it, and `bazz run --dump-bytecode <program>` shows the bytecode.
+`bazz doc <program> --out <dir>` turns its doc comments into Markdown
+pages, and `bazz doc --library --out <dir>` does the same for the
+standard library, which is declared in Bazz in `library/`.
 
 The plan: lexer, parser, checker, a tree-walking interpreter, then bytecode
 and a virtual machine with a garbage collector (done), then native AArch64
@@ -131,9 +134,11 @@ crates/
   bazz-check/    name resolution, type checking and flow analysis
   bazz-vm/       the heap and its GC, the bytecode compiler and virtual machine
   bazz-cli/      the `bazz` command and the golden test harness
+library/         the standard library's declarations: signatures and docs, in Bazz
 spec/            the language reference, one chapter per topic
 docs/            how the compiler works, explained stage by stage
 tests/golden/    example programs with their exact expected output
+tests/doc/       a sample program and the exact pages `bazz doc` makes for it
 STYLE.md         the voice of docs, comments and error messages; error codes
 CONTRIBUTING.md  how to build, test and send a change
 ```

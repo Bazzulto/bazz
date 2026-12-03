@@ -102,8 +102,10 @@ A running Bazz program needs some help that is not in your code:
 
 - The **garbage collector** (GC) finds objects nobody can reach anymore and
   frees their memory, so you never free memory by hand.
-- The library that is not written in Bazz itself, such as
-  `Console.WriteLine` and `Int.Parse`.
+- The library, such as `Console.WriteLine` and `Int.Parse`. It is
+  declared in Bazz, in `library/Bazzulto/*.bazz`, with a doc comment on
+  every member, and done in Rust: the checker reads its signatures from
+  those files, and the runtime binds each member to its Rust function.
 - The code that throws and catches exceptions, and prints the stack trace
   of one nobody caught.
 
@@ -160,6 +162,24 @@ The first three stations are called the **front end**: they understand the
 program. The last one is the **back end**: it runs the program or produces
 code. A nice consequence of this split: the front end stays the same when
 the back end changes from interpreter to VM to native code.
+
+## Pages from the doc comments
+
+The same front end serves one more tool: `bazz doc`. It parses a program,
+or the library's declaration files, and turns every `///` doc comment into
+a Markdown page, one per type, for the Bazz website. With `--check`, it
+compiles the code examples of the doc comments instead, so an example
+that no longer compiles is caught before anyone copies it.
+
+```mermaid
+flowchart LR
+    files["program or library/*.bazz"] --> parser["Parser"]
+    parser -->|AST with doc comments| doc["bazz doc (doc.rs)"]
+    doc --> pages["one .md page per type"]
+    doc -->|--check| checker["Checker: each example"]
+```
+
+Code: `crates/bazz-cli/src/doc.rs`.
 
 ## Why build it in stations?
 
