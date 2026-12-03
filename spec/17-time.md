@@ -39,6 +39,8 @@ These types live in `Bazzulto`, so you use them without an `import`:
 | `DateTimeLocal` | an instant as the clocks of one time zone show it |
 | `Stopwatch` | measures how long something takes |
 
+`Time.Sleep` makes the program wait ([below](#waiting-timesleep)).
+
 The names and the shape follow the `Bazzulto.System` crate of the Bazzulto
 Standard Library (BSL): its `Duration`, `DateTime`, `DateTimeLocal`,
 `Timezone` and `Stopwatch`, written the .NET way. `Date` and `Time` are
@@ -321,6 +323,7 @@ same time of day. The BSL's `Time` is a set of clock functions; in Bazz,
 | constructor | `new Time(hour: Int, minute: Int, second: Int, nanosecond: Int)` | the same, with the billionths of the second |
 | `Time.Midnight` | `static Midnight Time` | `00:00:00`, the start of a day |
 | `Time.Parse` | `static Parse(text: String) Time throws` | reads a Time from text ([below](#reading-and-writing-a-date-or-a-time)) |
+| `Time.Sleep` | `static Sleep(duration: Duration)` | waits that long before the program goes on ([below](#waiting-timesleep)) |
 | `Hour` | `Hour Int` | `0` to `23` |
 | `Minute` | `Minute Int` | `0` to `59` |
 | `Second` | `Second Int` | `0` to `59` |
@@ -531,6 +534,35 @@ to the wall clock. How fine it is depends on the machine's clock; on
 Bazzulto it is the Arm Generic Timer, which ticks millions of times a
 second.
 
+## Waiting: Time.Sleep
+
+```bazz
+for n in 0..3 {
+  Console.WriteLine(3 - n)
+  Time.Sleep(Duration.FromSeconds(1))
+}
+Console.WriteLine("go")   // 3, 2, 1, a second apart, then go
+```
+
+`Time.Sleep(duration)` stops the program for at least that long, and
+then it goes on. While it waits it uses no processor time: the system
+runs other programs. It measures the wait on the monotonic clock, so
+setting the wall clock does not make it shorter or longer. It may wait a
+little longer than asked, as long as the system takes to come back to
+the program. `Duration.Zero` returns at once, and a negative Duration
+throws an `ArgumentError`, as a mistake in the argument.
+
+Why on `Time`? The BSL has it there, as `Time.sleep`, so the name is the
+one Bazzulto programmers already know, and `Time.Sleep(...)` reads as what
+it does. .NET puts it on `Thread`, but Bazz v1 has one thread and no
+`Thread` class ([chapter 12](12-roadmap.md#concurrency)): a class made
+only to hold `Sleep` would promise threads that do not exist.
+`Environment` is about what the program gets from the system and gives
+back, not about time.
+
+Ctrl-C during a `Sleep` stops the program as it would at any other
+moment. `Sleep` is not marked `throws`: waiting cannot fail.
+
 ## What can fail
 
 A DateTime or a Duration outside its range, a field outside its range,
@@ -555,6 +587,7 @@ marked `throws`
 | `DateTime.Parse` of an instant that does not exist | `ConversionError` | `<text> does not fit in a DateTime` |
 | `Format` with a `%` and a character that is not a directive | `FormatError` | ``the pattern has `%<c>`, which is not a directive`` |
 | `Format` with a `%` at the end of the pattern | `FormatError` | ``the pattern ends with a `%` that starts no directive`` |
+| `Time.Sleep` with a negative Duration | `ArgumentError` | `the duration <d> is negative`, with `<d>` shown as a Duration is, such as `-00:00:01` |
 | `Timezone.FindById` of a zone that does not exist, or whose file cannot be read | `NotFoundError` | `no time zone is named <id>` |
 
 `<field>` is one of `year`, `month`, `day`, `hour`, `minute`, `second`
