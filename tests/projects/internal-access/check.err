@@ -1,0 +1,7 @@
+error[E0021]: `Square` is internal to Geometry
+ --> App/main.bazz:3:19
+  |
+3 | Console.WriteLine(Square(3.0))
+  |                   ^^^^^^ only code in Geometry can use it
+  |
+  = help: make it `public` in Geometry to share it with other namespaces

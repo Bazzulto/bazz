@@ -1,0 +1,1 @@
+projects = ["App/App.bazzproj", "Shapes/Shapes.bazzproj", "Drawing/Drawing.bazzproj"]

@@ -1,0 +1,12 @@
+namespace Geometry
+
+/// Greets people. Replace it with the first class of your library.
+///
+/// It is `public`, so the projects that reference Geometry can use it;
+/// without `public` it would be internal: for this project only.
+public class Greeter {
+  /// The greeting for `name`, such as "Hello, Ana!".
+  public static function Hello(name: String) String {
+    return "Hello, {name}!"
+  }
+}

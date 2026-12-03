@@ -1,0 +1,6 @@
+# Geometry: a library, code that other projects use.
+# A project uses it by naming this file in its `references`.
+# The keys are explained in the Bazz spec, chapter 19.
+name = "Geometry"
+version = "0.1.0"
+kind = "library"

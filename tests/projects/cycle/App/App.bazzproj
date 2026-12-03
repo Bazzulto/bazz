@@ -1,0 +1,4 @@
+name = "App"
+version = "1.0.0"
+kind = "exe"
+references = ["../Drawing/Drawing.bazzproj"]
