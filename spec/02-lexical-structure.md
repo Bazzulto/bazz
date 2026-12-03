@@ -33,6 +33,7 @@ comment that contains a newline counts as a newline for automatic semicolons.
 /// - Parameter a: the number to divide
 /// - Parameter b: what to divide it by; never zero
 /// - Returns: the quotient, rounded toward zero
+/// - Throws DivideByZeroError: when `b` is zero
 ///
 /// Remarks: use `DivideFloat` to keep the fraction.
 ///
@@ -58,6 +59,7 @@ The text is Markdown. A few lines start sections:
 |------|---------|
 | `- Parameter name: text` | what one parameter means |
 | `- Returns: text` | what the result means |
+| `- Throws ErrorClass: text` | an exception it can throw, and when; one line per class |
 | `Remarks: text` | a paragraph of details |
 | `Example: text` | a paragraph with an example, usually a code block |
 

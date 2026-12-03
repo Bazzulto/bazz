@@ -13,7 +13,7 @@
 //! starts: "does a doc comment end right before me?"
 
 use super::Parser;
-use crate::ast::{Doc, DocParameter};
+use crate::ast::{Doc, DocParameter, DocThrows};
 use crate::diagnostic::Diagnostic;
 use crate::span::Span;
 use crate::token::DocComment;
@@ -71,18 +71,21 @@ enum Section {
     Summary,
     Parameter,
     Returns,
+    Throws,
     Remarks,
     Example,
 }
 
 /// Cuts the lines of a doc comment into its sections. A line that starts
-/// a section is `- Parameter name: ...`, `- Returns: ...`, `Remarks:` or
-/// `Example:`; every other line continues the section above it.
+/// a section is `- Parameter name: ...`, `- Returns: ...`,
+/// `- Throws Class: ...`, `Remarks:` or `Example:`; every other line
+/// continues the section above it.
 fn doc(comment: &DocComment) -> Doc {
     let mut doc = Doc {
         summary: String::new(),
         parameters: Vec::new(),
         returns: None,
+        throws: Vec::new(),
         remarks: None,
         example: None,
         span: comment.span,
@@ -92,7 +95,16 @@ fn doc(comment: &DocComment) -> Doc {
         let parameter = line
             .strip_prefix("- Parameter ")
             .and_then(|rest| rest.split_once(':'));
-        if let Some((name, text)) = parameter {
+        let throws = line
+            .strip_prefix("- Throws ")
+            .and_then(|rest| rest.split_once(':'));
+        if let Some((class, text)) = throws {
+            doc.throws.push(DocThrows {
+                class: class.trim().to_string(),
+                text: text.trim().to_string(),
+            });
+            section = Section::Throws;
+        } else if let Some((name, text)) = parameter {
             doc.parameters.push(DocParameter {
                 name: name.trim().to_string(),
                 text: text.trim().to_string(),
@@ -112,6 +124,7 @@ fn doc(comment: &DocComment) -> Doc {
                 Section::Summary => &mut doc.summary,
                 Section::Parameter => &mut doc.parameters.last_mut().expect("one").text,
                 Section::Returns => doc.returns.get_or_insert_with(String::new),
+                Section::Throws => &mut doc.throws.last_mut().expect("one").text,
                 Section::Remarks => doc.remarks.get_or_insert_with(String::new),
                 Section::Example => doc.example.get_or_insert_with(String::new),
             };

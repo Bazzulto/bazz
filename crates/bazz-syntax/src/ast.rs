@@ -68,6 +68,8 @@ pub struct Doc {
     pub parameters: Vec<DocParameter>,
     /// `- Returns: text`.
     pub returns: Option<String>,
+    /// `- Throws IndexError: text`, one per exception, in order.
+    pub throws: Vec<DocThrows>,
     /// The paragraph after `Remarks:`.
     pub remarks: Option<String>,
     /// The paragraph after `Example:`, usually a code block.
@@ -78,6 +80,15 @@ pub struct Doc {
 #[derive(Clone, Debug, PartialEq)]
 pub struct DocParameter {
     pub name: String,
+    pub text: String,
+}
+
+/// `- Throws FormatError: when the text is not a number`: an exception
+/// the declaration can throw, and when.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DocThrows {
+    /// The class of the exception, as written: `FormatError`.
+    pub class: String,
     pub text: String,
 }
 
