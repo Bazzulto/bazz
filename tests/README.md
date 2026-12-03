@@ -123,10 +123,29 @@ moved to one failure model (spec chapter 9).
   `Split`, and `StringBuilder` (spec chapter 18).
 - `43-readline` reads its standard input from `43-readline.in`
   (spec chapter 13, `Console.ReadLine`).
+- `50-processes` and `51-process-streams` run and print: programs started
+  without a shell, their captured output and exit codes, the streams a
+  program writes to, and the failures of starting one (spec chapter 22).
+- `52-terminal` and `53-interrupt` run and print: `Terminal` with
+  `NO_COLOR` set, so its colors are left out everywhere, and a handler for
+  `Environment.OnInterrupt` that never fires and is replaced by a second one
+  (spec chapter 23). Sending a real signal needs another process, so
+  `crates/bazz-cli/tests/signals.rs` does it.
+- `54-lazy-lines`, `55-incremental-writer` and `56-globs` run and print:
+  a big file read and written a line at a time, a loop that stops and
+  resumes, and `Path.Match` and `Directory.Glob` over a folder the program
+  makes (spec chapters 24 and 25). `54-lazy-lines.in` is its input.
+- `57-json-read` and `58-json-write` run and print: the strict reader, the
+  errors it gives with their line and column, and the compact and indented
+  writer (spec chapter 26).
 - `59-command-line` and `60-command-help` run and print: a tool defined
   with `Bazzulto.CommandLine`, read against many argument lines, its help
   text at two widths, and the mistakes of defining a command
   (spec chapter 27).
+- `61-cli-tool` is a small real tool: it reads its arguments with
+  `Bazzulto.CommandLine`, prints its help, finds files with a glob, counts
+  their lines and the lines of `61-cli-tool.in` one at a time, writes
+  JSON, and ends with exit code 2 and a line in `61-cli-tool.err`.
 
 Diagnostics are printed in source order, errors and warnings mixed, with a
 blank line between two diagnostics. The `.err` files of `08` to `11`,
@@ -148,6 +167,15 @@ The harness runs four tests:
    stdout, stderr and the exit status. A program whose `.err` expects a
    code of a later checker phase is left out until that phase lands.
    Today every phase has landed, so every program runs.
+
+These Rust tests run `bazz` as a program where a golden program cannot:
+`crates/bazz-cli/tests/process.rs` (inherited output, Ctrl-C while waiting
+for a program), `signals.rs` (SIGINT and SIGTERM while a program sleeps,
+reads or loops), `terminal.rs` (pipes, and a real terminal where `script`
+gives one), and `spec_examples.rs` (every ```bazz block of chapters 18 and
+22 to 27 passes `bazz check`). The machine's own tests of the library are in
+`crates/bazz-vm/src/vm/tests/` (`commandline.rs`, `streaming.rs`) and next to
+the code (`cmdline/tests.rs`, `glob/tests.rs`, `natives/json/tests.rs`).
 
 `crates/bazz-cli/tests/build.rs` builds every program that runs and
 whose `.err` holds no diagnostic with `bazz build`, both to a `.bzc`
