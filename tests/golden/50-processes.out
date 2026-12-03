@@ -1,0 +1,15 @@
+two words|a; echo no|
+0
+3 4 5
+oops
+
+hello from /
+
+137
+"sleep" did not end within 00:00:00.1
+"no-such-program-zz" is not found
+"/no/such/folder" does not exist
+"/etc/hosts" is not a directory
+access to "/etc/hosts" is denied
+the file name of a program is empty
+"echo" or one of its arguments holds the character with the code 0

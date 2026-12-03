@@ -50,6 +50,8 @@ pub enum State {
     Reader(Source),
     /// The file a `FileWriter` writes (spec chapter 24).
     Writer(Writer),
+    /// A program started by `Process.Start` (`child.rs`).
+    Child(Box<crate::child::ChildState>),
     /// What a `Command` defines (`cmdline.rs`).
     Command(crate::cmdline::Spec),
     /// A `ParseResult`: the command it was read against and what it found.
@@ -93,6 +95,7 @@ impl State {
             | State::Zone(_)
             | State::Reader(_)
             | State::Writer(_)
+            | State::Child(_)
             | State::Command(_)
             | State::Parsed(_) => {}
         }
