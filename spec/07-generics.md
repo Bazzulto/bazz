@@ -73,6 +73,29 @@ E0044, like a call with the wrong number of arguments.
 
 A method can have type parameters of its own, written the same way.
 
+### Lambdas in generic code
+
+A lambda written inside generic code can use its type parameters:
+
+```bazz
+function Make<T>() (T) => T {
+  return x => x
+}
+
+var toFloat = Make<Float>()
+var toInt = Make<Int>()
+Console.WriteLine(toFloat(2))   // 2.0
+Console.WriteLine(toInt(2))     // 2
+```
+
+Each lambda value keeps the type arguments of the call that made it. In
+`toFloat`, `T` is `Float`; in `toInt`, the same lambda has `T = Int`.
+Its parameter and result types are worked out from those type arguments
+every time it is called, so an Int becomes a Float where the lambda's
+`T` is a Float ([chapter 3](03-types.md#converting-between-numbers)),
+and stays an Int where it is an Int. Which lambda value ran first, or
+how often, makes no difference.
+
 ### Is `<` a type argument or less-than?
 
 In `Swap<String>(pair)`, `<` opens type arguments. In `count < limit`, it

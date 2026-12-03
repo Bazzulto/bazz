@@ -875,6 +875,17 @@ fn recursion_through_a_nested_call_fills_the_call_stack_cleanly() {
     );
 }
 
+/// A lambda written in generic code takes the type arguments of the call
+/// that made it, every time: `Make<Float>` gives a lambda that converts
+/// its Int to a Float, and the same lambda made by `Make<Int>` afterwards
+/// does not, even though the Float one ran first (spec chapter 7,
+/// "Lambdas in generic code").
+#[test]
+fn a_lambda_in_generic_code_converts_by_the_type_arguments_of_each_call() {
+    let source = "function Make<T>() (T) => T {\n  return x => x\n}\nvar toFloat = Make<Float>()\nvar toInt = Make<Int>()\nConsole.WriteLine(\"{toFloat(2)} {toInt(2)} {toFloat(3)} {toInt(3)}\")\n";
+    assert_eq!(run(source), "2.0 2 3.0 3\n");
+}
+
 /// After `&&`, `||`, a `try` expression or a `switch`, the next
 /// instruction points at the whole expression, whichever branch ran: here
 /// the List made after `||` is where memory runs out, in both orders.

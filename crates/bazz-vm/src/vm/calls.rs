@@ -278,7 +278,10 @@ impl<'a> Machine<'a> {
             caught: self.caught.len(),
             in_flight: self.in_flight.len(),
         });
-        // Inside the call, a `T` means the type argument of this call.
+        // Inside the call, a `T` means the type argument of this call,
+        // worked out again for every call: a lambda made by generic code
+        // converts its result to the `T` of the call that made it (spec
+        // chapter 7, "Lambdas in generic code").
         let result = unit.result.map(|result| self.concrete(result));
         self.frame_mut().result = result;
         for (parameter, argument) in unit.parameters.iter().zip(arguments) {
