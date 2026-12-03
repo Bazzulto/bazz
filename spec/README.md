@@ -36,11 +36,23 @@ in [tests/golden/](../tests/golden/) show every feature in action.
     their messages.
 11. [Namespaces, imports and visibility](11-namespaces-and-visibility.md):
     how files fit together and who can see what.
-12. [Roadmap](12-roadmap.md): `new dynamic {}`, and what comes after v1.
+12. [Roadmap](12-roadmap.md): `new dynamic {}`, the parts of the library
+    that come later, and what comes after v1.
 13. [The Bazzulto namespace](13-the-bazzulto-namespace.md): the library
     every program has: `Object`, the built-in types, `IEnumerable<T>`,
     `IParsable<T>`, `Console`, `Debug`, `Error` and its classes, with their
-    members.
+    members, and open and closed enums.
+14. [Collections](14-collections.md): `Dictionary<TKey, TValue>`,
+    `Set<T>`, `Queue<T>` and `Stack<T>`, keys, and the order of iteration.
+15. [Math and Random](15-math-and-random.md): the functions of `Math`,
+    how exact they are, and seeded, repeatable random numbers.
+16. [Files and the environment](16-files-and-the-environment.md): `File`,
+    `Directory`, `Path` and `IOError`; `Environment`, the arguments a
+    program gets from `bazz run`, and exit codes.
+17. [Time](17-time.md): `Duration`, `DateTime` in UTC, `Date` and
+    `Time`, time zones and `DateTimeLocal`, and `Stopwatch`.
+18. [Text](18-text.md): `StringBuilder`, and `Regex` with its pattern
+    language.
 
 ## How this reference changes
 

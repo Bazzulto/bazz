@@ -26,7 +26,7 @@ sized from the system's stack limit (`crates/bazz-vm/src/stack.rs`).
   the tree-walker, is gone). docs/05-interpreter.md explains the runtime,
   docs/06-vm.md the compiler and the machine.
 - `crates/bazz-cli/`: the `bazz` binary; `tests/golden.rs` is the harness.
-- `spec/`: the language reference, 13 numbered chapters, index in
+- `spec/`: the language reference, 18 numbered chapters, index in
   `README.md`.
 - `tests/golden/`: `NN-name.bazz` + `.out` (+ `.err`); see `tests/README.md`.
 - `STYLE.md`: voice and tone, comments, diagnostics, the error code registry.

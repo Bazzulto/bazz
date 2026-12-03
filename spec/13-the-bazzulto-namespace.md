@@ -25,9 +25,11 @@ imports `System` for you. It is the last step of name lookup
 declaration of your own with the same name, such as a class `Console`,
 hides the library's where it is visible.
 
-Only `Bazzulto` itself is imported this way. Its sub-namespaces, such as
-`Bazzulto.IO` or `Bazzulto.Text`, are named after the crates of the
-Bazzulto Standard Library and need an `import` like any other namespace.
+Only `Bazzulto` itself is imported this way. Its sub-namespaces need an
+`import` like any other namespace. `Bazzulto.IO` and `Bazzulto.Text` are
+named after the crates of the Bazzulto Standard Library, and
+`Bazzulto.Collections`, which no crate has, after .NET's
+`System.Collections`.
 
 A name of the library can always be written with its namespace:
 `Bazzulto.Console`, `Bazzulto.Int`. That is how code with a `Console` of
@@ -37,7 +39,19 @@ its own reaches the library's
 ## What it declares
 
 This is the surface of v1. Each member is listed with its signature, in
-the form you would write it.
+the form you would write it. The chapters after this one add the rest of
+the library, in the same form:
+
+- [chapter 14](14-collections.md): `Dictionary<TKey, TValue>`, `Set<T>`,
+  `Queue<T>` and `Stack<T>`, in `Bazzulto.Collections`;
+- [chapter 15](15-math-and-random.md): `Math` and `Random`, in `Bazzulto`;
+- [chapter 16](16-files-and-the-environment.md): `File`, `Directory`,
+  `Path` and `IOError`, in `Bazzulto.IO`, and `Environment`, in
+  `Bazzulto`;
+- [chapter 17](17-time.md): `Duration`, `DateTime`, `DayOfWeek`,
+  `Date`, `Time`, `Timezone`, `DateTimeLocal` and `Stopwatch`, in `Bazzulto`;
+- [chapter 18](18-text.md): `StringBuilder`, `Regex` and `Match`, in
+  `Bazzulto.Text`.
 
 ### Object
 
@@ -246,15 +260,23 @@ throws. Each one has the members of `Error`, and the constructor
 
 | Class | What throws it |
 |-------|----------------|
+| `ArgumentError` | a member of the library given an argument outside what it accepts, which a correct program never passes: a key added twice, a minimum above its maximum, an exit code above 255 ([chapters 14 to 18](#what-it-declares)) |
 | `AssertionError` | `Debug.Assert` with a false condition |
-| `ConversionError` | a conversion of a value that does not fit its target: a number to another type, a number written right but outside its type to `Parse`, a code to `Char.FromCode`, a number to `FromInt` |
+| `ConversionError` | a conversion of a value that does not fit its target: a number to another type, a number written right but outside its type to `Parse`, a code to `Char.FromCode`, a number to `FromInt`, a number of seconds to `DateTime.FromUnixSeconds` |
 | `DivideByZeroError` | an integer division by zero |
-| `FormatError` | a text that is not written the way it must be: a template read while the program runs, with a mistake, or a text given to `Parse` |
-| `IndexError` | an index outside a List or a String |
-| `NotFoundError` | `First()` that finds no element |
-| `OverflowError` | an arithmetic result outside its type |
+| `FormatError` | a text that is not written the way it must be: a template read while the program runs, with a mistake, a text given to `Parse`, a pattern of `DateTime.Format` or `Regex`, a file that is not UTF-8 |
+| `IndexError` | an index outside a List, a String or a StringBuilder |
+| `NotFoundError` | something looked for that is not there: `First()` that finds no element, an empty Queue or Stack, a path that does not exist, a time zone with no rules |
+| `OverflowError` | an arithmetic result outside its type, a Duration, a DateTime or a Date included |
 | `SwitchError` | a `switch` where no arm matches |
 | `UnsetFieldError` | a field read before its object gives it a value |
+
+Two sub-namespaces add one class each, derived directly from `Error`:
+`Bazzulto.IO` has `IOError`, for every failure of the file system other
+than a path that does not exist
+([chapter 16](16-files-and-the-environment.md#what-can-fail)), and
+`Bazzulto.Collections` has `KeyNotFoundError`, for reading a key a
+Dictionary does not have ([chapter 14](14-collections.md#what-can-fail)).
 
 [Chapter 10](10-exceptions.md#the-built-in-exceptions) gives each
 exception's exact message. A class of your own may derive from `Error` or
@@ -272,15 +294,73 @@ The value `typeof` gives ([chapter 8](08-anonymous-types-and-typeof.md)).
 
 ### Console
 
-A class with only static functions: the text the program shows.
+A class with only static functions: the text the program shows, and the
+text it reads from the person in front of it.
+
+Every program starts with three **standard streams**, set up by whoever
+started it: the **standard input**, what the person types or what a pipe
+sends in; the **standard output**, for the program's results; and the
+**standard error**, for messages about problems. A terminal shows both
+outputs, but a shell can send them to different places:
+`bazz run tool.bazz > out.txt` keeps the results in the file and still
+shows the errors.
 
 | Member | Signature | What it does |
 |--------|-----------|--------------|
-| `WriteLine` | `static WriteLine(value: Object?)` | prints the value's text, then a newline |
-| `Write` | `static Write(value: Object?)` | prints the value's text, with no newline |
+| `WriteLine` | `static WriteLine(value: Object?)` | prints the value's text on the standard output, then a newline |
+| `Write` | `static Write(value: Object?)` | prints the value's text on the standard output, with no newline |
+| `WriteErrorLine` | `static WriteErrorLine(value: Object?)` | prints the value's text on the standard error, then a newline |
+| `WriteError` | `static WriteError(value: Object?)` | prints the value's text on the standard error, with no newline |
+| `ReadLine` | `static ReadLine() String?` | the next line of the standard input, without its line ending; `null` at the end of the input |
 
-The parameter is an `Object?`, so any value can be printed, `null`
-included: it prints as `null` ([chapter 3](03-types.md#checking-for-null)).
+The parameter of the writes is an `Object?`, so any value can be
+printed, `null` included: it prints as `null`
+([chapter 3](03-types.md#checking-for-null)).
+
+Why `Console.WriteErrorLine`, and not .NET's `Console.Error.WriteLine`? In
+.NET, `Console.Error` is an object, a `TextWriter`, and Bazz has no such
+type yet: streams come later
+([chapter 12](12-roadmap.md#more-of-the-library)). Every member of
+`Console` is a static function, so writing to the standard error is one
+more. And `Console.Error` would read as the class `Error`, which is
+something else.
+
+Before it writes on the standard error, and before `ReadLine` waits for
+input, the program writes out what it printed on the standard output and
+has not shown yet. So a prompt printed with `Console.Write("name? ")`
+shows before the program waits, and a terminal shows the two outputs in
+the order the program wrote them, as it does for an uncaught exception
+([chapter 10](10-exceptions.md#uncaught-exceptions)).
+
+```bazz
+Console.Write("name? ")
+var name = Console.ReadLine()
+if name == null {
+  Console.WriteErrorLine("no name given")
+  Environment.ExitCode = 1
+} else {
+  Console.WriteLine("hello, {name}")
+}
+```
+
+`ReadLine` reads up to the next `"
+"`, and drops it, with a `""` just
+before it, as `File.ReadAllLines` does
+([chapter 16](16-files-and-the-environment.md#text-and-lines)). The last
+line of the input is returned even when no `"
+"` ends it. When nothing
+is left, because the person pressed Ctrl-D or a piped file is over, it
+returns `null`, and returns `null` again on every later call. A byte that
+is not part of valid UTF-8 text reads as the character U+FFFD, `�`: input
+typed by a person must not stop the program.
+
+None of these members is marked `throws`, as `WriteLine` never was. A
+standard stream that the system cannot read or write is broken, not
+missing; a program cannot do anything useful about it, and marking every
+`ReadLine` would make every interactive program a `try`. When the
+standard input cannot be read, `ReadLine` throws an `IOError`
+([chapter 16](16-files-and-the-environment.md#what-can-fail)), which can
+still be caught; the end of the input is not a failure, it is `null`.
 
 ### Debug
 
@@ -326,13 +406,15 @@ categories, and sets that depend on the platform. It is closed only when
 its values are complete by definition. Every enum you declare is closed:
 Bazz has no syntax for an open enum, so only the library can declare one.
 
-The v1 surface above declares no enum. The enums decided for the
-namespaces that come later, and their kind:
+The enums of the library, and their kind. `FileMode` and `FileAccess`
+are decided already, and arrive with the streams of `Bazzulto.IO`
+([chapter 12](12-roadmap.md#more-of-the-library)):
 
 | Enum | Namespace | Kind | Why |
 |------|-----------|------|-----|
 | `FileMode` | `Bazzulto.IO` | open | a file system can offer new ways to open a file, such as creating it only if it does not exist |
 | `FileAccess` | `Bazzulto.IO` | closed | a file is read, written, or both: there is no fourth way |
+| `DayOfWeek` | `Bazzulto` | closed | a week has seven days, by definition ([chapter 17](17-time.md#dayofweek)) |
 
 Each enum the library adds goes into this table, open or closed, with its
 reason, in the same change that declares it.

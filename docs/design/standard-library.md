@@ -4,6 +4,16 @@ Status: **draft for review**. This is a design document, not the spec. Once
 the owner approves it, the decided parts move into the spec and into
 `library/`.
 
+Chapters 14 to 18 of the spec now decide the collections, `Math`,
+`Random`, `Bazzulto.IO`, `Environment`, time and `Bazzulto.Text`. Where
+this page and the spec differ, the spec wins. The differences from the
+tables below: `HashSet<T>` is `Set<T>`; `Console.Error.WriteLine` is
+`Console.WriteErrorLine`; `Dictionary.TryGet` is
+`GetOrNull`; `TimeSpan` is
+`Duration`, the BSL's name; `Stopwatch` lives in `Bazzulto`, next to
+`Debug`; `Regex` is in v1; and streams, `FileInfo` and `DirectoryInfo` come
+later (spec chapter 12).
+
 ## Where it lives and how it is built
 
 The standard library lives in this repo, in `library/`, one folder per

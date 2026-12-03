@@ -323,7 +323,8 @@ read, and its initial value runs again on the next read.
 An exception that leaves the script is **uncaught**. Every `finally` and
 deferred call on its way has run by then. The program stops, prints the
 exception on the standard error stream, after everything it printed
-before, and exits with a non-zero status:
+before, and exits with status 1
+([chapter 16](16-files-and-the-environment.md#exit-codes)):
 
 ```text
 uncaught IndexError: index 7 is outside the list, whose length is 2
@@ -411,13 +412,16 @@ built-in class, and what throws it:
 
 | Class | Thrown by |
 |-------|-----------|
+| `ArgumentError` | a member of the library given an argument outside what it accepts, which a correct program never passes: `Add` of a key a Dictionary has, `Random.Next(min, max)` or `Math.Clamp` with `min` above `max`, a field of `new DateTime(...)` outside its range, an exit code outside `0` to `255`, and the others that chapters 14 to 18 list |
 | `AssertionError` | `Debug.Assert(condition, message)` with a false condition, in a debug build ([chapter 13](13-the-bazzulto-namespace.md#debug)) |
-| `ConversionError` | a conversion of a value that does not fit its target: between numbers, such as `ToInt()`, `ToByte()` or `ToInt32()`, of a value outside the target or of a NaN ([chapter 3](03-types.md#converting-between-numbers)); a `Parse` of a number written right but outside its type; `Char.FromCode` of a number that is not the code of a character; `FromInt` of a number no value of the enum has ([chapter 6](06-classes.md#enums)) |
+| `ConversionError` | a conversion of a value that does not fit its target: between numbers, such as `ToInt()`, `ToByte()` or `ToInt32()`, of a value outside the target or of a NaN ([chapter 3](03-types.md#converting-between-numbers)); a `Parse` of a number written right but outside its type; `Char.FromCode` of a number that is not the code of a character; `FromInt` of a number no value of the enum has ([chapter 6](06-classes.md#enums)); `DateTime.FromUnixSeconds` and `FromUnixMilliseconds` of a number outside a DateTime, `Date.FromDayNumber` of a number outside a Date, and a `Parse` of a DateTime, a Date or a Time that does not exist ([chapter 17](17-time.md#what-can-fail)) |
 | `DivideByZeroError` | an integer division by zero, with `/` or `%` (a Float division by zero gives infinity or NaN instead) |
-| `FormatError` | a text that is not written the way it must be: `String.Format`, `Error.Format` or `text.Format` with a template read while the program runs that has a placeholder with no argument, or a brace that is not a placeholder, `{{` or `}}` ([chapter 5](05-statements-and-expressions.md#formatting)); a `Parse` of a text that does not write a value of its type ([chapter 13](13-the-bazzulto-namespace.md#reading-a-value-from-text-iparsablet)) |
-| `IndexError` | a list index outside the list, reading or assigning, or a String index outside the String |
-| `NotFoundError` | `First()` on an empty list, or with no element that matches (`FirstOrNull()` returns `null` instead) |
-| `OverflowError` | an Int result that does not fit in 64 bits ([chapter 3](03-types.md#int)), and the same for every [sized number](03-types.md#sized-numbers): a result outside its range |
+| `FormatError` | a text that is not written the way it must be: `String.Format`, `Error.Format` or `text.Format` with a template read while the program runs that has a placeholder with no argument, or a brace that is not a placeholder, `{{` or `}}` ([chapter 5](05-statements-and-expressions.md#formatting)); a `Parse` of a text that does not write a value of its type ([chapter 13](13-the-bazzulto-namespace.md#reading-a-value-from-text-iparsablet)); a pattern of `DateTime.Format` with a mistake ([chapter 17](17-time.md#patterns)); a pattern of `new Regex(...)` with a mistake ([chapter 18](18-text.md#what-can-fail)); `File.ReadAllText` or `ReadAllLines` of a file that is not UTF-8 ([chapter 16](16-files-and-the-environment.md#text-and-lines)) |
+| `IndexError` | a list index outside the list, reading or assigning, a String index outside the String, or a position outside a StringBuilder ([chapter 18](18-text.md#stringbuilder)) |
+| `IOError` | a class of `Bazzulto.IO`: every failure of the file system other than a path that does not exist ([chapter 16](16-files-and-the-environment.md#what-can-fail)), and `Console.ReadLine` when the standard input cannot be read ([chapter 13](13-the-bazzulto-namespace.md#console)) |
+| `KeyNotFoundError` | a class of `Bazzulto.Collections`: reading a key a Dictionary does not have, `d[key]` ([chapter 14](14-collections.md#what-can-fail)) |
+| `NotFoundError` | `First()` on an empty list, or with no element that matches (`FirstOrNull()` returns `null` instead); `Dequeue`, `Pop` or `Peek` on an empty Queue or Stack ([chapter 14](14-collections.md#what-can-fail)); a path that does not exist ([chapter 16](16-files-and-the-environment.md#what-can-fail)); `Timezone.FindById` of a zone that does not exist ([chapter 17](17-time.md#what-can-fail)) |
+| `OverflowError` | an Int result that does not fit in 64 bits ([chapter 3](03-types.md#int)), and the same for every [sized number](03-types.md#sized-numbers): a result outside its range; `Math.Abs` and `Math.Pow` of Ints ([chapter 15](15-math-and-random.md#what-can-fail)); a Duration, a DateTime or a Date outside its range ([chapter 17](17-time.md#what-can-fail)) |
 | `SwitchError` | a [`switch`](05-statements-and-expressions.md#switch) where no arm matches the value |
 | `UnsetFieldError` | reading a field while its object is being built, before the field has a value ([chapter 6](06-classes.md#the-order-of-construction)) |
 
@@ -462,10 +466,24 @@ and the program cannot drift apart.
 | `ConversionError` | `<text> does not fit in <type>` | a `Parse` of a number written right but outside its type, such as `Byte.Parse("300")`, whose message is `"300" does not fit in a Byte` | the name `Parse` |
 | `ConversionError` | `<code> is not the code of a character` | `Char.FromCode(code)` with a negative number, one above `1114111`, or a surrogate, `55296` to `57343` | the name `FromCode` |
 | `ConversionError` | `no value of <enum> has the number <n>` | `FromInt(n)` on an enum, such as `Color.FromInt(7)`, whose message is `no value of Color has the number 7` | the name `FromInt` |
+| `IOError` | `the standard input cannot be read` | `Console.ReadLine()` when the system reports a failure reading the standard input; the end of the input returns `null` instead | the name `ReadLine` |
 | `UnsetFieldError` | `` `<field>` is read before it is set `` | a field or an auto property read while its object is being built, before it has a value; showing the object with its default `ToString` reads every field | the name read; for `ToString`, what shows the object |
 
+The members of chapters 14 to 18 throw the messages that each chapter
+lists in its section "What can fail", word for word, with the same
+placeholders: [collections](14-collections.md#what-can-fail),
+[Math and Random](15-math-and-random.md#what-can-fail),
+[files](16-files-and-the-environment.md#what-can-fail) and
+[Environment](16-files-and-the-environment.md#what-can-fail-in-environment),
+[time](17-time.md#what-can-fail), and
+[StringBuilder and Regex](18-text.md). The first line of the trace points
+at the name of the member, such as `Pop` or `ReadAllText`; for the
+indexer of a Dictionary or a StringBuilder, at the start of `d[key]`; for
+the `set` of `Environment.ExitCode`, at the name `ExitCode`.
+
 The two fatal errors have the messages `the call stack is full` and
-`memory is exhausted`.
+`memory is exhausted`. A fatal error, too, ends the program with status
+1.
 
 An exception is not a compiler diagnostic: it has no error code, because
 it happens while the program runs, not before.
