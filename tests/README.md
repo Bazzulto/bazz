@@ -126,6 +126,11 @@ The harness runs four tests:
    code of a later checker phase is left out until that phase lands.
    Today every phase has landed, so every program runs.
 
+`crates/bazz-cli/tests/build.rs` builds every program that runs and
+whose `.err` holds no diagnostic with `bazz build`, both to a `.bzc`
+bytecode file and to an executable, and checks that each prints exactly
+its `.out` and `.err` and ends as expected (spec chapter 19).
+
 `crates/bazz-vm` also runs every program that does not fail to compile
 with a heap that collects before every allocation, to catch a value the
 virtual machine forgot to keep alive (docs/06-vm.md, "The roots of the

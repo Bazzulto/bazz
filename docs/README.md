@@ -16,6 +16,9 @@ that answers it in practice.
    first way Bazz ran programs; its runtime is still in use.
 6. [The virtual machine](06-vm.md): how the checked program is compiled
    to bytecode, and how a loop runs it, faster, with the same results.
+7. [Bytecode files and executables](07-executables.md): how `bazz build`
+   writes the bytecode to a file, and puts it inside an executable that
+   runs without `bazz`.
 
 The page for the next stage (native AArch64 code) is added when it is
 built.

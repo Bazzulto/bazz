@@ -117,6 +117,8 @@ also runs it, and `bazz run --dump-bytecode <program>` shows the bytecode.
 `bazz doc <program> --out <dir>` turns its doc comments into Markdown
 pages, and `bazz doc --library --out <dir>` does the same for the
 standard library, which is declared in Bazz in `library/`.
+`bazz build <program>` writes an executable that runs the program where
+`bazz` is not installed.
 
 The plan: lexer, parser, checker, a tree-walking interpreter, then bytecode
 and a virtual machine with a garbage collector (done), then native AArch64
@@ -141,6 +143,18 @@ cargo test                     # unit tests and the golden test harness
 cargo run -- run hello.bazz    # checks hello.bazz and runs it
 ```
 
+To give a program to someone, build it once. `bazz build` checks it and
+writes an executable, a copy of `bazz` that carries the compiled program
+and runs it, with no `bazz` and no source needed
+([spec chapter 19](spec/19-building-programs.md)):
+
+```bash
+cargo run -- build hello.bazz -o hello   # writes the executable hello
+./hello                                  # runs it, as `bazz run hello.bazz` would
+cargo run -- build --bytecode hello.bazz # writes hello.bzc, only the bytecode
+cargo run -- run hello.bzc               # runs it
+```
+
 Before you send a change, run what CI runs:
 
 ```bash
@@ -156,7 +170,7 @@ crates/
   bazz-syntax/   source positions, tokens, diagnostics, lexer, parser, AST
   bazz-check/    name resolution, type checking and flow analysis
   bazz-vm/       the heap and its GC, the bytecode compiler and virtual machine
-  bazz-cli/      the `bazz` command and the golden test harness
+  bazz-cli/      the `bazz` command, `bazz build`'s executables, the test harnesses
 library/         the standard library's declarations: signatures and docs, in Bazz
 spec/            the language reference, one chapter per topic
 docs/            how the compiler works, explained stage by stage

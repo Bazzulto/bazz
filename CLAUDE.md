@@ -25,9 +25,14 @@ sized from the system's stack limit (`crates/bazz-vm/src/stack.rs`).
   program's stack), and `vm.rs` with `vm/` (step 2, the bytecode compiler
   in `vm/compiler.rs` and the machine that runs it in `vm/run.rs`; step 1,
   the tree-walker, is gone). docs/05-interpreter.md explains the runtime,
-  docs/06-vm.md the compiler and the machine.
-- `crates/bazz-cli/`: the `bazz` binary; `tests/golden.rs` is the harness.
-- `spec/`: the language reference, 19 numbered chapters, index in
+  docs/06-vm.md the compiler and the machine. `vm/bytecode_file.rs` (with
+  `bytecode_file/codec.rs`) writes a compiled program to bytes and reads
+  it back (docs/07-executables.md).
+- `crates/bazz-cli/`: the `bazz` binary; `command_line.rs` reads the
+  command lines of `run` and `build`, `executable.rs` writes and finds the
+  bytecode an executable carries; `tests/golden.rs` is the golden harness,
+  `tests/build.rs` tests `bazz build`.
+- `spec/`: the language reference, 20 numbered chapters, index in
   `README.md`. Chapter 19 is the stability promise: check a change
   against it, and add a line to `CHANGELOG.md` for anything users see.
 - `tests/golden/`: `NN-name.bazz` + `.out` (+ `.err`); see `tests/README.md`.
