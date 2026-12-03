@@ -172,10 +172,14 @@ impl Index {
             .map(|signature| &signature.parameters);
         let has_body = |symbol: &SymbolId| match is_property {
             true => self.properties.contains_key(symbol),
-            false => self
-                .functions
-                .get(symbol)
-                .is_some_and(|function| function.has_body),
+            // A method of a class of the library has no body, and Rust runs it.
+            false => {
+                self.natives.contains(symbol)
+                    || self
+                        .functions
+                        .get(symbol)
+                        .is_some_and(|function| function.has_body)
+            }
         };
         let parameters = |symbol: &SymbolId| {
             program
