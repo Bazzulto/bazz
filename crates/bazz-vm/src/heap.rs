@@ -18,8 +18,8 @@
 //! field holds a lambda that captured the object. `Rc` counts references
 //! and never frees a cycle. With handles, the heap owns every object, and
 //! only the collector decides when one goes. A handle is also exactly what
-//! the bytecode VM (step 2, see lib.rs) will keep on its stack, so this
-//! module does not know whether a tree or bytecode is running.
+//! the bytecode VM keeps on its value stack, so this module never knew
+//! whether a tree or bytecode was running: it served both steps unchanged.
 //!
 //! # Mark and sweep
 //!
@@ -45,7 +45,7 @@
 //! `INITIAL_THRESHOLD`. So a program with a large live set collects
 //! rarely, one with little live data collects often but cheaply, and the
 //! total work stays proportional to the allocations: the classic policy
-//! of Lua and many others. The heap only asks; the interpreter decides
+//! of Lua and many others. The heap only asks; the machine decides
 //! when it is safe, because only it knows the roots.
 
 use crate::object::Object;
@@ -83,7 +83,7 @@ pub struct Heap {
     allocated_since_collection: usize,
     threshold: usize,
     /// Collect on every allocation: for the tests that hunt for a value
-    /// the interpreter forgot to root (`Heap::stressed`).
+    /// the machine forgot to root (`Heap::stressed`).
     stress: bool,
     collections: usize,
     /// The most objects the heap holds at once. A handle is a `u32`, so
@@ -143,7 +143,7 @@ impl Heap {
     }
 
     /// A heap that collects before every allocation. It is slow, but a
-    /// value the interpreter forgot to root is freed at once, and its next
+    /// value the machine forgot to root is freed at once, and its next
     /// use stops with a Rust panic instead of quietly reading another
     /// object later.
     pub fn stressed() -> Heap {
@@ -176,7 +176,7 @@ impl Heap {
     }
 
     /// The object behind a handle. A handle of a freed slot is a bug in
-    /// the interpreter (a root it forgot), never in the Bazz program, so
+    /// the machine (a root it forgot), never in the Bazz program, so
     /// it stops with a Rust panic.
     pub fn get(&self, handle: Handle) -> &Object {
         &self.slots[handle.index()]

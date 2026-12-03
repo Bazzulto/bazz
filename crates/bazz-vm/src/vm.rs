@@ -1,18 +1,21 @@
-//! The tree-walking interpreter: runs a checked program by visiting its
-//! syntax tree.
+//! The bytecode virtual machine: compiles a checked program to
+//! instructions, then runs them.
 //!
-//! Entry point: `run`, which `lib.rs` re-exports. docs/05-interpreter.md
-//! explains the ideas with diagrams; read it first.
+//! Entry point: `run`, which `lib.rs` re-exports. docs/06-vm.md explains
+//! the ideas with diagrams; read it first.
 //!
 //! The work is split by topic:
 //!
-//! - this file: the `Interpreter` itself, its frames, the roots of the
-//!   garbage collector and variables;
-//! - `statements`: blocks, `var`, assignment, `if`, loops, `return`, `defer`;
-//! - `exceptions`: `throw`, `try`, the `try` expression, stack traces and
-//!   the fatal errors of the machine (spec chapter 10);
-//! - `expressions`: everything that computes a value;
-//! - `calls`: calls, function bodies, closures, virtual dispatch;
+//! - this file: the `Machine` itself, its frames, the roots of the garbage
+//!   collector and the buffers that grow;
+//! - `bytecode`: the instructions, and the compiled program;
+//! - `compiler`: the checked syntax tree to instructions;
+//! - `run`: the loop that runs the instructions, and how an exception
+//!   unwinds the frames;
+//! - `calls`: entering and leaving frames, virtual dispatch, and the calls
+//!   Rust code makes (the library calling a lambda back);
+//! - `exceptions`: stack traces, the `Failure` of a program, the `try`
+//!   expression and the fatal errors of the machine (spec chapter 10);
 //! - `classes`: the index of declarations, object layouts, fields,
 //!   properties, indexers, constructors, statics and enums;
 //! - `library`: the namespace `Bazzulto` (spec chapter 13), written in Rust;
@@ -20,55 +23,60 @@
 //! - `numbers`: arithmetic, comparisons and conversions;
 //! - `faults`: the class and text of every exception the library throws,
 //!   as spec chapter 10 lists them;
-//! - `generics`: the type arguments of a running generic call.
+//! - `generics`: the type arguments of a running generic call;
+//! - `disassemble`: the instructions as text, for `bazz run
+//!   --dump-bytecode`.
 //!
 //! # The checker did the thinking
 //!
-//! The interpreter never looks a name up by its text. Phase B and C of
-//! the checker wrote the answer to every question into `Program`: which
-//! symbol each name is (`resolutions`), which overload a call chose (also
+//! The machine never looks a name up by its text. Phase B and C of the
+//! checker wrote the answer to every question into `Program`: which symbol
+//! each name is (`resolutions`), which overload a call chose (also
 //! `resolutions`), which constructor (`constructor_calls`), and the type of
-//! every expression (`expression_types`). Here each name is a key into
-//! those tables. The one question left for the running program is the one
-//! only it can answer: which class an object really has, for a call of a
-//! method that a derived class overrides.
+//! every expression (`expression_types`). The compiler turns those answers
+//! into instruction operands. The one question left for the running program
+//! is the one only it can answer: which class an object really has, for a
+//! call of a method that a derived class overrides.
 //!
-//! # Keeping temporary values alive
+//! # Keeping values alive
 //!
-//! The garbage collector frees what the roots do not lead to. Variables
-//! are easy roots: they live in environments, which the frames hold. The
-//! hard case is a value half way through an expression: in
-//! `[MakeList(), MakeList()]`, the first List exists only in a Rust local
-//! while the second call runs, and that call may collect. So every value
-//! an expression produces is pushed on `stack`, the *shadow stack*, and the
-//! stack is cut back when the statement, or the call, that made it ends.
-//! A value still needed after that has been stored somewhere the roots
-//! reach, or is the result of the call, which is pushed again.
+//! The garbage collector frees what the roots do not lead to. The roots are
+//! the value stack (every frame's variables, and the values an expression
+//! is working on), the frames, the script's variables, the statics and the
+//! exceptions in flight. Rust code that holds a value while it allocates,
+//! such as `Map` holding the List it builds, pushes it on the value stack
+//! too (`root`); the instruction that called that code cuts the stack back
+//! when it is done.
 
+mod bytecode;
 mod calls;
 mod classes;
+mod compiler;
+mod disassemble;
 mod display;
 mod exceptions;
-mod expressions;
 mod faults;
 mod generics;
 mod library;
 mod numbers;
-mod statements;
+mod run;
+mod values;
 
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::io::Write;
+use std::rc::Rc;
 
-use bazz_check::symbols::{FileId, Program, Site, SymbolId};
+use bazz_check::symbols::{FileId, Program, SymbolId};
 use bazz_check::types::{Type, TypeId, TypeTable};
 use bazz_check::ParsedFile;
 use bazz_syntax::span::Span;
 
 use crate::heap::{Handle, Heap};
-use crate::object::{Environment, Object};
+use crate::object::Object;
 use crate::value::Value;
 
+use bytecode::Compiled;
 pub(crate) use calls::Prepared;
 pub(crate) use classes::Index;
 pub(crate) use exceptions::{Code, Thrown};
@@ -84,45 +92,72 @@ pub struct Options {
 
 /// Why the evaluation of an expression or a statement stopped early.
 pub(crate) enum Stop {
-    /// An exception (spec chapter 10). It goes out through every statement
-    /// and call, running each `finally` and deferred call on its way, until
-    /// a `catch` or a `try` expression takes it. Boxed, because it carries
-    /// a stack trace and most results are `Ok`.
+    /// An exception (spec chapter 10). It goes out through every frame,
+    /// running each `finally` and deferred call on its way, until a
+    /// `catch` or a `try` expression takes it. Boxed, because it carries a
+    /// stack trace and most results are `Ok`.
     Throw(Box<Thrown>),
 }
 
 pub(crate) type Run<T> = Result<T, Stop>;
 
-/// How a statement ended: normally, or by jumping.
-pub(crate) enum Flow {
-    Normal,
-    Break,
-    Continue,
-    Return(Value),
-}
-
-/// One running function, method, constructor or lambda.
+/// One running function, method, constructor, accessor, lambda, initial
+/// value, or the script.
 pub(crate) struct Frame {
     /// What runs, for the stack trace: `Divide`, `Stack.Pop`, a lambda.
     pub(crate) code: Code,
     /// Where this frame is calling the frame above it, for the stack trace
-    /// (`Interpreter::trace`).
+    /// (`Machine::trace`).
     pub(crate) site: Span,
-    /// The environment of the innermost block being run.
-    pub(crate) env: Handle,
+    /// Where the caller called this frame from: `Machine::at` is put back
+    /// to it when the frame ends.
+    pub(crate) caller_at: Span,
     /// The file the code comes from: every span is a span of this file.
     pub(crate) file: FileId,
     /// The class whose code runs, for `base(...)`.
     pub(crate) class: Option<SymbolId>,
-    /// The declared result, which a `return` of several values builds
-    /// its tuple with.
+    /// The declared result, with the type arguments of this call filled in.
     pub(crate) result: Option<TypeId>,
     /// The calls of `defer`, already prepared, in the order they were
     /// deferred; they run backwards when the function returns.
     pub(crate) defers: Vec<Prepared>,
+    /// The compiled code, and the next instruction to run in it.
+    pub(crate) unit: usize,
+    pub(crate) pc: usize,
+    /// Where the frame's slots start on the value stack.
+    pub(crate) base: usize,
+    /// How high the value stack was before the call: it is cut back to
+    /// this when the frame ends, and the result pushed.
+    pub(crate) return_height: usize,
+    pub(crate) this: Option<Value>,
+    /// The closure that runs, whose cells `GetCapture` reads.
+    pub(crate) closure: Option<Handle>,
+    /// The type arguments of a generic call (`generics.rs`).
+    pub(crate) types: Vec<(SymbolId, TypeId)>,
+    /// Rust code called this frame and waits for its result (`run_unit`):
+    /// the loop returns to it when the frame ends.
+    pub(crate) entry: bool,
+    /// How many handlers, caught exceptions and exceptions in flight there
+    /// were when the frame started: an exception that leaves it drops the
+    /// ones it added.
+    pub(crate) handlers: usize,
+    pub(crate) caught: usize,
+    pub(crate) in_flight: usize,
 }
 
-/// The ids of the types the interpreter names itself, interned before it
+/// A `try` waiting for an exception (`Op::PushHandler`).
+pub(crate) struct Handler {
+    /// The frame it belongs to, by position.
+    pub(crate) frame: usize,
+    /// Where the code that takes the exception starts.
+    pub(crate) target: usize,
+    /// The heights the value stack, `caught` and `in_flight` go back to.
+    pub(crate) height: usize,
+    pub(crate) caught: usize,
+    pub(crate) in_flight: usize,
+}
+
+/// The ids of the types the machine names itself, interned before it
 /// starts (it only reads the program while it runs).
 pub(crate) struct Common {
     pub(crate) int: TypeId,
@@ -138,33 +173,32 @@ pub(crate) struct Common {
     pub(crate) strings: TypeId,
 }
 
-pub(crate) struct Interpreter<'a> {
+pub(crate) struct Machine<'a> {
     pub(crate) program: &'a Program,
     /// A copy of the checker's types, which grows while the program runs:
     /// a generic call makes `List<Int>` out of `List<T>` (`generics.rs`).
     pub(crate) types: RefCell<TypeTable>,
     /// The expression being evaluated: where an exception thrown away from
     /// any span, such as reading a field not set yet, points, and where the
-    /// next call is made from (`call_body`).
+    /// next call is made from. The loop sets it from the span of every
+    /// instruction (`Unit::spans`).
     pub(crate) at: Span,
-    pub(crate) files: &'a [ParsedFile],
     pub(crate) index: Index<'a>,
     pub(crate) common: Common,
+    pub(crate) code: Rc<Compiled>,
     pub(crate) heap: Heap,
-    /// The shadow stack: temporary values, kept alive for the collector.
+    /// The value stack: the slots of every frame, and above each frame's
+    /// slots the values its instructions work on.
     pub(crate) stack: Vec<Value>,
     pub(crate) frames: Vec<Frame>,
-    /// The variables of the script, which the functions of `main.bazz`
-    /// see too.
-    pub(crate) globals: Handle,
+    pub(crate) handlers: Vec<Handler>,
+    /// The variables of the script, which the functions see too.
+    pub(crate) globals: Vec<Value>,
     /// `static readonly` fields and constants, once computed.
     pub(crate) statics: HashMap<SymbolId, Value>,
-    /// The lambdas met so far; a closure names its lambda by position here.
-    pub(crate) lambdas: Vec<calls::Lambda<'a>>,
-    pub(crate) lambda_ids: HashMap<Site, usize>,
-    /// Exceptions on their way out while a `finally` or a deferred call
-    /// runs: roots, since they live only in a Rust `Result` meanwhile.
-    pub(crate) in_flight: Vec<Value>,
+    /// Exceptions on their way: the one a handler just took, before a
+    /// `catch` takes it, and the one going on while a `finally` runs.
+    pub(crate) in_flight: Vec<Thrown>,
     /// The exceptions the `catch` blocks being run caught, innermost last:
     /// `throw` alone throws the last one again, with its own trace.
     pub(crate) caught: Vec<Thrown>,
@@ -174,7 +208,6 @@ pub(crate) struct Interpreter<'a> {
     pub(crate) stack_base: usize,
     pub(crate) stack_limit: usize,
     pub(crate) out: &'a mut (dyn Write + Send),
-    pub(crate) options: Options,
 }
 
 /// Runs the script of a checked program, writing what it prints to `out`.
@@ -182,7 +215,7 @@ pub(crate) struct Interpreter<'a> {
 /// `Failure`, which the caller prints with `Failure::render`.
 ///
 /// The program must have no errors. `program` is mutable only so the
-/// types the interpreter needs can be interned before it starts.
+/// types the machine needs can be interned before it starts.
 pub fn run(
     program: &mut Program,
     files: &[ParsedFile],
@@ -190,6 +223,14 @@ pub fn run(
     options: Options,
 ) -> Result<(), Failure> {
     run_keeping_heap(program, files, out, options, Heap::new()).0
+}
+
+/// The instructions the compiler makes for a checked program, as text: what
+/// `bazz run --dump-bytecode` prints (docs/06-vm.md, "Reading bytecode").
+pub fn disassemble(program: &mut Program, files: &[ParsedFile], options: Options) -> String {
+    let (index, common) = classes::prepare(program, files);
+    let compiled = compiler::compile(program, files, &index, &common, options);
+    disassemble::listing(&compiled, program, files)
 }
 
 /// `run`, also giving back the heap as the program left it, so the tests
@@ -216,7 +257,7 @@ pub(crate) fn run_keeping_heap(
             .name("bazz".into())
             .stack_size(stack.bytes)
             .spawn_scoped(scope, move || {
-                interpret(program, files, out, options, heap, index, common)
+                execute_program(program, files, out, options, heap, index, common)
             });
         let Ok(worker) = worker else {
             // No memory for the thread's stack: the machine cannot start.
@@ -228,94 +269,67 @@ pub(crate) fn run_keeping_heap(
         };
         match worker.join() {
             Ok(finished) => finished,
-            // A bug in the interpreter, not in the program: let it go on.
+            // A bug in the machine, not in the program: let it go on.
             Err(payload) => std::panic::resume_unwind(payload),
         }
     })
 }
 
-/// The body of the program's thread.
-fn interpret<'a>(
+/// The body of the program's thread: compile, then run the script.
+fn execute_program<'a>(
     program: &'a Program,
     files: &'a [ParsedFile],
     out: &'a mut (dyn Write + Send),
     options: Options,
-    mut heap: Heap,
+    heap: Heap,
     index: Index<'a>,
     common: Common,
 ) -> (Result<(), Failure>, Heap) {
     let base = 0u8;
     let stack_base = std::hint::black_box(&base) as *const u8 as usize;
-    let globals = heap.allocate(Object::Environment(Environment {
-        parent: None,
-        this: None,
-        variables: HashMap::new(),
-        types: Vec::new(),
-    }));
-    let mut interpreter = Interpreter {
+    let code = compiler::compile(program, files, &index, &common, options);
+    let mut machine = Machine {
         program,
         types: RefCell::new(program.types.clone()),
         at: Span::new(0, 0),
-        files,
         index,
         common,
+        globals: vec![Value::Null; code.globals],
+        code: Rc::new(code),
         heap,
         stack: Vec::new(),
         frames: Vec::new(),
-        globals,
+        handlers: Vec::new(),
         statics: HashMap::new(),
-        lambdas: Vec::new(),
-        lambda_ids: HashMap::new(),
         in_flight: Vec::new(),
         caught: Vec::new(),
         stack_base,
         // The same size the thread was made with: asked once, kept.
         stack_limit: crate::stack::program_stack().limit(),
         out,
-        options,
     };
     // A fatal error unwinds the Rust stack (`exceptions::fatal`); it stops
     // here, where the heap can still be handed back.
-    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| interpreter.script()));
-    let _ = interpreter.out.flush();
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| machine.script()));
+    let _ = machine.out.flush();
     let result = match result {
         Ok(Ok(())) => Ok(()),
-        Ok(Err(Stop::Throw(thrown))) => Err(interpreter.uncaught(*thrown)),
+        Ok(Err(Stop::Throw(thrown))) => Err(machine.uncaught(*thrown)),
         Err(payload) => match payload.downcast::<exceptions::Fatal>() {
             Ok(fatal) => Err(fatal.0),
             Err(payload) => std::panic::resume_unwind(payload),
         },
     };
-    (result, interpreter.heap)
+    (result, machine.heap)
 }
 
-impl<'a> Interpreter<'a> {
+impl<'a> Machine<'a> {
     /// Runs the statements of `main.bazz`, top to bottom.
     fn script(&mut self) -> Run<()> {
-        let Some(file) = self
-            .files
-            .iter()
-            .position(|file| file.path == bazz_check::MAIN)
-        else {
+        let Some(script) = self.code.script else {
             return Ok(());
         };
-        self.frames.push(Frame {
-            code: Code::Script,
-            site: Span::new(0, 0),
-            env: self.globals,
-            file,
-            class: None,
-            result: None,
-            defers: Vec::new(),
-        });
-        for item in &self.files[file].ast.items {
-            if let bazz_syntax::ast::Item::Statement(statement) = item {
-                // The checker rejects `return`, `break` and `continue`
-                // outside a function or a loop, so the flow is normal.
-                self.statement(statement)?;
-            }
-        }
-        self.frames.pop();
+        self.run_unit(script, None, Vec::new(), Vec::new(), None)?;
         Ok(())
     }
 
@@ -327,50 +341,21 @@ impl<'a> Interpreter<'a> {
         self.frames.last_mut().expect("code runs inside a frame")
     }
 
-    pub(crate) fn file(&self) -> FileId {
-        self.frame().file
-    }
-
-    pub(crate) fn text(&self, span: Span) -> &'a str {
-        span.text(&self.files[self.file()].source)
-    }
-
-    /// The symbol the checker recorded for the name at `span`.
-    pub(crate) fn symbol_at(&self, span: Span) -> Option<SymbolId> {
-        self.program.resolutions.get(&(self.file(), span)).copied()
-    }
-
-    /// The type the checker gave the expression at `span`, with the type
-    /// arguments of the running generic code filled in.
-    pub(crate) fn type_at(&self, span: Span) -> TypeId {
-        let ty = self
-            .program
-            .expression_types
-            .get(&(self.file(), span))
-            .copied()
-            .unwrap_or(self.common.object);
-        self.concrete(ty)
-    }
-
-    /// The type of a written type, such as the `Box<T>` of `new Box<T>(x)`,
-    /// with the running type arguments filled in.
-    pub(crate) fn written_type(&self, file: FileId, span: Span) -> TypeId {
-        self.concrete(self.program.written_types[&(file, span)])
-    }
-
-    /// The declared type of a variable, parameter, field or property.
-    pub(crate) fn symbol_type(&self, symbol: SymbolId) -> Option<TypeId> {
-        let ty = self.program.symbol_types.get(&symbol).copied()?;
-        Some(self.concrete(ty))
-    }
-
     pub(crate) fn type_of(&self, id: TypeId) -> Type {
         self.types.borrow().get(id).clone()
     }
 
+    /// `this`: the object the method or constructor runs on.
+    pub(crate) fn this(&self) -> Value {
+        self.frame()
+            .this
+            .expect("the checker allows `this` only where there is an object (E0048)")
+    }
+
     // ----- The heap and its roots -----
 
-    /// Puts a value on the shadow stack, so the collector keeps it.
+    /// Puts a value on the value stack, so the collector keeps it while
+    /// Rust code holds it.
     pub(crate) fn root(&mut self, value: Value) -> Value {
         if value.handle().is_some() {
             self.stack.push(value);
@@ -395,20 +380,24 @@ impl<'a> Interpreter<'a> {
         self.root(Value::Object(handle))
     }
 
-    /// The roots: the shadow stack, the environment of every frame and the
-    /// values its deferred calls hold, the script's variables, the statics,
+    /// The roots: the value stack, what every frame holds (`this`, its
+    /// closure, its deferred calls), the script's variables, the statics,
     /// the exceptions in flight or caught, and whatever the object about to
     /// be allocated already points at.
     fn collect(&mut self, incoming: &Object) {
-        let mut roots: Vec<Handle> = vec![self.globals];
-        roots.extend(self.stack.iter().filter_map(|value| value.handle()));
-        roots.extend(self.statics.values().filter_map(|value| value.handle()));
-        roots.extend(self.in_flight.iter().filter_map(|value| value.handle()));
-        for thrown in &self.caught {
+        let mut roots: Vec<Handle> = Vec::new();
+        let values = self.stack.iter().chain(&self.globals);
+        roots.extend(
+            values
+                .chain(self.statics.values())
+                .filter_map(|value| value.handle()),
+        );
+        for thrown in self.in_flight.iter().chain(&self.caught) {
             thrown.trace_handles(&mut roots);
         }
         for frame in &self.frames {
-            roots.push(frame.env);
+            roots.extend(frame.this.and_then(Value::handle));
+            roots.extend(frame.closure);
             for deferred in &frame.defers {
                 deferred.trace(&mut roots);
             }
@@ -473,93 +462,6 @@ impl<'a> Interpreter<'a> {
             Some(Object::String(text)) => text,
             _ => unreachable!("the checker only lets a String through here"),
         }
-    }
-
-    // ----- Variables -----
-
-    /// Runs `body` in a new environment inside the current one: the
-    /// variables of a block, or of one round of a loop.
-    pub(crate) fn in_scope<T>(&mut self, body: impl FnOnce(&mut Self) -> Run<T>) -> Run<T> {
-        let outer = self.frame().env;
-        let inner = self.new_environment(Some(outer), None);
-        self.frame_mut().env = inner;
-        let result = body(self);
-        self.frame_mut().env = outer;
-        result
-    }
-
-    pub(crate) fn new_environment(
-        &mut self,
-        parent: Option<Handle>,
-        this: Option<Value>,
-    ) -> Handle {
-        let value = self.allocate(Object::Environment(Environment {
-            parent,
-            this,
-            variables: HashMap::new(),
-            types: Vec::new(),
-        }));
-        value.handle().expect("an environment is an object")
-    }
-
-    fn environment(&self, handle: Handle) -> &Environment {
-        match self.heap.get(handle) {
-            Object::Environment(environment) => environment,
-            _ => unreachable!("frames hold environments"),
-        }
-    }
-
-    fn environment_mut(&mut self, handle: Handle) -> &mut Environment {
-        match self.heap.get_mut(handle) {
-            Object::Environment(environment) => environment,
-            _ => unreachable!("frames hold environments"),
-        }
-    }
-
-    /// A new variable in the innermost environment.
-    pub(crate) fn declare(&mut self, symbol: SymbolId, value: Value) {
-        let env = self.frame().env;
-        self.environment_mut(env).variables.insert(symbol, value);
-    }
-
-    /// The environment, from the innermost outwards, that holds `symbol`.
-    fn holder(&self, symbol: SymbolId) -> Option<Handle> {
-        let mut current = Some(self.frame().env);
-        while let Some(handle) = current {
-            let environment = self.environment(handle);
-            if environment.variables.contains_key(&symbol) {
-                return Some(handle);
-            }
-            current = environment.parent;
-        }
-        None
-    }
-
-    pub(crate) fn variable(&self, symbol: SymbolId) -> Option<Value> {
-        let holder = self.holder(symbol)?;
-        self.environment(holder).variables.get(&symbol).copied()
-    }
-
-    pub(crate) fn set_variable(&mut self, symbol: SymbolId, value: Value) {
-        match self.holder(symbol) {
-            Some(holder) => {
-                self.environment_mut(holder).variables.insert(symbol, value);
-            }
-            None => self.declare(symbol, value),
-        }
-    }
-
-    /// `this`: the object the method or constructor runs on.
-    pub(crate) fn this(&self) -> Value {
-        let mut current = Some(self.frame().env);
-        while let Some(handle) = current {
-            let environment = self.environment(handle);
-            if let Some(this) = environment.this {
-                return this;
-            }
-            current = environment.parent;
-        }
-        unreachable!("the checker allows `this` only where there is an object (E0048)")
     }
 }
 

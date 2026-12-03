@@ -1,9 +1,9 @@
 //! Generics while the program runs: which type each type parameter stands
 //! for in the code running now.
 //!
-//! Entry points: `Interpreter::concrete` (a type with the running type
-//! arguments filled in), `Interpreter::class_type_arguments` (what the type
-//! parameters of a class are for one object) and `Interpreter::substitute`.
+//! Entry points: `Machine::concrete` (a type with the running type
+//! arguments filled in), `Machine::class_type_arguments` (what the type
+//! parameters of a class are for one object) and `Machine::substitute`.
 //!
 //! The checker types the body of `Box<T>` once, in terms of `T`. Running
 //! it, `T` is `Int` for one object and `String` for another. Most code does
@@ -11,8 +11,8 @@
 //! types an object, a List or a tuple records in its header, so that
 //! `typeof(new Box<T>(x))` inside a `Pair<Int>` says `Box<Int>`.
 //!
-//! So each call of generic code puts its type arguments in the environment
-//! of the call, next to its variables (`Environment::types`):
+//! So each call of generic code keeps its type arguments in its frame
+//! (`Frame::types`):
 //!
 //! - a method of a generic class takes them from the type of `this`: a
 //!   `Box<Int>` gives `T = Int`. A method of a generic *base* class takes
@@ -21,34 +21,23 @@
 //! - a generic function takes the type arguments the checker wrote down
 //!   for the call (`Program::type_arguments`).
 //!
-//! Lambdas look them up through their environment, like variables.
+//! A lambda keeps the type arguments of the code that made it in its
+//! closure, and its calls start with them.
 
 use bazz_check::symbols::SymbolId;
 use bazz_check::types::{Type, TypeId};
 
-use super::Interpreter;
+use super::Machine;
 use crate::object::Object;
 use crate::value::Value;
 
-impl<'a> Interpreter<'a> {
+impl<'a> Machine<'a> {
     /// `ty` with every type parameter bound in the running code replaced
     /// by its type argument.
     pub(crate) fn concrete(&self, ty: TypeId) -> TypeId {
-        let Some(frame) = self.frames.last() else {
-            return ty;
-        };
-        let mut bindings = Vec::new();
-        let mut current = Some(frame.env);
-        while let Some(handle) = current {
-            let Object::Environment(environment) = self.heap.get(handle) else {
-                break;
-            };
-            bindings.extend(environment.types.iter().copied());
-            current = environment.parent;
-        }
-        match bindings.is_empty() {
-            true => ty,
-            false => self.substitute(ty, &bindings),
+        match self.frames.last() {
+            Some(frame) if !frame.types.is_empty() => self.substitute(ty, &frame.types),
+            _ => ty,
         }
     }
 

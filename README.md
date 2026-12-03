@@ -94,13 +94,15 @@ The language is designed (read the [spec](spec/README.md)), and programs
 run. This repo builds the real compiler step by step. Today it has the
 lexer, the parser, the whole checker (names, namespaces, imports,
 visibility, inference, overloads, the class rules and flow analysis:
-a variable read before it is assigned, a missing `return`) and a tree-walking
-interpreter with a mark-and-sweep garbage collector. `bazz check
+a variable read before it is assigned, a missing `return`), and a
+compiler to bytecode with a virtual machine and a mark-and-sweep garbage
+collector, which replaced the first tree-walking interpreter. `bazz check
 <program>` prints every mistake the compiler finds; `bazz run <program>`
-also runs it.
+also runs it, and `bazz run --dump-bytecode <program>` shows the bytecode.
 
 The plan: lexer, parser, checker, a tree-walking interpreter, then bytecode
-and a virtual machine with a garbage collector, then native AArch64 code.
+and a virtual machine with a garbage collector (done), then native AArch64
+code.
 
 ## Build and test
 
@@ -127,7 +129,7 @@ cargo test
 crates/
   bazz-syntax/   source positions, tokens, diagnostics, lexer, parser, AST
   bazz-check/    name resolution, type checking and flow analysis
-  bazz-vm/       the heap and its GC, the interpreter; the virtual machine is next
+  bazz-vm/       the heap and its GC, the bytecode compiler and virtual machine
   bazz-cli/      the `bazz` command and the golden test harness
 spec/            the language reference, one chapter per topic
 docs/            how the compiler works, explained stage by stage

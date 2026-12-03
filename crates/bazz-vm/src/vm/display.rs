@@ -2,9 +2,9 @@
 //! text (`ToString`), equality (`Equals`, which `==` calls) and its hash
 //! code; plus `typeof` and the templates of `String.Format`.
 //!
-//! Entry points: `Interpreter::text_of`, `Interpreter::show`,
-//! `Interpreter::equals`, `Interpreter::dynamic_type` and
-//! `Interpreter::format`.
+//! Entry points: `Machine::text_of`, `Machine::show`,
+//! `Machine::equals`, `Machine::dynamic_type` and
+//! `Machine::format`.
 //!
 //! # Two ways to show a value
 //!
@@ -19,7 +19,7 @@ use bazz_check::symbols::SymbolKind;
 use bazz_check::types::{Type, TypeId};
 use bazz_syntax::span::Span;
 
-use super::{faults, Interpreter, Run};
+use super::{faults, Machine, Run};
 use crate::object::Object;
 use crate::value::Value;
 
@@ -43,7 +43,7 @@ pub(crate) fn float_text(number: f64) -> String {
     }
 }
 
-impl<'a> Interpreter<'a> {
+impl<'a> Machine<'a> {
     /// `value.ToString()`: what `Console.WriteLine` and `"{value}"` print.
     /// `at` is where an exception inside an overridden `ToString` points.
     pub(crate) fn text_of(&mut self, value: Value, at: Span) -> Run<String> {
@@ -81,10 +81,10 @@ impl<'a> Interpreter<'a> {
     }
 
     fn show_object(&mut self, value: Value, handle: crate::heap::Handle, at: Span) -> Run<String> {
-        let parts = |interpreter: &mut Self, items: Vec<Value>| -> Run<Vec<String>> {
+        let parts = |machine: &mut Self, items: Vec<Value>| -> Run<Vec<String>> {
             items
                 .into_iter()
-                .map(|item| interpreter.show(item, at))
+                .map(|item| machine.show(item, at))
                 .collect()
         };
         match self.heap.get(handle) {
@@ -136,7 +136,7 @@ impl<'a> Interpreter<'a> {
             Object::Closure { ty, .. } => Ok(self.type_name(*ty)),
             Object::Bound { method, .. } => Ok(self.program.symbol(*method).name.clone()),
             Object::Native { name, .. } => Ok(name.clone()),
-            Object::Environment(_) => unreachable!("an environment is never a value"),
+            Object::Cell(_) => unreachable!("a cell is never a value"),
         }
     }
 
@@ -333,9 +333,7 @@ impl<'a> Interpreter<'a> {
                 | Object::Instance { ty, .. }
                 | Object::Anonymous { ty, .. }
                 | Object::Closure { ty, .. } => *ty,
-                Object::Bound { .. } | Object::Native { .. } | Object::Environment(_) => {
-                    common.object
-                }
+                Object::Bound { .. } | Object::Native { .. } | Object::Cell(_) => common.object,
             },
         }
     }

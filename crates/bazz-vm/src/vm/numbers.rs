@@ -1,9 +1,9 @@
 //! Operators and numbers: arithmetic that throws on overflow, comparisons,
 //! `+` on Strings, and the conversions between number types.
 //!
-//! Entry points: `Interpreter::binary_values` (every binary operator but
+//! Entry points: `Machine::binary_values` (every binary operator but
 //! `&&` and `||`, which `expressions.rs` stops early), `negate`, `convert`
-//! and `Interpreter::coerce`.
+//! and `Machine::coerce`.
 //!
 //! The rules are spec chapter 3, "Numbers": an Int that leaves the 64-bit
 //! range throws an `OverflowError`, never a silent wrap; so does a sized
@@ -18,10 +18,10 @@ use bazz_syntax::ast::BinaryOperator;
 use bazz_syntax::span::Span;
 
 use super::faults::Fault;
-use super::{Interpreter, Run};
+use super::{Machine, Run};
 use crate::value::Value;
 
-impl<'a> Interpreter<'a> {
+impl<'a> Machine<'a> {
     pub(crate) fn binary_values(
         &mut self,
         operator: BinaryOperator,
@@ -68,13 +68,19 @@ impl<'a> Interpreter<'a> {
     /// other value is returned as it is.
     pub(crate) fn coerce(&self, value: Value, ty: TypeId) -> Value {
         let target = self.types.borrow().non_null(ty);
-        match (value, self.type_of(target)) {
-            (Value::Int(number), Type::Float) => Value::Float(number as f64),
-            (Value::Int(number), Type::Sized(Number::Float32)) => Value::Float32(number as f32),
-            (Value::Float(number), Type::Sized(Number::Float32)) => Value::Float32(number as f32),
-            (Value::Int(number), Type::Sized(sized)) => Value::Sized(sized, number.into()),
-            _ => value,
-        }
+        coerce_to(value, &self.type_of(target))
+    }
+}
+
+/// `value` converted to `target`, a type that is not nullable: what
+/// `Machine::coerce` does, and what the compiler does to a literal.
+pub(crate) fn coerce_to(value: Value, target: &Type) -> Value {
+    match (value, target) {
+        (Value::Int(number), Type::Float) => Value::Float(number as f64),
+        (Value::Int(number), Type::Sized(Number::Float32)) => Value::Float32(number as f32),
+        (Value::Float(number), Type::Sized(Number::Float32)) => Value::Float32(number as f32),
+        (Value::Int(number), &Type::Sized(sized)) => Value::Sized(sized, number.into()),
+        _ => value,
     }
 }
 

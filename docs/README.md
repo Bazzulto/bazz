@@ -12,10 +12,13 @@ that answers it in practice.
 4. [The checker](04-checker.md): how names find their declarations across
    files, namespaces and imports, and how types are worked out and checked.
 5. [The interpreter](05-interpreter.md): how a checked program runs, and
-   how the garbage collector frees what it no longer needs.
+   how the garbage collector frees what it no longer needs. This was the
+   first way Bazz ran programs; its runtime is still in use.
+6. [The virtual machine](06-vm.md): how the checked program is compiled
+   to bytecode, and how a loop runs it, faster, with the same results.
 
-The page for the next stage (the bytecode virtual machine) is added when
-it is built.
+The page for the next stage (native AArch64 code) is added when it is
+built.
 
 Words in **bold** the first time they appear are defined in the
 [glossary](glossary.md).

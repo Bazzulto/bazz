@@ -342,16 +342,19 @@ fn the_collector_runs_and_keeps_what_is_reachable() {
     assert_eq!(out, "3000 0 2999\n");
     assert!(heap.collections() > 0, "no collection ran");
     // What survives is the kept Strings and a little more, not every
-    // object the loop made (about 30000).
+    // object the loop made (about 30000). Between two collections the heap
+    // grows to its threshold, `GROWTH_FACTOR` times what survived the last
+    // one, so that is how much more may still be there.
+    let survivors = 3000 + crate::heap::INITIAL_THRESHOLD;
     assert!(
-        heap.live() < 3000 + crate::heap::INITIAL_THRESHOLD * 3,
+        heap.live() < survivors * (1 + crate::heap::GROWTH_FACTOR),
         "{} live",
         heap.live()
     );
 }
 
 /// Every golden program, with a collection before every allocation: a
-/// value the interpreter forgot to root would be freed under it, and the
+/// value the machine forgot to root would be freed under it, and the
 /// run would stop with a Rust panic or print something else.
 #[test]
 fn the_golden_programs_survive_a_collection_at_every_allocation() {
@@ -378,7 +381,14 @@ fn the_golden_programs_survive_a_collection_at_every_allocation() {
         let expected = std::fs::read_to_string(program.with_extension("out")).expect("an .out");
         let (out, _, heap) = run_files(&[(MAIN, &source)], Options::default(), Heap::stressed());
         assert_eq!(out, expected, "{}", program.display());
-        assert!(heap.collections() > 0);
+        // Collecting before every allocation means collecting at all,
+        // unless the program made one object at most: a recursion that
+        // fills the call stack allocates nothing.
+        assert!(
+            heap.collections() > 0 || heap.live() <= 1,
+            "{}",
+            program.display()
+        );
     }
 }
 
@@ -675,4 +685,236 @@ fn a_string_that_cannot_grow_is_exhausted_memory() {
             "{source}\n{rendered}"
         );
     }
+}
+
+// ----- The virtual machine -----
+
+/// A call of Bazz code is a frame in a `Vec`, not a Rust call, so a deep
+/// recursion is only as deep as the budget of the call stack allows,
+/// which is far more than the tree-walking interpreter of step 1 managed
+/// (about 250 calls in a debug build). Every level keeps a String alive
+/// while the levels below it make garbage, so the collector runs with
+/// thousands of frames to walk.
+#[test]
+fn a_deep_recursion_runs_in_frames_and_its_values_survive_collections() {
+    let source = r#"
+function Down(n: Int) Int {
+  var mine = "level {n}"
+  if n == 0 { return 0 }
+  var below = Down(n - 1)
+  if mine != "level {n}" { return -1000000 }
+  return below + mine.Length
+}
+Console.WriteLine(Down(10000))
+"#;
+    let (out, failure, heap) = run_with(source, Options::default());
+    assert_eq!(failure, None);
+    // "level n" has 6 characters plus the digits of n.
+    let expected: usize = (1..=10000).map(|n: usize| 6 + n.to_string().len()).sum();
+    assert_eq!(out, format!("{expected}\n"));
+    assert!(heap.collections() > 0);
+    // The same with a collection before every allocation, a little less
+    // deep: every frame's slots must be roots.
+    let shallow = source.replace("Down(10000)", "Down(1500)");
+    let (out, failure, _) = run_files(&[(MAIN, &shallow)], Options::default(), Heap::stressed());
+    assert_eq!(failure, None);
+    let expected: usize = (1..=1500).map(|n: usize| 6 + n.to_string().len()).sum();
+    assert_eq!(out, format!("{expected}\n"));
+}
+
+/// A long loop makes garbage at every round; the collector keeps the heap
+/// near the size of what is still reachable.
+#[test]
+fn a_long_loop_collects_as_it_goes() {
+    let source = r#"
+var last = ""
+var count = 0
+for i in 0..200000 {
+  var pair = ("round", i)
+  var text = "{pair}"
+  if i % 50000 == 0 { last = text }
+  count += [i].Length
+}
+Console.WriteLine("{count} {last}")
+"#;
+    let (out, failure, heap) = run_with(source, Options::default());
+    assert_eq!(failure, None);
+    assert_eq!(out, "200000 (\"round\", 150000)\n");
+    assert!(
+        heap.collections() > 100,
+        "{} collections",
+        heap.collections()
+    );
+    assert!(
+        heap.live() < crate::heap::INITIAL_THRESHOLD * 3,
+        "{} live",
+        heap.live()
+    );
+}
+
+/// An exception thrown three calls down runs, on its way out, each
+/// `finally` and each deferred call of every frame it leaves, innermost
+/// first, while a collection runs at every allocation.
+#[test]
+fn an_exception_unwinds_several_frames_running_finally_and_defer() {
+    let source = r#"
+function Third() throws {
+  defer Console.WriteLine("defer of Third {[3]}")
+  try {
+    throw new FormatError("deep")
+  } finally {
+    Console.WriteLine("finally of Third")
+  }
+}
+function Second() throws {
+  defer Console.WriteLine("defer of Second")
+  try {
+    Third()
+  } catch (e: IndexError) {
+    Console.WriteLine("never: wrong class")
+  } finally {
+    Console.WriteLine("finally of Second {[2].Map(x => x)}")
+  }
+}
+function First() Int {
+  for round in 0..2 {
+    try {
+      Second()
+    } catch (e: Error) {
+      Console.WriteLine("First caught {typeof(e).Name} {e} in round {round}")
+      if round == 1 { return round }
+    } finally {
+      Console.WriteLine("finally of First")
+    }
+  }
+  return -1
+}
+Console.WriteLine(First())
+"#;
+    let round = "finally of Third\ndefer of Third [3]\nfinally of Second [2]\ndefer of Second\n";
+    let expected = format!(
+        "{round}First caught FormatError deep in round 0\nfinally of First\n\
+         {round}First caught FormatError deep in round 1\nfinally of First\n1\n"
+    );
+    let (out, failure, heap) = run_files(&[(MAIN, source)], Options::default(), Heap::stressed());
+    assert_eq!(failure, None);
+    assert_eq!(out, expected);
+    assert!(heap.collections() > 0);
+}
+
+/// Each round of a loop, `for` or `while`, has its own variables: a
+/// closure keeps the one of the round that made it. A variable declared
+/// outside the loop is shared, and so is a parameter captured by nested
+/// lambdas.
+#[test]
+fn closures_capture_the_variables_of_their_own_round() {
+    let source = r#"
+var fs: List<() => String> = []
+for i, word in ["a", "b"] {
+  fs.Add(() => "{i}{word}")
+}
+var shared = 0
+var k = 0
+while k < 2 {
+  var round = k * 10
+  fs.Add(() => "{round}+{shared}")
+  k += 1
+}
+shared = 5
+function Nested(start: Int) () => () => Int {
+  return () => {
+    start += 1
+    return () => start * 100
+  }
+}
+var outer = Nested(1)
+var first = outer()
+var second = outer()
+Console.WriteLine("{fs.Map(f => f())} {first()} {second()}")
+"#;
+    let (out, failure, _) = run_files(&[(MAIN, source)], Options::default(), Heap::stressed());
+    assert_eq!(failure, None);
+    assert_eq!(out, "[\"0a\", \"1b\", \"0+5\", \"10+5\"] 300 300\n");
+}
+
+/// The listing `bazz run --dump-bytecode` prints, for a program that has
+/// a lambda capturing a variable, a loop, a `try` with `finally` and a
+/// call. If the compiler changes what it makes, this listing shows how.
+#[test]
+fn the_bytecode_listing_of_a_small_program() {
+    let source = r#"function Count(limit: Int) () => Int {
+  var n = 0
+  return () => {
+    n += limit
+    return n
+  }
+}
+var next = Count(2)
+for i in 0..2 {
+  try {
+    Console.WriteLine("{i}: {next()}")
+  } finally {
+    Console.WriteLine("done")
+  }
+}
+"#;
+    let mut result = checked(&[(MAIN, source)]);
+    let listing = super::disassemble(&mut result.program, &result.files, Options::default());
+    let expected = r#"unit 0: a lambda (main.bazz)
+  slots: 0
+  captures: slot 0, slot 1
+     0  4:10    GetCapture 0
+     1  4:5     GetCapture 1
+     2  4:5     Swap
+     3  4:5     Binary Add
+     4  4:5     SetCapture 1
+     5  5:12    GetCapture 1
+     6  5:12    Return
+     7  5:12    Push null
+     8  5:12    Return
+
+unit 1: Count (main.bazz)
+  parameters: limit in slot 0, in a cell
+  slots: 2
+     0  2:11    Push 0
+     1  2:11    NewCell 1
+     2  3:10    Closure unit 0 as () => Int
+     3  3:10    Return
+     4  3:10    Push null
+     5  3:10    Return
+
+unit 2: the script (main.bazz)
+  slots: 3
+     0  8:18    Push 2
+     1  8:12    Call function Count with 1 arguments
+     2  8:12    SetGlobal 0
+     3  9:10    Push 0
+     4  9:13    Push 2
+     5  9:13    Binary Range
+     6  9:13    IterStart slots 0-1
+     7  9:13    IterNext slots 0-1, exit 28
+     8  9:13    SetLocal 2
+     9  9:13    PushHandler 23
+    10  11:25   GetLocal 2
+    11  11:25   ToText
+    12  11:30   GetGlobal 0
+    13  11:30   Call value with 0 arguments
+    14  11:30   ToText
+    15  11:30   Concat _ ": " _
+    16  11:13   Call library Console.WriteLine with 1 arguments
+    17  11:13   Pop
+    18  11:13   PopHandler
+    19  13:23   Concat "done"
+    20  13:13   Call library Console.WriteLine with 1 arguments
+    21  13:13   Pop
+    22  13:13   Jump 27
+    23  13:23   Concat "done"
+    24  13:13   Call library Console.WriteLine with 1 arguments
+    25  13:13   Pop
+    26  13:13   Rethrow
+    27  13:13   Jump 7
+    28  13:13   Push null
+    29  13:13   Return
+"#;
+    assert_eq!(listing, expected);
 }

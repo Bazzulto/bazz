@@ -163,6 +163,36 @@ fn the_release_flag_does_not_change_what_check_reports() {
     assert_eq!(release.status.success(), debug.status.success());
 }
 
+/// `--dump-bytecode` prints the bytecode instead of running the program:
+/// no output of the program, one unit per piece of code, the script last.
+/// The listing itself is tested in bazz-vm (`vm/tests.rs`).
+#[test]
+fn dump_bytecode_prints_the_listing_instead_of_running() {
+    let output = Command::new(env!("CARGO_BIN_EXE_bazz"))
+        .args(["run", "--dump-bytecode", "07-lambdas.bazz"])
+        .current_dir(golden_directory())
+        .output()
+        .expect("the bazz binary starts");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(output.status.success());
+    assert!(output.stderr.is_empty());
+    assert!(stdout.starts_with("unit 0: "), "{stdout}");
+    assert!(
+        stdout.contains("unit 2: MakeCounter (main.bazz)\n"),
+        "{stdout}"
+    );
+    assert!(
+        stdout.contains("Call library Console.WriteLine"),
+        "{stdout}"
+    );
+    assert!(!stdout.contains("counter: 1 2 3"), "the program ran");
+    let script = stdout.rfind("\nunit ").expect("a unit");
+    assert!(
+        stdout[script..].contains(": the script (main.bazz)"),
+        "{stdout}"
+    );
+}
+
 /// Every program, run: stdout, stderr and the exit status must be exactly
 /// what its files say. A program whose `.err` expects a diagnostic of a
 /// later checker phase is left out until that phase lands, as in the tests

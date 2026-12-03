@@ -232,8 +232,8 @@ pub struct Signature {
 }
 
 /// Every type of a program, each stored once. It is `Clone` so the
-/// interpreter can keep its own copy and intern the types a generic call
-/// makes while the program runs, such as `List<Int>` from `List<T>`.
+/// virtual machine can keep its own copy and intern the types a generic
+/// call makes while the program runs, such as `List<Int>` from `List<T>`.
 #[derive(Clone, Debug, Default)]
 pub struct TypeTable {
     types: Vec<Type>,

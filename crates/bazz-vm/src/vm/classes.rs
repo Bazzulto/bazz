@@ -4,8 +4,8 @@
 //! constants and enum values).
 //!
 //! Entry points: `prepare` (build the `Index` before the program starts),
-//! `Interpreter::construct`, `Interpreter::read_member` and
-//! `Interpreter::write_member`.
+//! `Machine::construct`, `Machine::read_member` and
+//! `Machine::write_member`.
 //!
 //! # The layout of an object
 //!
@@ -14,7 +14,11 @@
 //! base class come first, so a `Circle` starts with the `label` of
 //! `Shape`, then adds its `radius`. A field is found by its symbol, which
 //! the layout maps to a slot number: no name is looked up while the
-//! program runs. The bytecode VM will use the same numbers as operands.
+//! program runs.
+//!
+//! The code of constructors, accessors and initial values is compiled like
+//! any function (`compiler.rs`); this file decides when each one runs, and
+//! runs it with `Machine::run_unit`.
 
 use std::collections::HashMap;
 
@@ -24,8 +28,7 @@ use bazz_check::ParsedFile;
 use bazz_syntax::ast::{self, Item, Member, PropertyBody, StatementKind};
 use bazz_syntax::span::Span;
 
-use super::calls::{Body, Call};
-use super::{Code, Common, Interpreter, Run};
+use super::{Common, Machine, Run};
 use crate::object::Object;
 use crate::value::Value;
 
@@ -58,7 +61,101 @@ pub(crate) struct Index<'a> {
     pub(crate) named_types: HashMap<SymbolId, TypeId>,
 }
 
-/// Builds the index, and interns every type the interpreter will name.
+impl<'a> Index<'a> {
+    /// Does `member` belong to its type rather than to each object?
+    pub(crate) fn is_static(&self, program: &Program, member: SymbolId) -> bool {
+        if let Some((_, field)) = self.fields.get(&member) {
+            return field.is_static;
+        }
+        if let Some((_, property)) = self.properties.get(&member) {
+            return property.is_static;
+        }
+        if let Some((_, function)) = self.functions.get(&member) {
+            return function.is_static;
+        }
+        matches!(
+            program.symbol(member).kind,
+            SymbolKind::Const | SymbolKind::EnumValue | SymbolKind::Function
+        )
+    }
+
+    /// What a static `member` reached through `owner` runs. Most often
+    /// `member` itself. A static method of an interface, reached through a
+    /// type parameter (`T.Parse` with `T = Version`), runs the class's own
+    /// (`Version.Parse`), or `None`: the library's, for a type of the
+    /// library (`T = Int`).
+    pub(crate) fn static_of(
+        &self,
+        program: &Program,
+        owner: SymbolId,
+        member: SymbolId,
+    ) -> Option<SymbolId> {
+        let is_interface =
+            |symbol: SymbolId| matches!(program.symbol(symbol).kind, SymbolKind::Interface(_));
+        let declared_by_interface = program.symbol(member).parent.is_some_and(is_interface);
+        if !declared_by_interface || is_interface(owner) {
+            return Some(member);
+        }
+        match self.classes.contains_key(&owner) {
+            true => Some(self.find_in_class(program, owner, member)),
+            false => None,
+        }
+    }
+
+    /// The method, or property, of `class` or its nearest base class with
+    /// the name and parameter types of `member`, and a body: what a call
+    /// of `member` runs on that class. `member` itself when none has.
+    pub(crate) fn find_in_class(
+        &self,
+        program: &Program,
+        class: SymbolId,
+        member: SymbolId,
+    ) -> SymbolId {
+        let name = &program.symbol(member).name;
+        let is_property = matches!(program.symbol(member).kind, SymbolKind::Property);
+        let wanted = program
+            .signatures
+            .get(&member)
+            .map(|signature| &signature.parameters);
+        let has_body = |symbol: &SymbolId| match is_property {
+            true => self.properties.contains_key(symbol),
+            false => self
+                .functions
+                .get(symbol)
+                .is_some_and(|(_, function)| function.body.is_some()),
+        };
+        let parameters = |symbol: &SymbolId| {
+            program
+                .signatures
+                .get(symbol)
+                .map(|signature| &signature.parameters)
+        };
+        let mut current = Some(class);
+        while let Some(id) = current {
+            let info = program.class_info(id);
+            if let Some(&first) = info.and_then(|info| info.members.get(name)) {
+                let overloads = program.overloads_of(first);
+                let exact = overloads
+                    .iter()
+                    .find(|symbol| has_body(symbol) && parameters(symbol) == wanted);
+                // A generic interface method, `CompareTo(other: T)`, is
+                // implemented with the type filled in: same count suffices.
+                let same_count = || {
+                    overloads.iter().find(|symbol| {
+                        has_body(symbol) && parameters(symbol).map(Vec::len) == wanted.map(Vec::len)
+                    })
+                };
+                if let Some(&found) = exact.or_else(same_count) {
+                    return found;
+                }
+            }
+            current = info.and_then(|info| info.base);
+        }
+        member
+    }
+}
+
+/// Builds the index, and interns every type the machine will name.
 pub(crate) fn prepare<'a>(program: &mut Program, files: &'a [ParsedFile]) -> (Index<'a>, Common) {
     let mut index = Index::default();
     let mut classes = Vec::new();
@@ -230,7 +327,7 @@ pub(crate) fn is_auto(body: &PropertyBody) -> bool {
     }
 }
 
-/// Interns the types the interpreter names itself, and the type of every
+/// Interns the types the machine names itself, and the type of every
 /// class, interface, enum and library type, for `typeof(Point)`.
 fn intern_types(program: &mut Program, index: &mut Index) -> Common {
     let types = &mut program.types;
@@ -304,7 +401,7 @@ fn library_type(name: &str) -> Option<Type> {
     })
 }
 
-impl<'a> Interpreter<'a> {
+impl<'a> Machine<'a> {
     /// The class of an object, when the value is one.
     pub(crate) fn class_of(&self, value: Value) -> Option<SymbolId> {
         match self.heap.get(value.handle()?) {
@@ -314,19 +411,7 @@ impl<'a> Interpreter<'a> {
     }
 
     pub(crate) fn is_static(&self, member: SymbolId) -> bool {
-        if let Some((_, field)) = self.index.fields.get(&member) {
-            return field.is_static;
-        }
-        if let Some((_, property)) = self.index.properties.get(&member) {
-            return property.is_static;
-        }
-        if let Some((_, function)) = self.index.functions.get(&member) {
-            return function.is_static;
-        }
-        matches!(
-            self.program.symbol(member).kind,
-            SymbolKind::Const | SymbolKind::EnumValue | SymbolKind::Function
-        )
+        self.index.is_static(self.program, member)
     }
 
     /// The member `name` of a class, found from the class up through its
@@ -371,19 +456,10 @@ impl<'a> Interpreter<'a> {
         let (file, members) = (data.file, &data.ast.members);
         for member in members {
             if let Member::Field(field) = member {
-                if let (false, Some(value)) = (field.is_static, &field.value) {
+                if let (false, Some(_)) = (field.is_static, &field.value) {
                     let symbol = self.program.resolutions[&(file, field.name)];
-                    let value = self.call_body(Call {
-                        code: Code::Value(symbol),
-                        file,
-                        class: Some(class),
-                        parent: self.globals,
-                        this: Some(object),
-                        arguments: Vec::new(),
-                        types: Vec::new(),
-                        body: Body::Expression(value),
-                        result: self.program.symbol_types.get(&symbol).copied(),
-                    })?;
+                    let unit = self.code.values[&symbol];
+                    let value = self.run_unit(unit, Some(object), Vec::new(), Vec::new(), None)?;
                     self.set_field(object, symbol, value);
                 }
             }
@@ -406,41 +482,29 @@ impl<'a> Interpreter<'a> {
         arguments: Vec<Value>,
     ) -> Run<()> {
         let data = &self.index.classes[&class];
-        let file = data.file;
         let base = self.program.class_info(class).and_then(|info| info.base);
         let chosen = match constructor {
-            Some(position) => data.constructors.get(position).copied(),
+            Some(position) => data.constructors.get(position).map(|_| position),
             // An object initializer, or a base constructor that runs by
             // itself: the one that takes nothing.
             None => data
                 .constructors
                 .iter()
-                .copied()
-                .find(|constructor| constructor.parameters.is_empty()),
+                .position(|constructor| constructor.parameters.is_empty()),
         };
-        let calls_base = chosen.is_some_and(|constructor| calls_base(&constructor.body));
+        let calls_base =
+            chosen.is_some_and(|position| calls_base(&data.constructors[position].body));
         if !calls_base {
             if let Some(base) = base.filter(|base| self.index.classes.contains_key(base)) {
                 self.run_constructor(base, None, object, Vec::new())?;
             }
             self.initialize_fields(class, object)?;
         }
-        let Some(constructor) = chosen else {
+        let Some(position) = chosen else {
             return Ok(());
         };
-        let parameters = self.parameter_symbols(file, &constructor.parameters);
-        let bindings = self.bind(parameters, arguments);
-        self.call_body(Call {
-            code: Code::Constructor(class),
-            file,
-            class: Some(class),
-            parent: self.globals,
-            this: Some(object),
-            arguments: bindings,
-            types: Vec::new(),
-            body: Body::Block(&constructor.body),
-            result: None,
-        })?;
+        let unit = self.code.constructors[&(class, position)];
+        self.run_unit(unit, Some(object), arguments, Vec::new(), None)?;
         Ok(())
     }
 
@@ -514,22 +578,10 @@ impl<'a> Interpreter<'a> {
         if let Some(&value) = self.statics.get(&field) {
             return Ok(value);
         }
-        let (file, declaration) = self.index.fields[&field];
-        let Some(value) = &declaration.value else {
+        let Some(&unit) = self.code.values.get(&field) else {
             return Ok(Value::Null);
         };
-        let class = self.program.symbol(field).parent;
-        let value = self.call_body(Call {
-            code: Code::Value(field),
-            file,
-            class,
-            parent: self.globals,
-            this: None,
-            arguments: Vec::new(),
-            types: Vec::new(),
-            body: Body::Expression(value),
-            result: self.program.symbol_types.get(&field).copied(),
-        })?;
+        let value = self.run_unit(unit, None, Vec::new(), Vec::new(), None)?;
         self.statics.insert(field, value);
         Ok(value)
     }
@@ -539,23 +591,10 @@ impl<'a> Interpreter<'a> {
         if let Some(&value) = self.statics.get(&constant) {
             return Ok(value);
         }
-        let Some(&(file, declaration)) = self.index.constants.get(&constant) else {
-            // A constant declared in a block is a variable of that block.
-            return Ok(self.variable(constant).unwrap_or(Value::Null));
-        };
-        let class = self.program.symbol(constant).parent;
-        let class = class.filter(|class| self.index.classes.contains_key(class));
-        let value = self.call_body(Call {
-            code: Code::Value(constant),
-            file,
-            class,
-            parent: self.globals,
-            this: None,
-            arguments: Vec::new(),
-            types: Vec::new(),
-            body: Body::Expression(&declaration.value),
-            result: self.program.symbol_types.get(&constant).copied(),
-        })?;
+        // A constant declared in a block is a variable of that block, and
+        // the compiler makes it one: only the others come here.
+        let unit = self.code.values[&constant];
+        let value = self.run_unit(unit, None, Vec::new(), Vec::new(), None)?;
         self.statics.insert(constant, value);
         Ok(value)
     }
@@ -618,31 +657,10 @@ impl<'a> Interpreter<'a> {
     // ----- Properties and indexers -----
 
     pub(crate) fn get_property(&mut self, this: Option<Value>, property: SymbolId) -> Run<Value> {
-        let Some(&(file, declaration)) = self.index.properties.get(&property) else {
-            unreachable!("a property of the program")
-        };
-        let ty = self.program.symbol_types.get(&property).copied();
-        let class = self.program.symbol(property).parent;
-        let body = match &declaration.body {
-            PropertyBody::Expression(value) => Body::Expression(value),
-            PropertyBody::Accessors { get, .. } => {
-                match get.as_ref().and_then(|get| get.body.as_ref()) {
-                    Some(block) => Body::Block(block),
-                    None => return self.auto_property(this, property),
-                }
-            }
-        };
-        self.call_body(Call {
-            code: Code::Getter(property),
-            file,
-            class,
-            parent: self.globals,
-            this,
-            arguments: Vec::new(),
-            types: Vec::new(),
-            body,
-            result: ty,
-        })
+        match self.code.getters.get(&property) {
+            Some(&unit) => self.run_unit(unit, this, Vec::new(), Vec::new(), None),
+            None => self.auto_property(this, property),
+        }
     }
 
     fn auto_property(&self, this: Option<Value>, property: SymbolId) -> Run<Value> {
@@ -658,19 +676,9 @@ impl<'a> Interpreter<'a> {
         property: SymbolId,
         value: Value,
     ) -> Run<()> {
-        let (file, declaration) = self.index.properties[&property];
         // An auto property, `{ get; set; }`, or `{ get; }` set by its
         // constructor: the value goes in its slot.
-        let block = match &declaration.body {
-            PropertyBody::Accessors { set: Some(set), .. } => {
-                set.body.as_ref().map(|block| (set, block))
-            }
-            PropertyBody::Accessors { set: None, .. } => None,
-            PropertyBody::Expression(_) => {
-                unreachable!("the checker allows assignments to a property with `set` only")
-            }
-        };
-        let Some((set, block)) = block else {
+        let Some(&unit) = self.code.setters.get(&property) else {
             match this {
                 Some(this) => self.set_field(this, property, value),
                 None => {
@@ -679,19 +687,7 @@ impl<'a> Interpreter<'a> {
             }
             return Ok(());
         };
-        let parameter = self.program.resolutions[&(file, set.keyword)];
-        let class = self.program.symbol(property).parent;
-        self.call_body(Call {
-            code: Code::Setter(property),
-            file,
-            class,
-            parent: self.globals,
-            this,
-            arguments: vec![(parameter, value)],
-            types: Vec::new(),
-            body: Body::Block(block),
-            result: None,
-        })?;
+        self.run_unit(unit, this, vec![value], Vec::new(), None)?;
         Ok(())
     }
 
@@ -699,54 +695,16 @@ impl<'a> Interpreter<'a> {
     pub(crate) fn get_indexer(&mut self, object: Value, index: Value) -> Run<Value> {
         let class = self.class_of(object).expect("an object with an indexer");
         let indexer = self.find_member(class, "this").expect("an indexer");
-        let (file, declaration) = self.index.indexers[&indexer];
-        let parameter = self.program.resolutions[&(file, declaration.parameter.name)];
-        let body = match &declaration.body {
-            PropertyBody::Expression(value) => Body::Expression(value),
-            PropertyBody::Accessors { get, .. } => Body::Block(
-                get.as_ref()
-                    .and_then(|get| get.body.as_ref())
-                    .expect("an indexer's get has a body"),
-            ),
-        };
-        let ty = self.program.symbol_types.get(&indexer).copied();
-        let class = self.program.symbol(indexer).parent;
-        self.call_body(Call {
-            code: Code::Getter(indexer),
-            file,
-            class,
-            parent: self.globals,
-            this: Some(object),
-            arguments: vec![(parameter, index)],
-            types: Vec::new(),
-            body,
-            result: ty,
-        })
+        let unit = self.code.getters[&indexer];
+        self.run_unit(unit, Some(object), vec![index], Vec::new(), None)
     }
 
     pub(crate) fn set_indexer(&mut self, object: Value, index: Value, value: Value) -> Run<()> {
         let class = self.class_of(object).expect("an object with an indexer");
         let indexer = self.find_member(class, "this").expect("an indexer");
-        let (file, declaration) = self.index.indexers[&indexer];
-        let PropertyBody::Accessors { set: Some(set), .. } = &declaration.body else {
-            unreachable!("the checker allows assignments to an indexer with `set` only")
-        };
-        let block = set.body.as_ref().expect("an indexer's set has a body");
-        let index_parameter = self.program.resolutions[&(file, declaration.parameter.name)];
-        let value_parameter = self.program.resolutions[&(file, set.keyword)];
         let value = self.store(value, self.program.symbol_types.get(&indexer).copied());
-        let class = self.program.symbol(indexer).parent;
-        self.call_body(Call {
-            code: Code::Setter(indexer),
-            file,
-            class,
-            parent: self.globals,
-            this: Some(object),
-            arguments: vec![(index_parameter, index), (value_parameter, value)],
-            types: Vec::new(),
-            body: Body::Block(block),
-            result: None,
-        })?;
+        let unit = self.code.setters[&indexer];
+        self.run_unit(unit, Some(object), vec![index, value], Vec::new(), None)?;
         Ok(())
     }
 
@@ -762,19 +720,8 @@ impl<'a> Interpreter<'a> {
         let values = self.index.enums[&enumeration].clone();
         let mut next = 0;
         for id in values {
-            let (file, declaration) = self.index.enum_values[&id];
-            let number = match &declaration.value {
-                Some(written) => match self.call_body(Call {
-                    code: Code::Value(id),
-                    file,
-                    class: None,
-                    parent: self.globals,
-                    this: None,
-                    arguments: Vec::new(),
-                    types: Vec::new(),
-                    body: Body::Expression(written),
-                    result: None,
-                })? {
+            let number = match self.code.values.get(&id) {
+                Some(&unit) => match self.run_unit(unit, None, Vec::new(), Vec::new(), None)? {
                     Value::Int(number) => number,
                     _ => next,
                 },

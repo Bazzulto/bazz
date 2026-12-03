@@ -10,11 +10,11 @@
 //! it. Strings, Lists, tuples, objects and closures live on the heap, and
 //! the value holds their handle.
 //!
-//! Why keep the value `Copy`? The interpreter copies values all the time,
+//! Why keep the value `Copy`? The machine copies values all the time,
 //! into variables, arguments and lists. A `Copy` value is a few bytes moved
 //! around, with no reference counts to update, and the garbage collector
-//! is the only owner of memory. The bytecode VM will push these same
-//! values on its stack.
+//! is the only owner of memory. The bytecode VM pushes these same values
+//! on its value stack.
 
 use bazz_check::symbols::SymbolId;
 use bazz_check::types::{Number, TypeId};
