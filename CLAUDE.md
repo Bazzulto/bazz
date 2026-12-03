@@ -17,7 +17,8 @@ sized from the system's stack limit (`crates/bazz-vm/src/stack.rs`).
   `src/lib.rs`): `collect.rs` and `naming.rs` (phase A), then `imports.rs`,
   `hierarchy.rs`, `lookup.rs` and `resolve.rs` (phase B, names), then
   `typecheck.rs` with `typecheck/` (phase C, types), then `flow.rs` with
-  `flow/` (phase D, flow: definite assignment, missing `return`).
+  `flow/` (phase D, flow: definite assignment, missing `return`), then
+  `deprecation.rs` (phase E, W0013 for uses of a `- Deprecated` declaration).
   docs/04-checker.md explains it.
 - `crates/bazz-vm/`: the runtime (plan in `src/lib.rs`): `value.rs`,
   `object.rs`, `heap.rs` (mark-and-sweep GC), `stack.rs` (the size of the
@@ -26,8 +27,9 @@ sized from the system's stack limit (`crates/bazz-vm/src/stack.rs`).
   the tree-walker, is gone). docs/05-interpreter.md explains the runtime,
   docs/06-vm.md the compiler and the machine.
 - `crates/bazz-cli/`: the `bazz` binary; `tests/golden.rs` is the harness.
-- `spec/`: the language reference, 18 numbered chapters, index in
-  `README.md`.
+- `spec/`: the language reference, 19 numbered chapters, index in
+  `README.md`. Chapter 19 is the stability promise: check a change
+  against it, and add a line to `CHANGELOG.md` for anything users see.
 - `tests/golden/`: `NN-name.bazz` + `.out` (+ `.err`); see `tests/README.md`.
 - `STYLE.md`: voice and tone, comments, diagnostics, the error code registry.
 

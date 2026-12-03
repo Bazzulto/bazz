@@ -69,7 +69,8 @@ flowchart LR
     collect --> resolve["B. Resolve names"]
     resolve --> types["C. Check types"]
     types --> flow["D. Check flow rules"]
-    flow --> result["CheckResult: diagnostics and tables"]
+    flow --> deprecation["E. Report deprecated uses"]
+    deprecation --> result["CheckResult: diagnostics and tables"]
 ```
 
 Why not do everything in one walk? Look at this:
@@ -94,6 +95,7 @@ already complete.
 | B. Resolve | imports, bases, every name to its declaration, visibility | `imports.rs`, `hierarchy.rs`, `lookup.rs`, `resolve.rs` | done |
 | C. Types | the type of every expression, mismatches, nullable values, class rules | `typecheck.rs` and `typecheck/` | done |
 | D. Flow | read before assigned, fields a `new` or `base(...)` leaves unset, missing `return`, `break` outside a loop, `defer` in the script, unreachable code | `flow.rs` and `flow/` | done |
+| E. Deprecation | every use of a declaration marked `- Deprecated` in its doc comment (W0013) | `deprecation.rs` | done |
 
 Phase B itself has two steps. First the **headers**: the imports at the top
 of each file, and what each class derives from and implements. Then the
@@ -834,6 +836,16 @@ yet" state until the checker ran. A span is already on every name, and no
 two names share one in the same file, so (file, span) is a ready-made key.
 The tree stays exactly what the parser built.
 
+### Deprecated declarations
+
+Phase E is the shortest. A declaration whose doc comment has a
+`- Deprecated` section still works; every use of it gets warning W0013,
+whose help line is the section's text (spec chapter 19, "Deprecation").
+The phase asks no new questions: it finds the marked declarations, then
+reads the answers already written in `resolutions` and
+`constructor_calls`. Each entry that leads to a marked symbol, away from
+its own declaration and outside other deprecated code, is a use.
+
 ## The checker's error codes
 
 | Code | Meaning | Phase |
@@ -913,6 +925,7 @@ The tree stays exactly what the parser built.
 | W0006 | a name that does not follow the naming rule | A, B |
 | W0011 | a `switch` on an enum that leaves out a value | C |
 | W0012 | code that is never reached | D |
+| W0013 | a use of a deprecated declaration | E |
 
 They are registered in [STYLE.md](../STYLE.md#the-code-registry).
 

@@ -43,7 +43,7 @@ const IMPLEMENTED: &[&str] = &[
     "E0068", "E0069", "E0070", "E0071", "E0072", "E0073", "E0074", "E0075", "E0076", "E0077",
     "E0078", "E0079", "E0080", "E0081", "E0082", "E0083", "E0084", "E0085", "E0086", "W0001",
     "W0002", "W0003", "W0004", "W0005", "W0006", "W0007", "W0008", "W0009", "W0010", "W0011",
-    "W0012",
+    "W0012", "W0013",
 ];
 
 /// Runs `bazz <command> <file>` from inside tests/golden/, so diagnostics
@@ -191,6 +191,21 @@ fn dump_bytecode_prints_the_listing_instead_of_running() {
     assert!(
         stdout[script..].contains(": the script (main.bazz)"),
         "{stdout}"
+    );
+}
+
+/// `bazz --version` prints the one version of the language, its library
+/// and the compiler: the workspace's (spec chapter 19, "Versions").
+#[test]
+fn version_prints_the_workspace_version() {
+    let output = Command::new(env!("CARGO_BIN_EXE_bazz"))
+        .arg("--version")
+        .output()
+        .expect("the bazz binary starts");
+    assert!(output.status.success());
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        format!("bazz {}\n", env!("CARGO_PKG_VERSION"))
     );
 }
 

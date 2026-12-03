@@ -54,6 +54,15 @@ A new diagnostic also needs a row in the code registry in
 The spec is normative: it states decisions, never open questions. If
 something is not decided, open an issue instead of writing it in the spec.
 
+## The changelog
+
+A change that someone who writes Bazz could notice (the language, the
+library, a diagnostic code, the `bazz` command) adds a line under
+`[Unreleased]` in [CHANGELOG.md](CHANGELOG.md), in the same pull request.
+The top of that file says how. After 1.0, a change must also keep the
+promise of [spec chapter 19](spec/19-stability.md): if it could break a
+program that compiles today, it waits for 2.0, or deprecates first.
+
 ## Commits
 
 - **Atomic**: one logical change per commit. A commit that fixes a bug and

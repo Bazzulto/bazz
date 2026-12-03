@@ -34,6 +34,13 @@
 //! standard library with `--library`, into Markdown pages; `--check`
 //! compiles every example in them instead (`doc.rs`).
 //!
+//! # The version
+//!
+//! `bazz --version` prints `bazz` and the version of the language, its
+//! library and the compiler, which are one number: the `version` of the
+//! workspace's `Cargo.toml`, which Cargo hands to the code as
+//! `CARGO_PKG_VERSION` (spec chapter 19, "Versions").
+//!
 //! # Seeing the bytecode
 //!
 //! `bazz run` compiles the checked program to bytecode and runs it on the
@@ -65,6 +72,7 @@ commands:
   doc --check (--library | <program>)
                     compile every example of the doc comments
   help              show this message
+  --version         show the version of Bazz
 
 a program is one .bazz file, a folder of .bazz files, or several files;
 --release makes a release build, where Debug.Assert does nothing;
@@ -99,6 +107,10 @@ fn main() -> ExitCode {
             Err(message) => fail(&message),
         },
         ["doc", rest @ ..] => doc::run(rest),
+        ["--version"] => {
+            println!("bazz {}", env!("CARGO_PKG_VERSION"));
+            ExitCode::SUCCESS
+        }
         ["help"] | ["--help"] | ["-h"] => {
             println!("{USAGE}");
             ExitCode::SUCCESS

@@ -37,6 +37,7 @@ public class Circle : IShape {
 
   /// The area: pi times the radius squared.
   ///
+  /// - Deprecated 1.2: use `Scale` instead
   /// - Returns: the area
   public function Area() Float { return PI_ISH * radius * radius }
 

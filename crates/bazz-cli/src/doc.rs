@@ -914,6 +914,16 @@ fn doc_sections(
     from: &str,
     level: &str,
 ) {
+    if let Some(deprecated) = &doc.deprecated {
+        let since = deprecated
+            .since
+            .as_ref()
+            .map_or(String::new(), |version| format!(" since {version}"));
+        text.push_str(&format!(
+            "**Deprecated{since}:** {}\n\n",
+            one_line(&deprecated.text)
+        ));
+    }
     match (result, &doc.returns) {
         (Some((label, ty)), Some(returns)) => {
             text.push_str(&format!("**{label}:** {ty}: {}\n\n", one_line(returns)))

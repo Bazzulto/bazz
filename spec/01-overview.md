@@ -63,6 +63,10 @@ Each decision has a reason. The chapters give the details.
   dealt with somewhere, so you can see every place a program can fail.
 - **A garbage collector.** You do not free memory by hand. This keeps the
   language small and lets the focus stay on types and compilers.
+- **Stable from 1.0.** A program that compiles with Bazz 1.0 compiles and
+  behaves the same with every later 1.x; only a 2.0 may break it, and the
+  library deprecates before it removes
+  ([chapter 19](19-stability.md)).
 - **Namespaces, not files.** You import `Shapes`, not a path. Files
   in the same namespace see each other without imports.
 

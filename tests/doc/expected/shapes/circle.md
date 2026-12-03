@@ -72,6 +72,8 @@ public function Area() Float
 
 The area: pi times the radius squared.
 
+**Deprecated since 1.2:** use `Scale` instead
+
 **Returns:** Float: the area
 
 ### Scaled(factor)

@@ -22,12 +22,14 @@
 //! | B | `imports`, `hierarchy`, `lookup`, `resolve` | done | every name to its symbol, bases, visibility |
 //! | C | `typecheck` | done | types: inference, mismatches, nullable values, members, overloads, properties, enums, `switch`, class rules |
 //! | D | `flow` | done | flow: read before assigned, fields a `new` leaves unset, missing `return`, `break` outside a loop, `defer` in the script, unreachable code |
+//! | E | `deprecation` | done | uses of a declaration marked `- Deprecated` (W0013) |
 
 pub mod library;
 pub mod symbols;
 pub mod types;
 
 mod collect;
+mod deprecation;
 mod flow;
 mod hierarchy;
 mod imports;
@@ -128,6 +130,7 @@ pub fn check(files: &[SourceFile]) -> CheckResult {
     imports::finish(&parsed, &mut context);
     typecheck::check_types(&parsed, &mut context);
     flow::check_flow(&parsed, &mut context);
+    deprecation::check_deprecations(&parsed, &mut context);
     // A stable sort: at the same place, the earlier stage stays first.
     context
         .diagnostics

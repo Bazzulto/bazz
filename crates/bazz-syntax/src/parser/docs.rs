@@ -13,7 +13,7 @@
 //! starts: "does a doc comment end right before me?"
 
 use super::Parser;
-use crate::ast::{Doc, DocParameter, DocThrows};
+use crate::ast::{Deprecation, Doc, DocParameter, DocThrows};
 use crate::diagnostic::Diagnostic;
 use crate::span::Span;
 use crate::token::DocComment;
@@ -74,11 +74,13 @@ enum Section {
     Throws,
     Remarks,
     Example,
+    Deprecated,
 }
 
 /// Cuts the lines of a doc comment into its sections. A line that starts
 /// a section is `- Parameter name: ...`, `- Returns: ...`,
-/// `- Throws Class: ...`, `Remarks:` or `Example:`; every other line
+/// `- Throws Class: ...`, `- Deprecated version: ...`, `Remarks:` or
+/// `Example:`; every other line
 /// continues the section above it.
 fn doc(comment: &DocComment) -> Doc {
     let mut doc = Doc {
@@ -88,6 +90,7 @@ fn doc(comment: &DocComment) -> Doc {
         throws: Vec::new(),
         remarks: None,
         example: None,
+        deprecated: None,
         span: comment.span,
     };
     let mut section = Section::Summary;
@@ -113,6 +116,12 @@ fn doc(comment: &DocComment) -> Doc {
         } else if let Some(text) = line.strip_prefix("- Returns:") {
             doc.returns = Some(text.trim().to_string());
             section = Section::Returns;
+        } else if let Some((since, text)) = deprecated(line) {
+            doc.deprecated = Some(Deprecation {
+                since,
+                text: text.trim().to_string(),
+            });
+            section = Section::Deprecated;
         } else if let Some(text) = line.strip_prefix("Remarks:") {
             doc.remarks = Some(text.trim().to_string());
             section = Section::Remarks;
@@ -127,6 +136,7 @@ fn doc(comment: &DocComment) -> Doc {
                 Section::Throws => &mut doc.throws.last_mut().expect("one").text,
                 Section::Remarks => doc.remarks.get_or_insert_with(String::new),
                 Section::Example => doc.example.get_or_insert_with(String::new),
+                Section::Deprecated => &mut doc.deprecated.as_mut().expect("one").text,
             };
             append(text, line);
         }
@@ -137,8 +147,24 @@ fn doc(comment: &DocComment) -> Doc {
     {
         *text = text.trim().to_string();
     }
+    if let Some(deprecation) = &mut doc.deprecated {
+        deprecation.text = deprecation.text.trim().to_string();
+    }
     doc.summary = doc.summary.trim().to_string();
     doc
+}
+
+/// `- Deprecated 1.2: text` or `- Deprecated: text`: the version, if one
+/// is written between the word and the colon, and the text after it.
+fn deprecated(line: &str) -> Option<(Option<String>, &str)> {
+    let rest = line.strip_prefix("- Deprecated")?;
+    let (since, text) = rest.split_once(':')?;
+    // `- Deprecated` must end the word: `- Deprecatedness: ...` is text.
+    if !(since.is_empty() || since.starts_with(' ')) {
+        return None;
+    }
+    let since = since.trim();
+    Some(((!since.is_empty()).then(|| since.to_string()), text))
 }
 
 /// Adds a line to a section's text, keeping the line breaks of Markdown.

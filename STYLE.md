@@ -267,6 +267,7 @@ checks them, so the compiler and the spec agree from the first day.
 | W0010 | a `///` doc comment that documents nothing: no declaration follows it | [2](spec/02-lexical-structure.md) |
 | W0011 | a `switch` on a closed enum that leaves out a value, with no `_` arm | [5](spec/05-statements-and-expressions.md) |
 | W0012 | code that is never reached: the first statement after `return`, `throw`, `break`, `continue`, or a `while true` with no `break` | [5](spec/05-statements-and-expressions.md) |
+| W0013 | a use of a declaration whose doc comment has a `- Deprecated` section | [19](spec/19-stability.md) |
 
 An exception is not a diagnostic and has no code: it happens while the
 program runs, not before. See [chapter 10](spec/10-exceptions.md).
