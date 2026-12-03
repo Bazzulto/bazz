@@ -105,8 +105,16 @@ impl Walker<'_> {
         }
         // 7. The library namespace `Bazzulto`, imported implicitly. Its
         // types are values too, for their static members: `Int.Parse`.
-        match self.context.program.library.get(name) {
-            Some(&symbol) => Found::Symbol(symbol),
+        // The classes the library declares as ordinary classes (`Math`,
+        // `Environment`) are found in the namespace itself.
+        let program = &self.context.program;
+        let library = program.library.get(name).copied().or_else(|| {
+            let namespace = program.namespace(program.library_namespace);
+            let symbol = namespace.declarations.get(name).copied()?;
+            self.fits(symbol, want).then_some(symbol)
+        });
+        match library {
+            Some(symbol) => Found::Symbol(symbol),
             None => hidden.unwrap_or(imported),
         }
     }

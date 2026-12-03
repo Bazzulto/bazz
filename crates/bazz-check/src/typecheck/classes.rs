@@ -69,7 +69,8 @@ impl Checker<'_> {
                         &property.body,
                         ast::PropertyBody::Accessors { set: Some(set), .. } if set.body.is_none()
                     );
-                    if settable {
+                    // A static property of the library is Rust's, not a field.
+                    if settable && !self.files[self.file].library {
                         let name = self.text(property.name);
                         self.report(
                             Diagnostic::error(
