@@ -1,11 +1,22 @@
 namespace Bazzulto
 
-/// The text the program shows: its standard output.
+/// The text the program shows and the text it reads from the person in
+/// front of it.
 ///
 /// Remarks: Every member is static: there is one console, so there is no
 /// object to make, and `new Console()` is an error. Every program starts
-/// with a standard output, set up by whoever started it; a terminal shows
-/// it, and a shell can send it to a file: `bazz run tool.bazz > out.txt`.
+/// with three standard streams, set up by whoever started it: the standard
+/// input, what the person types or what a pipe sends in; the standard
+/// output, for the program's results; and the standard error, for messages
+/// about problems. A terminal shows both outputs, but a shell can send them
+/// to different places: `bazz run tool.bazz > out.txt` keeps the results in
+/// the file and still shows the errors. Before it writes on the standard
+/// error, and before `ReadLine` waits for input, the program writes out
+/// what it printed on the standard output and has not shown yet, so a
+/// prompt shows before the program waits and a terminal shows the two
+/// outputs in the order the program wrote them. None of the members is
+/// marked `throws`: a stream the system cannot read or write is broken, not
+/// missing.
 ///
 /// Example:
 /// ```bazz
@@ -44,4 +55,61 @@ public class Console {
   /// Console.WriteLine("")   // ab
   /// ```
   public static function Write(value: Object?)
+
+  /// Prints the text of a value on the standard error, then a line break.
+  ///
+  /// - Parameter value: the value to print; `null` prints as `null`
+  ///
+  /// Remarks: Use it for messages about problems, so a shell can keep them
+  /// apart from the results: `bazz run tool.bazz > out.txt` still shows
+  /// them. It writes out the pending standard output first, to keep the
+  /// order of the two.
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteErrorLine("no name given")   // on the standard error
+  /// ```
+  public static function WriteErrorLine(value: Object?)
+
+  /// Prints the text of a value on the standard error, with no line break
+  /// after it.
+  ///
+  /// - Parameter value: the value to print; `null` prints as `null`
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteError("warning: ")
+  /// Console.WriteErrorLine("the file is empty")
+  /// ```
+  public static function WriteError(value: Object?)
+
+  /// Reads the next line of the standard input.
+  ///
+  /// - Returns: the line without its line ending, or `null` at the end of
+  ///   the input
+  /// - Throws IOError: when the system reports a failure reading the
+  ///   standard input, with the message `the standard input cannot be
+  ///   read`; the end of the input is not a failure
+  ///
+  /// Remarks: It reads up to the next `"\n"` and drops it, with a `"\r"` just
+  /// before it. The last line of the input is returned even when no `"\n"`
+  /// ends it. When nothing is left, because the person pressed Ctrl-D or a
+  /// piped file is over, it returns `null`, and returns `null` again on
+  /// every later call. A byte that is not part of valid UTF-8 text reads as
+  /// the character U+FFFD, so input typed by a person never stops the
+  /// program. It is not marked `throws`, so a program that reads lines
+  /// needs no `try`; the IOError can still be caught. The program writes out
+  /// its pending standard output before it waits.
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.Write("name? ")
+  /// var name = Console.ReadLine()
+  /// if name == null {
+  ///   Console.WriteErrorLine("no name given")
+  /// } else {
+  ///   Console.WriteLine("hello, {name}")
+  /// }
+  /// ```
+  public static function ReadLine() String?
 }

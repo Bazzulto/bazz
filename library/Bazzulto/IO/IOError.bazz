@@ -1,0 +1,28 @@
+namespace Bazzulto.IO
+
+/// The Error the library throws when the system fails to read or write.
+///
+/// Remarks: It is derived directly from `Error`, so it has the members of
+/// `Error`. It means the system reported a failure that is not a missing
+/// path: `Console.ReadLine` throws it when the standard input cannot be
+/// read. Import `Bazzulto.IO` to name it in a `catch`.
+///
+/// Example:
+/// ```bazz
+/// import Bazzulto.IO
+///
+/// try {
+///   throw new IOError("the disk is on fire")
+/// } catch (e: IOError) {
+///   Console.WriteLine(e.Message)   // the disk is on fire
+/// }
+/// ```
+public class IOError : Error {
+  /// Makes an IOError with a message, as the library does.
+  ///
+  /// - Parameter message: what went wrong
+  ///
+  /// Remarks: You can throw one yourself when your code meets the same
+  /// kind of failure, so callers catch it with the library's.
+  public new(message: String)
+}

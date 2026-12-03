@@ -1,0 +1,109 @@
+namespace Bazzulto
+
+/// A generator of numbers that look like chance, and that you can repeat
+/// when you want to.
+///
+/// Remarks: A computer cannot roll a die, so it computes numbers: it keeps
+/// a hidden state, and each number mixes that state and moves it on. The
+/// first state comes from the **seed**, a number you give or the system
+/// picks. The same seed always gives the same numbers, in the same order,
+/// on every machine and in every version of Bazz, so a test, a game level
+/// or a simulation that uses `new Random(seed)` does exactly the same on
+/// every run. Each Random keeps its own state; two generators never share
+/// it. A Random is not for secrets: someone who sees enough of its numbers
+/// can work out the rest. The algorithm is SplitMix64 for the seed and
+/// xoshiro256\*\* for the draws (spec chapter 15).
+///
+/// Example:
+/// ```bazz
+/// var a = new Random(7)
+/// var b = new Random(7)
+/// Console.WriteLine(a.Next(100) == b.Next(100))   // true, always
+/// ```
+public class Random {
+  s0: Int
+  s1: Int
+  s2: Int
+  s3: Int
+
+  /// Makes a generator seeded by the system, different on each run.
+  ///
+  /// Remarks: Use it when the program should behave differently each time
+  /// and you do not need to repeat a run.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var coin = new Random()
+  /// Console.WriteLine(coin.Next(2) < 2)   // true
+  /// ```
+  public new()
+
+  /// Makes a generator seeded with a number.
+  ///
+  /// - Parameter seed: the seed; any Int is a seed, `0` included
+  ///
+  /// Example:
+  /// ```bazz
+  /// var dice = new Random(42)
+  /// Console.WriteLine(dice.Next(1, 7))   // 1, on every machine, every time
+  /// ```
+  public new(seed: Int)
+
+  /// A number from `0` up to, not including, a maximum.
+  ///
+  /// - Parameter max: the bound, left out of the results; `0` gives `0`
+  /// - Returns: an Int from `0` to `max - 1`, each as likely
+  /// - Throws ArgumentError: when `max` is negative, with the message
+  ///   `the maximum <max> is negative`
+  ///
+  /// Remarks: The upper bound is left out, as in a Range, so
+  /// `Next(list.Length)` is always a position of the list.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var names = ["Ana", "Bo", "Cy"]
+  /// var pick = new Random(1).Next(names.Length)
+  /// Console.WriteLine(pick >= 0 && pick < 3)   // true
+  /// ```
+  public function Next(max: Int) Int
+
+  /// A number from a minimum up to, not including, a maximum.
+  ///
+  /// - Parameter min: the lowest result
+  /// - Parameter max: the bound, left out of the results; `min` gives `min`
+  /// - Returns: an Int from `min` to `max - 1`, each as likely
+  /// - Throws ArgumentError: when `min` is greater than `max`, with the
+  ///   message `the minimum <min> is greater than the maximum <max>`
+  ///
+  /// Remarks: `Next(1, 7)` is a die: `1` to `6`.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var roll = new Random(5).Next(1, 7)
+  /// Console.WriteLine(roll >= 1 && roll <= 6)   // true
+  /// ```
+  public function Next(min: Int, max: Int) Int
+
+  /// A number from `0` to the largest Int.
+  ///
+  /// - Returns: an Int that is never negative, each as likely
+  ///
+  /// Example:
+  /// ```bazz
+  /// var number = new Random(42).Next()
+  /// Console.WriteLine(number)   // 773499382201279371
+  /// ```
+  public function Next() Int
+
+  /// A Float from `0.0` up to, not including, `1.0`.
+  ///
+  /// - Returns: one of the 2^53 Floats `0`, `2^-53`, ... below `1.0`, each
+  ///   as likely
+  ///
+  /// Example:
+  /// ```bazz
+  /// var random = new Random(42)
+  /// Console.WriteLine(random.NextFloat())   // 0.08386297105988216
+  /// ```
+  public function NextFloat() Float
+}
