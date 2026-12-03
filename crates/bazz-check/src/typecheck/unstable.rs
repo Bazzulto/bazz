@@ -219,9 +219,13 @@ fn expression(value: &Expression, visit: &mut dyn FnMut(&Expression, bool)) {
                 if let Pattern::Value(pattern) = &arm.pattern {
                     expression(pattern, visit);
                 }
+                if let Some(guard) = &arm.guard {
+                    expression(guard, visit);
+                }
                 expression(&arm.value, visit);
             }
         }
+        ExpressionKind::Is { value, .. } => expression(value, visit),
         _ => {}
     }
 }

@@ -1,0 +1,53 @@
+namespace Bazzulto
+
+/// A sequence of values that `for` can go over.
+///
+/// Remarks: `for x in e` works on any `IEnumerable<T>`. Lists, Strings and
+/// Ranges implement it, so a List fits where an `IEnumerable<T>` is
+/// expected, and so can your classes: give a class a `GetEnumerator`
+/// method, and `for` goes over its objects.
+///
+/// Example:
+/// ```bazz
+/// var letters: IEnumerable<Char> = "hey"
+/// for c in letters {
+///   Console.WriteLine(c)   // h, then e, then y
+/// }
+/// ```
+public interface IEnumerable<T> {
+  /// A new enumerator, standing before the first value.
+  ///
+  /// - Returns: an enumerator that goes over the values once
+  ///
+  /// Remarks: Each call gives a fresh enumerator, so two loops over the
+  /// same sequence do not disturb each other.
+  ///
+  /// Example:
+  /// ```bazz
+  /// class Countdown : IEnumerable<Int> {
+  ///   readonly start: Int
+  ///
+  ///   public new(start: Int) { this.start = start }
+  ///
+  ///   public function GetEnumerator() IEnumerator<Int> {
+  ///     return new CountdownWalk(start)
+  ///   }
+  /// }
+  ///
+  /// class CountdownWalk : IEnumerator<Int> {
+  ///   next: Int
+  ///
+  ///   public new(start: Int) { this.next = start + 1 }
+  ///
+  ///   public function MoveNext() Bool {
+  ///     next -= 1
+  ///     return next > 0
+  ///   }
+  ///
+  ///   public Current: Int => next
+  /// }
+  ///
+  /// for n in new Countdown(3) { Console.WriteLine(n) }   // 3, 2, 1
+  /// ```
+  function GetEnumerator() IEnumerator<T>
+}

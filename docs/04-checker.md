@@ -193,6 +193,19 @@ is a value. The same lookup serves both, with one difference: in a **type
 position** only types count. Steps 2 and 3 are skipped, and a local
 variable called `Circle` never hides the class `Circle`.
 
+A pattern is the one place where the parser cannot tell: in
+`x switch { Circle => 1, MAX => 2 }`, `Circle` is a type and `MAX` a
+constant. `Walker::pattern` (`resolve/expressions.rs`) looks a bare name
+up as a type first; when it is one, it lowers it like a written type, so
+`written_types` holds it under the span of the pattern, and
+`Program::pattern_type` answers "is this a type pattern?" for every later
+stage.
+
+The variable a pattern binds, the `c` of `Circle c`, is declared in a
+small scope: an arm of a `switch` is one, and each statement is one for
+the variables of its `is` tests (`Walker::statement`). An `if` and its
+blocks see `c`; the statement after the `if` does not.
+
 ## Namespaces, imports and visibility
 
 ### Reading an import
@@ -408,6 +421,10 @@ flowchart TD
 
 The same table checks E0037: in `var q, err = try Divide(1, 0)`, `q` is
 guarded by `err`, and reading `q` is fine only where `err` is known null.
+An `is` test gives facts too: where `nick is Circle c` or
+`nick is String` is true, `nick` is not null, and `nick is null` narrows
+like `nick == null`. A type test does not change the type of `nick`
+itself; the name it binds, `c`, has the tested type instead.
 Only local variables and parameters narrow, and only when nothing can
 change them out of sight: a field could be changed by any call, and a
 variable assigned inside a lambda whenever the lambda runs
@@ -510,9 +527,9 @@ of the `Signature`, `is_static`. Three places know about it:
   whose constraint declares a static method (E0034), since it has no
   `Parse` of its own.
 
-The library's numbers, `Bool` and `Char` are `IParsable` of themselves
-(`relations.rs`, `direct_supertypes`), and `Int.Parse` and the others are
-in `library.rs`.
+The library's numbers, `Bool` and `Char` are `IParsable` of themselves,
+and `Int.Parse` and the others are declared in their files (see "The
+library is declared in Bazz" below).
 
 ### The type of every expression
 
@@ -530,18 +547,39 @@ never have the same span: an expression and the one inside it always
 differ by at least a parenthesis, a dot or an operator. The interpreter
 will read these tables instead of working the types out again.
 
-### The library is one table
+### The library is declared in Bazz
 
 Bazz has no loose globals: the library is the namespace `Bazzulto`, which
 every file imports implicitly, as the last step of lookup. Its types
 (`Object`, `Int`, `String`, `List`, `Error` and its classes, `Console`,
 `Debug` and the others) are symbols of kind `BuiltinType`, in
-`Program::library`. Their
-members, static ones such as `Console.WriteLine` and `Int.Parse` and the
-members of values such as `Length`, `Map` and `OrElse`, are listed in one
-place, `library.rs`. The rest of the checker asks it for a member and
-gets back a signature like any other, so changing the library is a change
-to that one file.
+`Program::library`.
+
+Their members are not written in Rust. Each type has a declaration file,
+`library/Bazzulto/String.bazz`, with the signature and the doc comment of
+every member and no bodies (spec chapter 13, "How the library is
+declared"). `library.rs`, at the top of the crate, compiles the files into
+`bazz` with `include_str!` and parses them once with `parse_library`;
+`typecheck/library.rs` turns what they declare into what the checker
+works with:
+
+```mermaid
+flowchart LR
+    files["library/Bazzulto/*.bazz"] --> parse["library::files (parse_library)"]
+    parse --> checker["typecheck/library.rs: a Callee or a property type"]
+    parse --> doc["bazz doc: one page per type"]
+    parse --> keys["library::member_keys"]
+    keys --> vm["bazz-vm: one Rust function per key"]
+```
+
+The rest of the checker asks `library_static`, `library_member` or
+`library_constructor` for a member and gets back a signature like any
+other, so changing the library is a change to a `.bazz` file. A type
+written in a declaration becomes a `TypeId` in `declared_type`, with the
+type parameters bound: the `T` of `List<T>` is the element type of the
+List at hand, and the `U` of `Map<U>` is the checker's `U`, which each
+call infers. A method type parameter the result does not mention, the `U`
+of `ForEach<U>`, has nothing to infer, so it takes any type.
 
 Two things there are worth noticing. `Object` is the root of every type:
 any value that is not null fits it (`relations.rs`), and every value has
@@ -553,25 +591,31 @@ against the element type of the List.
 Three library types are real interfaces, because your classes implement
 them: `IEnumerable<T>` and `IEnumerator<T>`, which `for` uses, and
 `IParsable<T>`, with its static `Parse`. `library_interfaces` declares
-them when the `Program` is made, with symbols and signatures, as if they
-were written in Bazz, so implementing them, fitting them and inferring
-with them work as for any interface. A List, a String and a Range are
-`IEnumerable` of their elements, and a number, a Bool and a Char are
-`IParsable` of themselves: `relations.rs` gives them that interface as a
-base.
+them from their files when the `Program` is made, with symbols and
+signatures, as if they were written in your program, so implementing them,
+fitting them and inferring with them work as for any interface. A List, a
+String and a Range are `IEnumerable` of their elements, and a number, a
+Bool and a Char are `IParsable` of themselves, because their files say so
+after the `:`: `library_supertypes` reads those bases for
+`direct_supertypes` in `relations.rs`.
 
-A library function that can fail is marked `throws` like one of yours
-(`throwing` in `library.rs`): `Int.Parse` and the `Parse` of every type of
-`IParsable<T>`, `Char.FromCode`, and the `FromInt` of every enum. What
-they throw, word for word, is the interpreter's (`faults.rs`).
+A library function that can fail is marked `throws` like one of yours:
+`Int.Parse` and the `Parse` of every type of `IParsable<T>`, and
+`Char.FromCode`. What they throw, word for word, is the interpreter's
+(`faults.rs`).
 
-The enums of the library are declared the same way, by `library_enums`,
-from the table `LIBRARY_ENUMS`, and each row says whether its enum is
-open: one a later version may give more values (spec chapter 13). The flag
-is `ClassInfo::is_open`. Bazz has no syntax for it, so only the library
-sets it. The v1 library declares no enum yet; the unit tests add two of
-their own, `TestOpenKind` and `TestClosedSide`, so the rule is tested
-already.
+Two kinds of members belong to the language rather than to a type of the
+library, so they stay in Rust: the methods of a result, `OrElse`,
+`OrThrow` and `MapError` (`result_member`), and the `ToInt` and `FromInt`
+every enum has.
+
+The enums of the library are declared in the files too, and `open enum`
+says one is open: a later version may give it more values (spec chapter
+13). `library_enums` sets `ClassInfo::is_open` from it. Only a declaration
+file can write `open`, so only the library sets it. The v1 library
+declares no enum yet; the unit tests add two of their own,
+`TestOpenKind` and `TestClosedSide`, from a declaration source of their
+own (`TEST_ENUMS` in `library.rs`), so the rule is tested already.
 
 ### Overloads
 
@@ -592,8 +636,14 @@ way.
 `numbers.rs` gives a number literal the sized type it is used as (`200` as
 a Byte), and keeps arithmetic between equal types. `properties.rs` checks
 the accessors of properties and indexers, and who may assign them.
-`switch.rs` checks the patterns of a `switch` and the enum values it leaves
-out (W0011), or, over an open library enum, that it has a `_` (E0077), and `enums.rs` the values of each enum. `initializers.rs` checks
+`switch.rs` checks the patterns of a `switch` and of `is`: a type
+pattern must name a type the value can have while the program runs
+(E0082, worked out with `fits` in both directions, plus the interfaces a
+derived class could add), an arm must not come after one that already
+takes all its values (E0083), and a `switch` with a type pattern must
+take every value (E0084); its binding gets the tested type. It also
+reports the enum values a `switch` leaves out (W0011), or, over an open
+library enum, a missing `_` (E0077), and `enums.rs` the values of each enum. `initializers.rs` checks
 `new T { ... }` (the fields that would get no value, E0068, are a
 question of flow: phase D checks them), and
 `format.rs` the placeholders of a format template known at compile time
@@ -638,9 +688,25 @@ any path that gets there. A path that cannot get there does not count,
 which is how a branch that ends with `return` stops mattering.
 
 Why is a set of maybe-unassigned variables all it takes? In Bazz an
-assignment is a statement, never an expression, so the state only changes
-between statements. The arms of a `switch` and a `try` expression read,
-but never assign.
+assignment is a statement, never an expression. The one exception is a
+pattern's variable: `shape is Circle c` gives `c` its value, but only
+where the test is true. So a condition is walked by `Flow::condition`,
+which returns two states, one for when it is true and one for when it is
+false: `!` swaps them, `a && b` walks `b` with the true state of `a`,
+and `a || b` with its false state. A variable bound in `b` stays
+unassigned on the path that skipped `b`. `if` starts its block with the
+true state and its `else` with the false one; reading the variable where
+it may be unassigned is E0085 instead of E0013, with words for patterns.
+The arms of a `switch` and a `try` expression read, and assign nothing
+that outlives them.
+
+```mermaid
+flowchart LR
+    test["shape is Circle c"] -->|true| assigned["c assigned"]
+    test -->|false| unassigned["c unassigned"]
+    assigned --> then["if block"]
+    unassigned --> other["else block: reading c is E0085"]
+```
 
 ```mermaid
 flowchart TD
@@ -751,6 +817,7 @@ name means. The checker does not write them into the syntax tree. It fills
 | `expression_types` | the file and span of an expression | its `TypeId` |
 | `constructor_calls` | the file and span of a `new C(...)`, or of the word `base` | the position of the constructor chosen, in source order |
 | `type_arguments` | the file and span of a call of a generic function or method | its type arguments, written or inferred |
+| `supertypes` | a class or interface | its bases, in terms of its own type parameters, for type patterns while the program runs |
 
 A constructor has no name, so the overload a `new` chooses cannot go in
 `resolutions`; `constructor_calls` holds it instead. The interpreter
@@ -819,7 +886,7 @@ The tree stays exactly what the parser built.
 | E0008 | an integer literal above the largest Int where no UInt64 is expected | C |
 | E0063 | a number literal or constant too large for its sized type | C |
 | E0065 | `base.M()` on an abstract method | C |
-| E0066 | a `switch` pattern that is not a constant, an enum value or `_` | C |
+| E0066 | a `switch` pattern that is not a constant, an enum value, a type or `_` | C |
 | E0068 | an object initializer leaves a field with no value | D |
 | E0069 | a placeholder with no argument in a known format template | C |
 | E0071 | code that can throw where nothing handles the exception | C |
@@ -833,6 +900,11 @@ The tree stays exactly what the parser built.
 | E0079 | `break` or `continue` outside a loop | D |
 | E0080 | `defer` in the script | D |
 | E0081 | a static interface method called through the interface | C |
+| E0082 | a type pattern the value can never match | C |
+| E0083 | a `switch` arm that an earlier arm always takes first | C |
+| E0084 | a `switch` with a type pattern that leaves values out | C |
+| E0085 | a pattern's variable read where its test may be false | D |
+| E0086 | a type pattern with `?` | C |
 | W0001 | a file's namespace does not match its folder | A |
 | W0002 | an import is never used | B |
 | W0003 | `internal` on a top-level declaration | A |

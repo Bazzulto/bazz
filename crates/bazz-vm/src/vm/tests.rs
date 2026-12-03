@@ -1101,3 +1101,145 @@ unit 2: the script (main.bazz)
 "#;
     assert_eq!(listing, expected);
 }
+
+// ----- Type patterns (spec chapter 5, "Type patterns") -----
+
+#[test]
+fn a_type_pattern_tests_the_type_a_value_has_while_the_program_runs() {
+    let source = r#"
+enum Color { Red, Green }
+struct Point {
+  public x: Int = 0
+}
+var things: List<Object?> = [1, 2.5, "three", [4], ["five"], Color.Green, new Point { x = 6 }, null]
+for t in things {
+  var text = t switch {
+    Int i => "Int {i}",
+    Float f => "Float {f}",
+    String s => "String {s.Length}",
+    List<Int> xs => "List<Int> {xs[0]}",
+    List<String> => "List<String>",
+    Color c => "Color {c}",
+    Point p => "Point {p.x}",
+    null => "null",
+    _ => "other"
+  }
+  Console.WriteLine(text)
+}
+"#;
+    assert_eq!(
+        run(source),
+        "Int 1\nFloat 2.5\nString 5\nList<Int> 4\nList<String>\nColor Green\nPoint 6\nnull\n"
+    );
+}
+
+#[test]
+fn a_struct_bound_by_a_pattern_is_a_copy() {
+    let source = r#"
+struct Point {
+  public x: Int = 0
+}
+var o: Object = new Point { x = 1 }
+if o is Point p {
+  p.x = 2
+}
+if o is Point q {
+  Console.WriteLine(q.x)
+}
+"#;
+    assert_eq!(run(source), "1\n");
+}
+
+#[test]
+fn classes_interfaces_and_generic_bases_match_through_the_hierarchy() {
+    let source = r#"
+interface IHolder<T> {
+  function Get() T
+}
+class Box<T> {
+  value: T
+  public new(value: T) { this.value = value }
+}
+class IntBox : Box<Int>, IHolder<Int> {
+  public new(value: Int) { base(value) }
+  public function Get() Int { return 1 }
+}
+var all: List<Object> = [new IntBox(1), new Box<String>("a"), [1, 2], 3]
+for o in all {
+  Console.WriteLine("{o is Box<Int>} {o is Box<String>} {o is IHolder<Int>} {o is IEnumerable<Int>} {o is IParsable<Int>}")
+}
+"#;
+    assert_eq!(
+        run(source),
+        "true false true false false\nfalse true false false false\nfalse false false true false\nfalse false false false true\n"
+    );
+}
+
+#[test]
+fn a_type_parameter_is_tested_with_the_running_type_argument() {
+    let source = r#"
+function CountOf<T>(values: List<Object>) Int {
+  var count = 0
+  for v in values {
+    if v is T {
+      count += 1
+    }
+  }
+  return count
+}
+var values: List<Object> = [1, "a", 2, "b", "c"]
+Console.WriteLine("{CountOf<Int>(values)} {CountOf<String>(values)} {CountOf<List<Int>>(values)}")
+"#;
+    assert_eq!(run(source), "2 3 0\n");
+}
+
+#[test]
+fn errors_match_their_class_and_its_bases() {
+    let source = r#"
+class AppError : Error {
+  public new(message: String) { base(message) }
+}
+var errors: List<Error> = [new AppError("a"), new Error("b")]
+for e in errors {
+  Console.WriteLine(e switch { AppError app => "app {app.Message}", Error other => "error {other.Message}" })
+}
+var e, err = try [1][5]
+if err is IndexError index {
+  Console.WriteLine("index")
+}
+"#;
+    assert_eq!(run(source), "app a\nerror b\nindex\n");
+}
+
+#[test]
+fn guards_run_in_order_and_bindings_can_be_captured() {
+    let source = r#"
+var all: List<Object> = [5, -3, "x"]
+var later: List<() => String> = []
+for o in all {
+  var text = o switch {
+    Int n when n > 0 => "positive {n}",
+    Int n => "other {n}",
+    _ => "not a number"
+  }
+  if o is Int n {
+    later.Add(() => "kept {n}")
+  }
+  Console.WriteLine(text)
+}
+for f in later {
+  Console.WriteLine(f())
+}
+"#;
+    assert_eq!(
+        run(source),
+        "positive 5\nother -3\nnot a number\nkept 5\nkept -3\n"
+    );
+}
+
+#[test]
+fn an_exception_in_a_guard_points_at_the_guard() {
+    let source = "var zero = 0\nvar o: Object = 1\nvar s = o switch {\n  Int n when 10 / zero > n => 1,\n  _ => 2\n}\n";
+    let (class, _, line, column) = exception_of(source);
+    assert_eq!((class.as_str(), line, column), ("DivideByZeroError", 4, 14));
+}

@@ -23,10 +23,14 @@
 //! the classic **definite assignment analysis** of C# and Java.
 //!
 //! Why is a set of "maybe unassigned" variables enough, with no other
-//! facts? In Bazz only a statement assigns: an expression never does (an
-//! assignment is not an expression). So the state changes only between
-//! statements, and an expression is checked with the state of its
-//! statement.
+//! facts? In Bazz an assignment is a statement, not an expression. The
+//! one thing inside an expression that gives a variable its value is a
+//! pattern with a binding, `shape is Circle c`, and it does so only when
+//! the test is true. So a condition is walked by `condition`, which gives
+//! two states, one for when it is true and one for when it is false, the
+//! way `&&`, `||` and `!` route them; `if` and `while` take each branch
+//! with its own. That is how `c` is assigned inside
+//! `if shape is Circle c { ... }` and not in its `else`.
 //!
 //! The rules, all from the spec:
 //!
@@ -39,6 +43,8 @@
 //! - E0078: a function with a result that can reach its end (chapter 4).
 //! - E0079: `break` or `continue` outside a loop (chapter 5).
 //! - E0080: `defer` in the script, outside every function (chapter 5).
+//! - E0085: the variable of a pattern read where the pattern may not have
+//!   matched (chapter 5).
 //! - W0012: the first statement no path reaches (chapter 5).
 
 mod fields;
@@ -46,8 +52,8 @@ mod fields;
 use std::collections::{HashMap, HashSet};
 
 use bazz_syntax::ast::{
-    self, AssignOperator, Block, Expression, ExpressionKind, Item, LambdaBody, Member, Pattern,
-    PropertyBody, Statement, StatementKind, StringPart,
+    self, AssignOperator, BinaryOperator, Block, Expression, ExpressionKind, Item, LambdaBody,
+    Member, Pattern, PropertyBody, Statement, StatementKind, StringPart, UnaryOperator,
 };
 use bazz_syntax::diagnostic::Diagnostic;
 use bazz_syntax::span::Span;
@@ -179,6 +185,8 @@ pub(crate) struct Flow<'a> {
     /// What last made the state unreachable, for W0012: "`return`",
     /// "`throw`", ...
     cause: &'static str,
+    /// The variables that `is` tests bind, with the test, for E0085.
+    bindings: HashMap<SymbolId, Span>,
 }
 
 impl<'a> Flow<'a> {
@@ -207,6 +215,7 @@ impl<'a> Flow<'a> {
             script_unvalued: HashSet::new(),
             class: None,
             cause: "`return`",
+            bindings: HashMap::new(),
         }
     }
 
@@ -509,10 +518,10 @@ impl<'a> Flow<'a> {
                 then_block,
                 else_branch,
             } => {
-                self.expression(condition);
-                let before = self.state.clone();
+                let (when_true, when_false) = self.condition(condition);
+                self.state = when_true;
                 self.block(then_block);
-                let after_then = std::mem::replace(&mut self.state, before);
+                let after_then = std::mem::replace(&mut self.state, when_false);
                 if let Some(else_branch) = else_branch {
                     self.statement(else_branch);
                 }
@@ -520,13 +529,14 @@ impl<'a> Flow<'a> {
                 self.state = after_then.join(after_else);
             }
             StatementKind::While { condition, body } => {
-                self.expression(condition);
+                let (when_true, when_false) = self.condition(condition);
+                self.state = when_true;
                 // `while true` never stops by its condition: only a
                 // `break` gets past it.
                 let endless = always_true(condition);
                 let when_false = match endless {
                     true => State::unreachable(),
-                    false => self.state.clone(),
+                    false => when_false,
                 };
                 self.loop_body(body, when_false);
                 if endless && !self.state.reachable {
@@ -775,10 +785,20 @@ impl<'a> Flow<'a> {
 
     // ----- Expressions -----
 
-    /// An expression never assigns, so it does not change the state: it
-    /// only reads, and its lambdas are bodies of their own.
+    /// An expression only reads, and its lambdas are bodies of their own.
+    /// The one exception is a pattern's binding, assigned where its test
+    /// is true: `&&`, `||` and `is` go through `condition`, and the state
+    /// after them is the join of both ways out.
     fn expression(&mut self, value: &Expression) {
         match &value.kind {
+            ExpressionKind::Binary {
+                operator: BinaryOperator::And | BinaryOperator::Or,
+                ..
+            }
+            | ExpressionKind::Is { .. } => {
+                let (when_true, when_false) = self.condition(value);
+                self.state = when_true.join(when_false);
+            }
             ExpressionKind::Name => self.read(value.span),
             ExpressionKind::Lambda { body, .. } => self.lambda(value, body),
             ExpressionKind::String(parts) => {
@@ -830,13 +850,20 @@ impl<'a> Flow<'a> {
             // runs, and whether the enum is open or closed, does not change
             // the state; phase C checks that the arms cover the values
             // (W0011, E0077).
+            // An arm's binding is assigned in its arm, the only place that
+            // sees it; its guard may bind more, for its value.
             ExpressionKind::Switch { subject, arms } => {
                 self.expression(subject);
+                let after_subject = self.state.clone();
                 for arm in arms {
                     if let Pattern::Value(pattern) = &arm.pattern {
                         self.expression(pattern);
                     }
+                    if let Some(guard) = &arm.guard {
+                        self.state = self.condition(guard).0;
+                    }
                     self.expression(&arm.value);
+                    self.state = after_subject.clone();
                 }
             }
             ExpressionKind::Integer(_)
@@ -849,6 +876,92 @@ impl<'a> Flow<'a> {
             | ExpressionKind::TypeName(_)
             | ExpressionKind::Error => {}
         }
+    }
+
+    /// Walks a condition and returns the states when it is true and when
+    /// it is false. Only `&&`, `||`, `!`, parentheses and `is` make them
+    /// differ. A variable bound by a test that a path skips (the right of
+    /// an `&&` that stopped early) stays unassigned on that path.
+    fn condition(&mut self, condition: &Expression) -> (State, State) {
+        match &condition.kind {
+            ExpressionKind::Parenthesized(inner) => self.condition(inner),
+            ExpressionKind::Unary {
+                operator: UnaryOperator::Not,
+                operand,
+            } => {
+                let (when_true, when_false) = self.condition(operand);
+                (when_false, when_true)
+            }
+            ExpressionKind::Binary {
+                operator: operator @ (BinaryOperator::And | BinaryOperator::Or),
+                left,
+                right,
+            } => {
+                let (left_true, left_false) = self.condition(left);
+                let and = *operator == BinaryOperator::And;
+                let (mut skipped, go_on) = match and {
+                    true => (left_false, left_true),
+                    false => (left_true, left_false),
+                };
+                self.state = go_on;
+                let (right_true, right_false) = self.condition(right);
+                if skipped.reachable {
+                    skipped.unassigned.extend(self.bound_in(right));
+                }
+                match and {
+                    true => (right_true, skipped.join(right_false)),
+                    false => (skipped.join(right_true), right_false),
+                }
+            }
+            ExpressionKind::Is { value, pattern } => {
+                self.expression(value);
+                let when_true = self.state.clone();
+                let mut when_false = self.state.clone();
+                if let Pattern::Type {
+                    binding: Some(name),
+                    ..
+                } = pattern.as_ref()
+                {
+                    if let Some(symbol) = self.symbol_at(*name) {
+                        self.bindings.insert(symbol, condition.span);
+                        if when_false.reachable {
+                            when_false.unassigned.insert(symbol);
+                        }
+                    }
+                }
+                (when_true, when_false)
+            }
+            _ => {
+                self.expression(condition);
+                (self.state.clone(), self.state.clone())
+            }
+        }
+    }
+
+    /// The variables the `is` tests in an expression bind, outside its
+    /// lambdas and its `switch` arms, which are scopes of their own.
+    fn bound_in(&self, value: &Expression) -> Vec<SymbolId> {
+        let mut found = Vec::new();
+        let mut stack = vec![value];
+        while let Some(value) = stack.pop() {
+            match &value.kind {
+                ExpressionKind::Is { value, pattern } => {
+                    stack.push(value);
+                    if let Pattern::Type {
+                        binding: Some(name),
+                        ..
+                    } = pattern.as_ref()
+                    {
+                        found.extend(self.symbol_at(*name));
+                    }
+                }
+                ExpressionKind::Binary { left, right, .. } => stack.extend([&**left, &**right]),
+                ExpressionKind::Unary { operand, .. } => stack.push(operand),
+                ExpressionKind::Parenthesized(inner) => stack.push(inner),
+                _ => {}
+            }
+        }
+        found
     }
 
     fn expressions(&mut self, values: &[Expression]) {
@@ -872,6 +985,21 @@ impl<'a> Flow<'a> {
         }
         self.state.unassigned.remove(&symbol);
         let name = self.text(span);
+        if let Some(&test) = self.bindings.get(&symbol) {
+            let test = self.text(test);
+            self.report(
+                Diagnostic::error(
+                    "E0085",
+                    format!("`{name}` is read where `{test}` may be false"),
+                    span,
+                    format!("`{name}` has a value only where the test is true"),
+                )
+                .with_help(format!(
+                    "use `{name}` where the test is true: in the block of `if {test} {{ ... }}`, or after `&&` in the same condition"
+                )),
+            );
+            return;
+        }
         let from_declaration = !self.frames[0].is_script;
         if from_declaration && self.script_unvalued.contains(&symbol) {
             let example = self.example_for(symbol);

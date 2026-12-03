@@ -97,10 +97,17 @@ moved to one failure model (spec chapter 9).
   class that call `T.Parse`, run with that class, `Int`, `Byte`,
   `Float`, `Bool`, `Char` and `Int32`, and the `FormatError` and
   `ConversionError` of the library's `Parse`, word for word.
+- `21-type-patterns` runs and prints: a small calculator that walks an
+  expression tree with type patterns, in `switch` arms with and without
+  a name, with `when` guards, and with `is` joined by `&&`; then a List
+  of `Object?` told apart by type, `List<Int>` from `List<String>`, and
+  `null` in an arm of its own.
+- `22-pattern-checks` is broken on purpose: one mistake for each
+  diagnostic of type patterns, E0082 to E0086.
 
 Diagnostics are printed in source order, errors and warnings mixed, with a
 blank line between two diagnostics. The `.err` files of `08` to `11`,
-`16` and `19` were rendered with `Diagnostic::render`, not typed by hand.
+`16`, `19` and `22` were rendered with `Diagnostic::render`, not typed by hand.
 
 The harness runs four tests:
 
@@ -112,8 +119,8 @@ The harness runs four tests:
    none;
 3. a program that prints nothing and whose `.err` holds only implemented
    codes (today `08-compile-checks`, `09-type-checks`,
-   `10-literal-errors`, `11-feature-checks`, `16-throws-checks` and
-   `19-flow-checks`) runs, and its stderr must be exactly the `.err`;
+   `10-literal-errors`, `11-feature-checks`, `16-throws-checks`,
+   `19-flow-checks` and `22-pattern-checks`) runs, and its stderr must be exactly the `.err`;
 4. every program runs with `bazz run`, and the three checks above hold:
    stdout, stderr and the exit status. A program whose `.err` expects a
    code of a later checker phase is left out until that phase lands.
@@ -132,3 +139,20 @@ Never write `.out` and `.err` by guessing. Get them from a run you trust,
 then read every line. For a new diagnostic, render it with
 `Diagnostic::render` so the layout is exact. Mind the last line: a program
 that ends with `Console.WriteLine` ends its output with a newline.
+
+## The pages of `bazz doc`
+
+`doc/` holds a snapshot test of `bazz doc` (spec chapter 2, "Doc
+comments"). `doc/input/` is a small program with doc comments on every
+kind of declaration, and `doc/expected/` holds the exact pages `bazz doc`
+makes for it, plus the library's page of `Range`. The test is in
+`crates/bazz-cli/src/doc/tests.rs`: it makes the pages again and compares
+them, byte for byte.
+
+When you change the pages on purpose, run the tests with `BAZZ_BLESS=1`.
+The snapshot is written again, and `git diff tests/doc/expected` shows
+what changed, for you and for the review.
+
+The same tests compile every ` ```bazz ` example in the library's doc
+comments (`bazz doc --check --library`), so an example that stops
+compiling fails `cargo test`.

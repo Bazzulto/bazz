@@ -18,8 +18,8 @@ in [tests/golden/](../tests/golden/) show every feature in action.
 4. [Declarations](04-declarations.md): `var`, `const`, functions, their
    return types, and overloading.
 5. [Statements and expressions](05-statements-and-expressions.md): control
-   flow, iteration, `defer`, operators, `switch`, lambdas, lists, and a
-   first look at the library.
+   flow, iteration, `defer`, operators, `switch`, type patterns and
+   `is`, lambdas, lists, and a first look at the library.
 6. [Classes](06-classes.md): inheritance, abstract and override, interfaces
    and their static methods, constructors, `readonly`, `static`,
    properties, indexers, structs and enums.

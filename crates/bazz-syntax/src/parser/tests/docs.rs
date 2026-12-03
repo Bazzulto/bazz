@@ -37,6 +37,25 @@ fn a_doc_comment_is_cut_into_sections() {
 }
 
 #[test]
+fn a_doc_comment_lists_what_it_throws() {
+    let doc = function_doc(
+        "/// Reads a port.\n///\n/// - Throws FormatError: when the text\n///   is not a number\n/// - Throws ConversionError: above 65535\nfunction Port(text: String) Int throws { return Int.Parse(text) }",
+    );
+    let throws: Vec<(&str, &str)> = doc
+        .throws
+        .iter()
+        .map(|thrown| (thrown.class.as_str(), thrown.text.as_str()))
+        .collect();
+    assert_eq!(
+        throws,
+        [
+            ("FormatError", "when the text\n  is not a number"),
+            ("ConversionError", "above 65535")
+        ]
+    );
+}
+
+#[test]
 fn every_kind_of_declaration_takes_its_doc() {
     let source = "/// A shape.\npublic class Shape {\n  /// The label.\n  label: String\n  /// Makes one.\n  public new() { this.label = \"\" }\n  /// The area.\n  public Area: Float { get { return 1.0 } }\n  /// One element.\n  public this[i: Int]: Int { get { return i } }\n  /// A method.\n  public function F() { }\n  /// A constant.\n  const MAX = 1\n}\n/// Colors.\nenum Color {\n  /// The first.\n  Red\n}\n/// Things.\ninterface IThing { }\n/// The top.\nconst TOP = 1";
     let (file, diagnostics) = parse(source);

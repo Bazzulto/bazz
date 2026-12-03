@@ -116,11 +116,19 @@ impl<'source> Parser<'source> {
     fn item(&mut self) -> Item {
         let start = self.peek().span;
         let modifiers = self.modifiers();
+        // `open enum`: only the library can promise that an enum will grow
+        // (spec chapter 13), so the word means something only there.
+        let is_open = self.library
+            && self.at_word("open")
+            && self.peek_at(1).kind == TokenKind::Keyword(Keyword::Enum);
+        if is_open {
+            self.advance();
+        }
         let item = match self.peek_kind() {
             TokenKind::Keyword(Keyword::Class) => Item::Class(self.class(modifiers, start, false)),
             TokenKind::Keyword(Keyword::Struct) => Item::Class(self.class(modifiers, start, true)),
             TokenKind::Keyword(Keyword::Enum) => {
-                Item::Enum(self.enum_declaration(modifiers, start))
+                Item::Enum(self.enum_declaration(modifiers, start, is_open))
             }
             TokenKind::Keyword(Keyword::Interface) => {
                 Item::Interface(self.interface(modifiers, start))

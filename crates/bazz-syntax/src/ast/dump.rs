@@ -257,7 +257,14 @@ fn enumeration(declaration: &Enum, source: &str) -> String {
             .iter()
             .map(|method| function(method, source)),
     );
-    list("enum", parts)
+    list(
+        if declaration.is_open {
+            "open-enum"
+        } else {
+            "enum"
+        },
+        parts,
+    )
 }
 
 fn interface(interface: &Interface, source: &str) -> String {
@@ -530,14 +537,22 @@ pub fn expression(value: &Expression, source: &str) -> String {
         ExpressionKind::Switch { subject, arms } => {
             let mut parts = vec![expression(subject, source)];
             parts.extend(arms.iter().map(|arm| {
-                let pattern = match &arm.pattern {
-                    Pattern::Discard(_) => "_".to_string(),
-                    Pattern::Value(value) => expression(value, source),
-                };
-                list("=>", vec![pattern, expression(&arm.value, source)])
+                let mut arm_parts = vec![pattern(&arm.pattern, source)];
+                if let Some(guard) = &arm.guard {
+                    arm_parts.push(list("when", vec![expression(guard, source)]));
+                }
+                arm_parts.push(expression(&arm.value, source));
+                list("=>", arm_parts)
             }));
             list("switch", parts)
         }
+        ExpressionKind::Is {
+            value,
+            pattern: tested,
+        } => list(
+            "is",
+            vec![expression(value, source), pattern(tested, source)],
+        ),
         ExpressionKind::AnonymousObject(fields) => list("object", object_fields(fields, source)),
         ExpressionKind::DynamicObject(fields) => list("dynamic", object_fields(fields, source)),
         ExpressionKind::Parenthesized(inner) => list("paren", vec![expression(inner, source)]),
@@ -558,6 +573,20 @@ fn object_fields(fields: &[ObjectField], source: &str) -> Vec<String> {
             )
         })
         .collect()
+}
+
+/// A pattern: `_`, a value such as `(. Color Red)`, or a type with its
+/// binding, `(Circle c)`.
+fn pattern(pattern: &Pattern, source: &str) -> String {
+    match pattern {
+        Pattern::Discard(_) => "_".to_string(),
+        Pattern::Value(value) => expression(value, source),
+        Pattern::Type { ty, binding: None } => self::ty(ty, source),
+        Pattern::Type {
+            ty,
+            binding: Some(name),
+        } => list(&self::ty(ty, source), vec![name.text(source).to_string()]),
+    }
 }
 
 /// A type, written as in Bazz: `List<Int>`, `(Int, Error)`, `(Int) => Int`.

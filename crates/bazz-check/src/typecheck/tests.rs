@@ -32,6 +32,7 @@ mod members;
 mod nullable;
 mod numbers;
 mod overloads;
+mod patterns;
 mod properties;
 mod results;
 mod statements;

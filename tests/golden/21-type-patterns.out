@@ -1,0 +1,11 @@
+((0 * x) + (--x - (2 + 3)))
+5
+(x - 5)
+5
+a big Int
+a String of 5
+a List<Int>
+a List<String>
+the node y
+null
+something else

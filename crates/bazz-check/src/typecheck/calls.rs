@@ -78,14 +78,6 @@ impl Callee {
         }
     }
 
-    /// A callee whose last parameter, a List, is `params`.
-    pub(crate) fn with_params(name: &str, parameters: Vec<TypeId>, result: TypeId) -> Callee {
-        Callee {
-            params: true,
-            ..Callee::new(name, parameters, result)
-        }
-    }
-
     pub(crate) fn substitute(mut self, checker: &mut Checker, map: &Bindings) -> Callee {
         for parameter in &mut self.parameters {
             *parameter = checker.substitute(*parameter, map);

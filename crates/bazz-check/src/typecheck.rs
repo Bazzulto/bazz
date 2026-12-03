@@ -73,7 +73,7 @@ use crate::symbols::{FileId, NamespaceId, Symbol, SymbolId, SymbolKind, Visibili
 use crate::types::{Type, TypeId};
 use crate::{Context, ParsedFile, MAIN};
 
-pub(crate) use library::{library_enums, library_interfaces, library_type, LIBRARY_TYPES};
+pub(crate) use library::{library_enums, library_interfaces, library_type, library_type_names};
 pub(crate) use narrowing::Nullness;
 pub(crate) use signatures::Tables;
 
@@ -117,6 +117,7 @@ pub(crate) fn check_types(files: &[ParsedFile], context: &mut Context) {
             }
         }
     }
+    checker.context.program.supertypes = checker.tables.supertypes.clone();
 }
 
 /// The ids of the types every check needs, interned once.

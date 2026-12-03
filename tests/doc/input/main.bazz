@@ -1,0 +1,9 @@
+import Shapes
+
+/// A point on the screen.
+struct Point {
+  public x: Int
+  public y: Int
+}
+
+Console.WriteLine(TotalArea([new Circle(1.0)]))

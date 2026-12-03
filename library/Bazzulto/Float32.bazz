@@ -1,0 +1,217 @@
+namespace Bazzulto
+
+/// A number with a fraction, stored in 32 bits.
+///
+/// Remarks: It takes half the memory of a Float and keeps about 7
+/// significant digits instead of 15 to 17. Use it when a format or a
+/// graphics library asks for it; otherwise, use Float.
+///
+/// Example:
+/// ```bazz
+/// var value: Float32 = 0.25
+/// Console.WriteLine(value)   // 0.25
+/// ```
+public struct Float32 : IParsable<Float32> {
+  /// Reads a Float32 from text, such as `"0.25"`.
+  ///
+  /// - Parameter text: the text to read: an optional sign, digits, an
+  ///   optional fraction such as `.5` and an optional exponent such as
+  ///   `e3`; or `NaN`, `Infinity` or `-Infinity`
+  /// - Returns: the Float32 the text writes
+  /// - Throws FormatError: when `text` is not written that way, spaces
+  ///   included
+  /// - Throws ConversionError: when `text` writes a number too large for a
+  ///   Float32
+  ///
+  /// Remarks: Text comes from outside the program, from a person or a file,
+  /// so
+  /// it can be wrong, and that is why `Parse` is marked `throws`: your code
+  /// decides what to do with a text that is not a number. It reads one form
+  /// only, the same on every machine: no spaces, no `_`, no prefix such as
+  /// `0x`.
+  ///
+  /// Example:
+  /// ```bazz
+  /// try {
+  ///   var value = Float32.Parse("0.25")
+  ///   Console.WriteLine(value)   // 0.25
+  /// } catch (e: Error) {
+  ///   Console.WriteLine(e.Message)
+  /// }
+  /// ```
+  public static function Parse(text: String) Float32 throws
+
+  /// The value as a Byte.
+  ///
+  /// - Returns: the same number, as a Byte
+  /// - Throws ConversionError: when the value is NaN, an infinity, or
+  ///   outside 0 to 255 once truncated
+  ///
+  /// Remarks: It truncates toward zero, so `2.9` gives `2`. A conversion
+  /// never invents a value: a number that does not fit throws, so you find
+  /// the
+  /// mistake where it happens.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var n: Float32 = 100
+  /// Console.WriteLine(n.ToByte())   // 100
+  /// ```
+  public function ToByte() Byte
+
+  /// The value as an Int8.
+  ///
+  /// - Returns: the same number, as an Int8
+  /// - Throws ConversionError: when the value is NaN, an infinity, or
+  ///   outside -128 to 127 once truncated
+  ///
+  /// Remarks: It truncates toward zero, so `2.9` gives `2`. A conversion
+  /// never invents a value: a number that does not fit throws, so you find
+  /// the
+  /// mistake where it happens.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var n: Float32 = 100
+  /// Console.WriteLine(n.ToInt8())   // 100
+  /// ```
+  public function ToInt8() Int8
+
+  /// The value as an Int16.
+  ///
+  /// - Returns: the same number, as an Int16
+  /// - Throws ConversionError: when the value is NaN, an infinity, or
+  ///   outside -32768 to 32767 once truncated
+  ///
+  /// Remarks: It truncates toward zero, so `2.9` gives `2`. A conversion
+  /// never invents a value: a number that does not fit throws, so you find
+  /// the
+  /// mistake where it happens.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var n: Float32 = 100
+  /// Console.WriteLine(n.ToInt16())   // 100
+  /// ```
+  public function ToInt16() Int16
+
+  /// The value as an Int32.
+  ///
+  /// - Returns: the same number, as an Int32
+  /// - Throws ConversionError: when the value is NaN, an infinity, or
+  ///   outside -2147483648 to 2147483647 once truncated
+  ///
+  /// Remarks: It truncates toward zero, so `2.9` gives `2`. A conversion
+  /// never invents a value: a number that does not fit throws, so you find
+  /// the
+  /// mistake where it happens.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var n: Float32 = 100
+  /// Console.WriteLine(n.ToInt32())   // 100
+  /// ```
+  public function ToInt32() Int32
+
+  /// The value as an Int.
+  ///
+  /// - Returns: the same number, as an Int
+  /// - Throws ConversionError: when the value is NaN, an infinity, or
+  ///   outside -9223372036854775808 to 9223372036854775807 once truncated
+  ///
+  /// Remarks: It truncates toward zero, so `2.9` gives `2`. A conversion
+  /// never invents a value: a number that does not fit throws, so you find
+  /// the
+  /// mistake where it happens.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var n: Float32 = 100
+  /// Console.WriteLine(n.ToInt64())   // 100
+  /// ```
+  public function ToInt64() Int
+
+  /// The value as an UInt16.
+  ///
+  /// - Returns: the same number, as an UInt16
+  /// - Throws ConversionError: when the value is NaN, an infinity, or
+  ///   outside 0 to 65535 once truncated
+  ///
+  /// Remarks: It truncates toward zero, so `2.9` gives `2`. A conversion
+  /// never invents a value: a number that does not fit throws, so you find
+  /// the
+  /// mistake where it happens.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var n: Float32 = 100
+  /// Console.WriteLine(n.ToUInt16())   // 100
+  /// ```
+  public function ToUInt16() UInt16
+
+  /// The value as an UInt32.
+  ///
+  /// - Returns: the same number, as an UInt32
+  /// - Throws ConversionError: when the value is NaN, an infinity, or
+  ///   outside 0 to 4294967295 once truncated
+  ///
+  /// Remarks: It truncates toward zero, so `2.9` gives `2`. A conversion
+  /// never invents a value: a number that does not fit throws, so you find
+  /// the
+  /// mistake where it happens.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var n: Float32 = 100
+  /// Console.WriteLine(n.ToUInt32())   // 100
+  /// ```
+  public function ToUInt32() UInt32
+
+  /// The value as an UInt64.
+  ///
+  /// - Returns: the same number, as an UInt64
+  /// - Throws ConversionError: when the value is NaN, an infinity, or
+  ///   outside 0 to 18446744073709551615 once truncated
+  ///
+  /// Remarks: It truncates toward zero, so `2.9` gives `2`. A conversion
+  /// never invents a value: a number that does not fit throws, so you find
+  /// the
+  /// mistake where it happens.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var n: Float32 = 100
+  /// Console.WriteLine(n.ToUInt64())   // 100
+  /// ```
+  public function ToUInt64() UInt64
+
+  /// The value as a Float32, unchanged.
+  ///
+  /// - Returns: the same number, as a Float32
+  ///
+  /// Remarks: Every number has every conversion, so generic code and code
+  /// that changes its types later read the same; on a Float32, this one
+  /// changes nothing.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var n: Float32 = 100
+  /// Console.WriteLine(n.ToFloat32())   // 100.0
+  /// ```
+  public function ToFloat32() Float32
+
+  /// The value as a Float.
+  ///
+  /// - Returns: the same number, as a Float
+  ///
+  /// Remarks: Converting to a Float never fails. A Float keeps every
+  /// integer up to 2 to the 53rd exactly; above that, the last digits may
+  /// change.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var n: Float32 = 100
+  /// Console.WriteLine(n.ToFloat64())   // 100.0
+  /// ```
+  public function ToFloat64() Float
+}

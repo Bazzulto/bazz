@@ -298,14 +298,33 @@ impl<'a> Walker<'a> {
         }
     }
 
+    /// A statement. The variables its `is` tests bind live in a scope of
+    /// the statement's own (spec chapter 5, "Type patterns"): an `if` and
+    /// its blocks see them, the statements after it do not, so two `if`s
+    /// in a row may both bind `c`. A `var` or `const` declares its own
+    /// name after that scope ends, in the block.
     fn statement(&mut self, statement: &ast::Statement) {
+        let declares = matches!(
+            statement.kind,
+            StatementKind::Var { .. } | StatementKind::Const(_) | StatementKind::Import(_)
+        );
+        if !declares {
+            self.scopes.push(Scope::default());
+        }
+        self.statement_in_scope(statement);
+        if !declares {
+            self.scopes.pop();
+        }
+    }
+
+    fn statement_in_scope(&mut self, statement: &ast::Statement) {
         match &statement.kind {
             StatementKind::Var { names, ty, value } => {
                 if let Some(ty) = ty {
                     self.lower(ty);
                 }
                 if let Some(value) = value {
-                    self.expression(value);
+                    self.bindings_scope(value);
                 }
                 // The help of W0005 suggests assigning instead, with the
                 // value as written; that only reads well for one name.
@@ -321,7 +340,7 @@ impl<'a> Walker<'a> {
                 if let Some(ty) = &constant.ty {
                     self.lower(ty);
                 }
-                self.expression(&constant.value);
+                self.bindings_scope(&constant.value);
                 self.declare(constant.name, SymbolKind::Const, None, None);
             }
             StatementKind::Assign { target, value, .. } => {
@@ -399,6 +418,14 @@ impl<'a> Walker<'a> {
                 self.scopes.last_mut().expect("a scope").imports.extend(ids);
             }
         }
+    }
+
+    /// The value of a `var` or a `const`, in a scope for the variables
+    /// its `is` tests bind.
+    fn bindings_scope(&mut self, value: &ast::Expression) {
+        self.scopes.push(Scope::default());
+        self.expression(value);
+        self.scopes.pop();
     }
 
     /// Declares a local name in the innermost scope and returns its symbol,

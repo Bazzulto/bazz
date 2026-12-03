@@ -1,0 +1,148 @@
+namespace Bazzulto
+
+/// One Unicode character, such as `'a'`, `'ñ'` or `'7'`.
+///
+/// Remarks: A String is made of Chars: `name[0]` is the first one, and
+/// `for c in name` goes over all of them. A Char is a Unicode scalar
+/// value, so a letter with an accent, written as one character, is one
+/// Char.
+///
+/// Example:
+/// ```bazz
+/// var initial = "Ana"[0]
+/// Console.WriteLine(initial)   // A
+/// ```
+public struct Char : IParsable<Char> {
+  /// The number of the character in Unicode: `'a'.Code` is `97`.
+  ///
+  /// Remarks: Use it to compare or store characters as numbers; turn a
+  /// number back into a character with `Char.FromCode`.
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine('a'.Code)   // 97
+  /// ```
+  public Code: Int { get; }
+
+  /// The character with this number in Unicode.
+  ///
+  /// - Parameter code: the number of the character, such as `97` for `'a'`
+  /// - Returns: the character
+  /// - Throws ConversionError: when `code` is not a Unicode scalar value:
+  ///   negative, above `1114111`, or a surrogate, `55296` to `57343`
+  ///
+  /// Remarks: It is marked `throws` because not every number is a
+  /// character, and a number that comes from a file or a calculation may
+  /// be one of those.
+  ///
+  /// Example:
+  /// ```bazz
+  /// try {
+  ///   Console.WriteLine(Char.FromCode(98))   // b
+  /// } catch (e: Error) {
+  ///   Console.WriteLine(e.Message)
+  /// }
+  /// ```
+  public static function FromCode(code: Int) Char throws
+
+  /// Reads the one character of a text.
+  ///
+  /// - Parameter text: a text that holds exactly one character
+  /// - Returns: that character
+  /// - Throws FormatError: when `text` holds no character, or more than one
+  ///
+  /// Remarks: This is the `Parse` of `IParsable<Char>`, so generic code
+  /// that reads values from text can read characters too.
+  ///
+  /// Example:
+  /// ```bazz
+  /// try {
+  ///   Console.WriteLine(Char.Parse("ñ"))   // ñ
+  /// } catch (e: Error) {
+  ///   Console.WriteLine(e.Message)
+  /// }
+  /// ```
+  public static function Parse(text: String) Char throws
+
+  /// Whether the character is a decimal digit, `0` to `9`.
+  ///
+  /// - Returns: `true` for `'0'` to `'9'`, and for nothing else
+  ///
+  /// Remarks: Only the ten ASCII digits count, so a digit of another
+  /// script is not taken for a number your program can read.
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine('7'.IsDigit())   // true
+  /// Console.WriteLine('x'.IsDigit())   // false
+  /// ```
+  public function IsDigit() Bool
+
+  /// Whether the character is a letter, in any alphabet.
+  ///
+  /// - Returns: `true` for `'a'`, `'Ñ'`, `'λ'` and every other letter
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine('ñ'.IsLetter())   // true
+  /// Console.WriteLine('3'.IsLetter())   // false
+  /// ```
+  public function IsLetter() Bool
+
+  /// Whether the character is blank: a space, a tab, a line break or
+  /// another kind of white space.
+  ///
+  /// - Returns: `true` for a white-space character
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine(' '.IsWhiteSpace())   // true
+  /// ```
+  public function IsWhiteSpace() Bool
+
+  /// Whether the character is a capital letter.
+  ///
+  /// - Returns: `true` for `'A'`, `'Ñ'` and every other capital letter
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine('A'.IsUpper())   // true
+  /// ```
+  public function IsUpper() Bool
+
+  /// Whether the character is a small letter.
+  ///
+  /// - Returns: `true` for `'a'`, `'ñ'` and every other small letter
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine('a'.IsLower())   // true
+  /// ```
+  public function IsLower() Bool
+
+  /// The capital letter of this character.
+  ///
+  /// - Returns: the capital letter, or the character itself when it has
+  ///   none, or when its capital is more than one character
+  ///
+  /// Remarks: A few letters, such as `'ß'`, become two letters in
+  /// capitals; a Char holds one, so those stay as they are. Use
+  /// `String.Upper` to change a whole text.
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine('q'.ToUpper())   // Q
+  /// ```
+  public function ToUpper() Char
+
+  /// The small letter of this character.
+  ///
+  /// - Returns: the small letter, or the character itself when it has
+  ///   none, or when its small letter is more than one character
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine('Q'.ToLower())   // q
+  /// ```
+  public function ToLower() Char
+}

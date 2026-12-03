@@ -1,0 +1,30 @@
+namespace Bazzulto
+
+/// The Error the library throws when a text is not written the way it must
+/// be.
+///
+/// Remarks: It is thrown when `Parse` gets a text that does not write a
+/// value, or a template read while the program runs has a placeholder with
+/// no value. Like every class of the library derived from Error, it has the
+/// members of Error; catch it by name to handle only this failure, and let
+/// the others go on.
+///
+/// Example:
+/// ```bazz
+/// try {
+///   Console.WriteLine(Int.Parse("1.5"))
+/// } catch (e: FormatError) {
+///   Console.WriteLine(e.Message)   // "1.5" is not an Int
+/// } catch (e: Error) {
+///   Console.WriteLine("other")
+/// }
+/// ```
+public class FormatError : Error {
+  /// Makes a FormatError with a message, as the library does.
+  ///
+  /// - Parameter message: what went wrong
+  ///
+  /// Remarks: You can throw one yourself when your code meets the same
+  /// kind of failure, so callers catch it with the library's.
+  public new(message: String)
+}

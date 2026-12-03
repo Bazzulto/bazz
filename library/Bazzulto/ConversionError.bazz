@@ -1,0 +1,31 @@
+namespace Bazzulto
+
+/// The Error the library throws when a value does not fit the type it is
+/// converted to.
+///
+/// Remarks: It is thrown when a number is converted to a type too small for
+/// it, `Parse` reads a number written right but outside its type, or
+/// `Char.FromCode` gets a number that is no character. Like every class of
+/// the library derived from Error, it has the members of Error; catch it by
+/// name to handle only this failure, and let the others go on.
+///
+/// Example:
+/// ```bazz
+/// try {
+///   var big = 300
+///   Console.WriteLine(big.ToByte())
+/// } catch (e: ConversionError) {
+///   Console.WriteLine(e.Message)   // 300 does not fit in a Byte
+/// } catch (e: Error) {
+///   Console.WriteLine("other")
+/// }
+/// ```
+public class ConversionError : Error {
+  /// Makes a ConversionError with a message, as the library does.
+  ///
+  /// - Parameter message: what went wrong
+  ///
+  /// Remarks: You can throw one yourself when your code meets the same
+  /// kind of failure, so callers catch it with the library's.
+  public new(message: String)
+}

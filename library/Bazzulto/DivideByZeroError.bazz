@@ -1,0 +1,29 @@
+namespace Bazzulto
+
+/// The Error the library throws when an integer is divided by zero.
+///
+/// Remarks: It is thrown when an integer is divided by zero with `/` or
+/// `%`. A Float divided by zero gives an infinity instead. Like every class
+/// of the library derived from Error, it has the members of Error; catch it
+/// by name to handle only this failure, and let the others go on.
+///
+/// Example:
+/// ```bazz
+/// try {
+///   var zero = 0
+///   Console.WriteLine(10 / zero)
+/// } catch (e: DivideByZeroError) {
+///   Console.WriteLine(e.Message)   // division by zero
+/// } catch (e: Error) {
+///   Console.WriteLine("other")
+/// }
+/// ```
+public class DivideByZeroError : Error {
+  /// Makes a DivideByZeroError with a message, as the library does.
+  ///
+  /// - Parameter message: what went wrong
+  ///
+  /// Remarks: You can throw one yourself when your code meets the same
+  /// kind of failure, so callers catch it with the library's.
+  public new(message: String)
+}

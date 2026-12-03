@@ -55,6 +55,7 @@ mod declarations;
 mod docs;
 mod exceptions;
 mod expressions;
+mod library;
 mod literals;
 mod members;
 mod recovery;

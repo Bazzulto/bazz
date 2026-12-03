@@ -22,6 +22,10 @@ from the parts of an expression, or down from the place it goes. It is how
 **Binding power.** A number per operator that says how tightly it holds its
 operands. Higher binds tighter: `*` has more than `+`.
 
+**Binding (of a pattern).** The name after a type in a pattern, the `c`
+of `Circle c`: a new variable that holds the value, as that type, where
+the pattern matched.
+
 **Bytecode.** A list of simple instructions for a virtual machine, such as
 `push 2` or `multiply`. Simpler and faster to run than a tree.
 
@@ -42,7 +46,8 @@ tree-walking interpreter kept its whole environment). The variables live
 as long as the closure does.
 
 **Contextual keyword.** A word that is special only in one place, like `as`
-in an import. Everywhere else it can be used as a name.
+in an import, or `is` after a value. Everywhere else it can be used as a
+name.
 
 **Cycle.** A path in a graph that leads back to where it started: two
 namespaces that import each other, or a class that inherits from itself.
@@ -57,8 +62,20 @@ it goes before trying the next. The checker uses it to find cycles.
 **Diagnostic.** A message about a problem in the program: a code, a message,
 a position and a hint.
 
+**Declaration file.** A `.bazz` file of the library, such as
+`library/Bazzulto/String.bazz`, that declares a type's members with their
+signatures and doc comments, and no bodies. The checker reads the
+library's signatures from these files, `bazz doc` its pages, and bazz-vm
+binds each member to the Rust that does it.
+
 **Doc comment.** A `///` comment right before a declaration: its
 documentation, in Markdown, kept by the compiler with the declaration.
+`bazz doc` turns doc comments into pages.
+
+**Member key.** The name of a library member as the type and the member,
+`"String.Upper"` or `"Error.new"` for a constructor. bazz-vm binds one
+Rust function to each key, and a test checks that the keys and the
+declaration files agree.
 
 **Entry frame.** A frame that Rust code started and waits for, such as a
 deferred call: when it returns, the loop gives its result back to that
@@ -120,6 +137,10 @@ handle, never the object itself.
 **Handler.** What a `try` leaves while its body runs: where the code that
 takes an exception starts, and how high the value stack was.
 
+**Guard.** The condition after `when` in a `switch` arm:
+`Circle c when c.Radius > 1.0 => ...`. The arm is taken only when the
+pattern matches and the guard is true.
+
 **Heap.** Where the objects of a running program live: Strings, Lists,
 objects of classes, closures.
 
@@ -171,6 +192,9 @@ until it reaches a `;` or `}`, so one mistake is reported once.
 
 **Parser.** The stage that turns tokens into a syntax tree, following the
 grammar.
+
+**Pattern.** What an arm of a `switch`, or an `is` test, compares a value
+with: a constant, an enum value, a type, or `_` for anything.
 
 **Pratt parsing.** A way to parse operators with one loop and a table of
 binding powers, instead of one function per precedence level. Also called
@@ -256,6 +280,11 @@ a name, a number, an operator.
 
 **Type argument.** The type that fills a type parameter: the `Int` in
 `Box<Int>`.
+
+**Type pattern.** A pattern that matches a value by its type while the
+program runs: `Circle c` matches a Circle, or an object of a class
+derived from Circle, and binds it to `c`. Used in `switch` arms and after
+`is`.
 
 **Type checking.** Making sure every value has a type that fits where it
 is used.

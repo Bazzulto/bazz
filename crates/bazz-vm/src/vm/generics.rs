@@ -23,9 +23,15 @@
 //!
 //! A lambda keeps the type arguments of the code that made it in its
 //! closure, and its calls start with them.
+//!
+//! The same header answers a type pattern, `shape is Circle c` or
+//! `List<Int> xs => ...` (spec chapter 5, "Type patterns"):
+//! `Machine::is_instance`. Every object knows its whole type, type
+//! arguments included, so `List<Int>` and `List<String>` are told apart
+//! while the program runs, as in C#.
 
 use bazz_check::symbols::SymbolId;
-use bazz_check::types::{Type, TypeId};
+use bazz_check::types::{BuiltinError, Type, TypeId};
 
 use super::Machine;
 use crate::object::Object;
@@ -136,6 +142,84 @@ impl<'a> Machine<'a> {
                 .unwrap_or_default();
             let map: Vec<_> = own.into_iter().zip(arguments).collect();
             current = self.substitute(written, &map);
+        }
+    }
+
+    /// Does a type pattern for `ty` match `value`? `null` never does.
+    /// Otherwise the type the value has while the program runs must be
+    /// `ty`, with the running type arguments filled in, or derive from it.
+    pub(crate) fn is_instance(&self, value: Value, ty: TypeId) -> bool {
+        if matches!(value, Value::Null) {
+            return false;
+        }
+        self.derives(self.dynamic_type(value), self.concrete(ty))
+    }
+
+    /// Is `actual` the type `wanted`, or derived from it? The rules of the
+    /// checker's `fits` (`bazz-check`, `relations.rs`), without the Int to
+    /// Float conversion: an Int is never a Float. Generic types match
+    /// only with the same type arguments.
+    fn derives(&self, actual: TypeId, wanted: TypeId) -> bool {
+        if actual == wanted {
+            return true;
+        }
+        let library = |class: BuiltinError| self.program.library[class.name()];
+        match self.type_of(wanted) {
+            Type::Object => true,
+            Type::Nullable(inner) => self.derives(actual, inner),
+            Type::Error => match self.type_of(actual) {
+                Type::BuiltinError(_) => true,
+                Type::Class { symbol, .. } => self.program.is_error_class(symbol),
+                _ => false,
+            },
+            Type::BuiltinError(class) => match self.type_of(actual) {
+                Type::BuiltinError(own) => self.program.derives_from(library(own), library(class)),
+                Type::Class { symbol, .. } => self.program.derives_from(symbol, library(class)),
+                _ => false,
+            },
+            Type::Class { .. } | Type::Interface { .. } => self
+                .supertypes(actual)
+                .into_iter()
+                .any(|base| self.derives(base, wanted)),
+            _ => false,
+        }
+    }
+
+    /// The bases of a type, with its type arguments filled in: for a
+    /// `Box<Int>` declared `class Box<T> : IHolder<T>`, `IHolder<Int>`.
+    /// The library's own: a List, a String and a Range are `IEnumerable`
+    /// of their elements, and a number, a Bool and a Char are `IParsable`
+    /// of themselves.
+    fn supertypes(&self, ty: TypeId) -> Vec<TypeId> {
+        let interface = |name: &str, argument: TypeId| {
+            self.types.borrow_mut().intern(Type::Interface {
+                symbol: self.program.library[name],
+                arguments: vec![argument],
+            })
+        };
+        match self.type_of(ty) {
+            Type::List(element) => vec![interface("IEnumerable", element)],
+            Type::String => vec![interface("IEnumerable", self.common.char)],
+            Type::Range => vec![interface("IEnumerable", self.common.int)],
+            Type::Int | Type::Float | Type::Sized(_) | Type::Bool | Type::Char => {
+                vec![interface("IParsable", ty)]
+            }
+            Type::Class { symbol, arguments } | Type::Interface { symbol, arguments } => {
+                let parameters = self
+                    .program
+                    .class_info(symbol)
+                    .map(|info| info.type_parameters.clone())
+                    .unwrap_or_default();
+                let map: Vec<_> = parameters.into_iter().zip(arguments).collect();
+                self.program
+                    .supertypes
+                    .get(&symbol)
+                    .into_iter()
+                    .flatten()
+                    .map(|&base| self.substitute(base, &map))
+                    .collect()
+            }
+            _ => Vec::new(),
         }
     }
 }
