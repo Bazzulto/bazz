@@ -1,0 +1,189 @@
+namespace Bazzulto.Collections
+
+/// A collection of values, each one at most once.
+///
+/// Remarks: A Set finds a value without looking at every element: it asks
+/// the value for its `HashCode()` and compares with `Equals`, so two
+/// values are the same value when `Equals` says so. A `for` loop goes over
+/// a Set in insertion order, and sees the Set as it is at each step: a
+/// value removed before the loop reaches it is not visited, and a value
+/// added during the loop is visited last. Shown as text, a Set lists its
+/// values in insertion order between braces, `{"Ana", "Bo"}`, and an empty
+/// one shows as `{}`. Like every collection it is a class: two Sets are
+/// equal only when they are the same object.
+///
+/// Example:
+/// ```bazz
+/// import Bazzulto.Collections
+///
+/// var seen = new Set<String>()
+/// for name in ["Ana", "Bo", "Ana"] {
+///   if !seen.Add(name) {
+///     Console.WriteLine("{name} again")   // Ana again
+///   }
+/// }
+/// ```
+public class Set<T> : IEnumerable<T> {
+  table: Object?
+
+  /// Makes an empty Set.
+  public new()
+
+  /// Makes a Set of the items, in their order, each one once.
+  ///
+  /// - Parameter items: the values to add
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Collections
+  ///
+  /// var letters = new Set<String>(["b", "a", "b"])
+  /// Console.WriteLine(letters)   // {"b", "a"}
+  /// ```
+  public new(items: IEnumerable<T>)
+
+  /// How many values the Set holds.
+  ///
+  /// - Returns: the number of values
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Collections
+  ///
+  /// Console.WriteLine(new Set<Int>([1, 1, 2]).Count)   // 2
+  /// ```
+  public Count: Int { get; }
+
+  /// Adds a value at the end.
+  ///
+  /// - Parameter item: the value to add
+  /// - Returns: `true` when the value was added; `false`, and nothing changes, when it is already there
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Collections
+  ///
+  /// var seen = new Set<Int>()
+  /// Console.WriteLine(seen.Add(1))   // true
+  /// Console.WriteLine(seen.Add(1))   // false
+  /// ```
+  public function Add(item: T) Bool
+
+  /// Removes a value.
+  ///
+  /// - Parameter item: the value to remove
+  /// - Returns: whether it was there
+  ///
+  /// Remarks: Adding it again puts it at the end.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Collections
+  ///
+  /// var seen = new Set<Int>([1, 2])
+  /// Console.WriteLine(seen.Remove(1))   // true
+  /// Console.WriteLine(seen.Remove(1))   // false
+  /// ```
+  public function Remove(item: T) Bool
+
+  /// Whether a value is in the Set.
+  ///
+  /// - Parameter item: the value to look for
+  /// - Returns: `true` when some value `Equals` it
+  ///
+  /// Remarks: It goes straight to the values with the same `HashCode()`, so it does not take longer the larger the Set is.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Collections
+  ///
+  /// Console.WriteLine(new Set<Int>([1, 2]).Contains(2))   // true
+  /// ```
+  public function Contains(item: T) Bool
+
+  /// Adds every value of another collection that is not there.
+  ///
+  /// - Parameter other: the values to add, in their order
+  ///
+  /// Remarks: It changes this Set, as in .NET, and the new values go at the end in the order of `other`.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Collections
+  ///
+  /// var a = new Set<Int>([1, 2])
+  /// a.UnionWith([2, 3])
+  /// Console.WriteLine(a)   // {1, 2, 3}
+  /// ```
+  public function UnionWith(other: IEnumerable<T>)
+
+  /// Keeps only the values that are also in another collection.
+  ///
+  /// - Parameter other: the values to keep
+  ///
+  /// Remarks: It changes this Set and keeps the order of the values that stay.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Collections
+  ///
+  /// var a = new Set<Int>([1, 2, 3])
+  /// a.IntersectWith([3, 2])
+  /// Console.WriteLine(a)   // {2, 3}
+  /// ```
+  public function IntersectWith(other: IEnumerable<T>)
+
+  /// Removes every value that is in another collection.
+  ///
+  /// - Parameter other: the values to remove
+  ///
+  /// Remarks: It changes this Set and keeps the order of the values that stay.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Collections
+  ///
+  /// var a = new Set<Int>([1, 2, 3])
+  /// a.ExceptWith([2])
+  /// Console.WriteLine(a)   // {1, 3}
+  /// ```
+  public function ExceptWith(other: IEnumerable<T>)
+
+  /// The values, as a new List.
+  ///
+  /// - Returns: a new List in insertion order; changing it changes nothing in the Set
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Collections
+  ///
+  /// Console.WriteLine(new Set<Int>([3, 1, 3]).ToList())   // [3, 1]
+  /// ```
+  public function ToList() List<T>
+
+  /// Removes every value.
+  ///
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Collections
+  ///
+  /// var a = new Set<Int>([1, 2])
+  /// a.Clear()
+  /// Console.WriteLine(a.Count)   // 0
+  /// ```
+  public function Clear()
+
+  /// An enumerator that goes over the values in insertion order and sees
+  /// the Set as it is at each step.
+  ///
+  /// - Returns: an enumerator over the values
+  ///
+  /// Remarks: `for` calls it for you.
+  public function GetEnumerator() IEnumerator<T>
+
+  /// The values in insertion order between braces.
+  ///
+  /// - Returns: the text, such as `{"Ana", "Bo"}`, or `{}` when empty
+  public override function ToString() String
+}

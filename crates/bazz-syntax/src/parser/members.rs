@@ -186,7 +186,8 @@ impl<'source> Parser<'source> {
         };
         let body = self.property_body(true);
         self.accessor_visibility(modifiers.visibility, false, &body, "the indexer");
-        if let PropertyBody::Accessors { get, set } = &body {
+        // A library indexer has no body: Rust runs it.
+        if let (PropertyBody::Accessors { get, set }, false) = (&body, self.library) {
             let auto = get
                 .iter()
                 .chain(set)

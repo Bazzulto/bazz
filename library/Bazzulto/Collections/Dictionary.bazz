@@ -1,0 +1,220 @@
+namespace Bazzulto.Collections
+
+/// A table from keys to values: each key is there at most once, with one
+/// value.
+///
+/// Remarks: A Dictionary finds a key without looking at every element: it
+/// asks the key for its `HashCode()` and compares with `Equals`, so a key
+/// is any value, and two keys are the same key when `Equals` says so.
+/// Objects of a class are the same key only when they are the same object,
+/// unless the class overrides `Equals` and `HashCode`. A key that is not
+/// equal to itself, a Float `NaN`, can be added but never found again.
+///
+/// It is an `IEnumerable<(TKey, TValue)>` in insertion order, the order in
+/// which the keys were first added: replacing the value of a key keeps its
+/// place, and removing a key and adding it again moves it to the end. A
+/// `for` loop sees the Dictionary as it is at each step: a key removed
+/// before the loop reaches it is not visited, and a key added during the
+/// loop is visited last. Shown as text, a Dictionary lists its pairs in
+/// insertion order between braces, `{"the": 2, "cat": 1}`, and an empty one
+/// shows as `{}`. Like every collection it is a class: two Dictionaries are
+/// equal only when they are the same object.
+///
+/// Example:
+/// ```bazz
+/// import Bazzulto.Collections
+///
+/// var ages = new Dictionary<String, Int>()
+/// ages["Ana"] = 31
+/// ages["Bo"] = 27
+///
+/// for name, age in ages {
+///   Console.WriteLine("{name} is {age}")   // Ana is 31, then Bo is 27
+/// }
+/// ```
+public class Dictionary<TKey, TValue> : IEnumerable<(TKey, TValue)> {
+  table: Object?
+
+  /// Makes an empty Dictionary.
+  public new()
+
+  /// How many keys the Dictionary holds.
+  ///
+  /// - Returns: the number of keys
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Collections
+  ///
+  /// var d = new Dictionary<String, Int>()
+  /// d["a"] = 1
+  /// Console.WriteLine(d.Count)   // 1
+  /// ```
+  public Count: Int { get; }
+
+  /// The value of a key, or a new value for it.
+  ///
+  /// - Parameter key: the key to read or set
+  /// - Returns: the value of `key`
+  /// - Throws KeyNotFoundError: when you read a key that is not there, with the message `the key <value> is not in the Dictionary`
+  ///
+  /// Remarks: `d[key] = value` sets the value, adding the key at the end when it is not there; a key that is there keeps its place. Use the indexer when a missing key is a mistake in the program, and `GetOrNull` or `GetOrDefault` when it is normal.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Collections
+  ///
+  /// var d = new Dictionary<String, Int>()
+  /// d["Ana"] = 31
+  /// Console.WriteLine(d["Ana"])   // 31
+  /// ```
+  public this[key: TKey]: TValue { get; set; }
+
+  /// Adds a key that is not there yet.
+  ///
+  /// - Parameter key: the key to add
+  /// - Parameter value: its value
+  /// - Throws ArgumentError: when the key is there, with the message `the key <value> is already in the Dictionary`
+  ///
+  /// Remarks: Use it when adding a key twice is a mistake; the indexer replaces instead.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Collections
+  ///
+  /// var d = new Dictionary<String, Int>()
+  /// d.Add("a", 1)
+  /// Console.WriteLine(d.Count)   // 1
+  /// ```
+  public function Add(key: TKey, value: TValue)
+
+  /// Removes a key and its value.
+  ///
+  /// - Parameter key: the key to remove
+  /// - Returns: whether the key was there
+  ///
+  /// Remarks: Adding the key again puts it at the end.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Collections
+  ///
+  /// var d = new Dictionary<String, Int>()
+  /// d["a"] = 1
+  /// Console.WriteLine(d.Remove("a"))   // true
+  /// Console.WriteLine(d.Remove("a"))   // false
+  /// ```
+  public function Remove(key: TKey) Bool
+
+  /// Whether a key is there.
+  ///
+  /// - Parameter key: the key to look for
+  /// - Returns: `true` when some key `Equals` it
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Collections
+  ///
+  /// var d = new Dictionary<String, Int>()
+  /// d["a"] = 1
+  /// Console.WriteLine(d.ContainsKey("a"))   // true
+  /// ```
+  public function ContainsKey(key: TKey) Bool
+
+  /// The value of a key, or `null` when it is not there.
+  ///
+  /// - Parameter key: the key to look for
+  /// - Returns: the value, or `null`
+  ///
+  /// Remarks: It cannot tell a missing key from a key whose value is `null`, in a Dictionary whose values are nullable: `ContainsKey` can.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Collections
+  ///
+  /// var d = new Dictionary<String, Int>()
+  /// Console.WriteLine(d.GetOrNull("a"))   // null
+  /// ```
+  public function GetOrNull(key: TKey) TValue?
+
+  /// The value of a key, or a fallback when it is not there.
+  ///
+  /// - Parameter key: the key to look for
+  /// - Parameter fallback: what to give when the key is not there
+  /// - Returns: the value, or `fallback`
+  ///
+  /// Remarks: The Dictionary does not change.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Collections
+  ///
+  /// var counts = new Dictionary<String, Int>()
+  /// for word in "the cat and the hat".Split(" ") {
+  ///   counts[word] = counts.GetOrDefault(word, 0) + 1
+  /// }
+  /// Console.WriteLine(counts)   // {"the": 2, "cat": 1, "and": 1, "hat": 1}
+  /// ```
+  public function GetOrDefault(key: TKey, fallback: TValue) TValue
+
+  /// The keys, as a new List.
+  ///
+  /// - Returns: a new List of the keys in insertion order
+  ///
+  /// Remarks: It makes a new List each time you read it, so changing that List changes nothing in the Dictionary.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Collections
+  ///
+  /// var d = new Dictionary<String, Int>()
+  /// d["b"] = 1
+  /// d["a"] = 2
+  /// Console.WriteLine(d.Keys)   // ["b", "a"]
+  /// ```
+  public Keys: List<TKey> { get; }
+
+  /// The values, as a new List.
+  ///
+  /// - Returns: a new List of the values, in the order of their keys
+  ///
+  /// Remarks: It makes a new List each time you read it.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Collections
+  ///
+  /// var d = new Dictionary<String, Int>()
+  /// d["b"] = 1
+  /// d["a"] = 2
+  /// Console.WriteLine(d.Values)   // [1, 2]
+  /// ```
+  public Values: List<TValue> { get; }
+
+  /// Removes every key.
+  ///
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Collections
+  ///
+  /// var d = new Dictionary<String, Int>()
+  /// d["a"] = 1
+  /// d.Clear()
+  /// Console.WriteLine(d.Count)   // 0
+  /// ```
+  public function Clear()
+
+  /// An enumerator over the pairs in insertion order that sees the
+  /// Dictionary as it is at each step.
+  ///
+  /// - Returns: an enumerator over `(key, value)` pairs
+  ///
+  /// Remarks: `for` calls it for you.
+  public function GetEnumerator() IEnumerator<(TKey, TValue)>
+
+  /// The pairs in insertion order between braces.
+  ///
+  /// - Returns: the text, such as `{"the": 2, "cat": 1}`, or `{}` when empty
+  public override function ToString() String
+}

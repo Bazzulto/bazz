@@ -179,3 +179,12 @@ pub(crate) fn empty(member: &str, collection: &str) -> Fault {
         format!("{member}() on an empty {collection}"),
     )
 }
+
+/// `Add` of a key a Dictionary has (spec chapter 14); `key` is shown as
+/// inside a List.
+pub(crate) fn key_added_twice(key: &str) -> Fault {
+    fault(
+        BuiltinError::Argument,
+        format!("the key {key} is already in the Dictionary"),
+    )
+}

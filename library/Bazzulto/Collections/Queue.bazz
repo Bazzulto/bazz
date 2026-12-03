@@ -1,0 +1,173 @@
+namespace Bazzulto.Collections
+
+/// Values taken out in the order they went in: first in, first out.
+///
+/// Remarks: A Queue is an `IEnumerable<T>` from the oldest value to the
+/// newest, the order in which `Dequeue` would take them. A `for` loop goes
+/// over a copy made when the loop starts, so you can `Enqueue` inside a
+/// loop over the same Queue, as a breadth-first search does, and the loop
+/// still ends: it visits only what was there when it began. Shown as text,
+/// a Queue is a List of its values in that order. Like every collection it
+/// is a class: two Queues are equal only when they are the same object.
+///
+/// Example:
+/// ```bazz
+/// import Bazzulto.Collections
+///
+/// var line = new Queue<String>()
+/// line.Enqueue("Ana")
+/// line.Enqueue("Bo")
+/// Console.WriteLine(line.Dequeue())   // Ana: the first in is the first out
+/// ```
+public class Queue<T> : IEnumerable<T> {
+  items: Object?
+
+  /// Makes an empty Queue.
+  public new()
+
+  /// Makes a Queue of the items, the first one oldest.
+  ///
+  /// - Parameter items: the values to add, in order
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Collections
+  ///
+  /// var line = new Queue<Int>([1, 2, 3])
+  /// Console.WriteLine(line.Peek())   // 1
+  /// ```
+  public new(items: IEnumerable<T>)
+
+  /// How many values the Queue holds.
+  ///
+  /// - Returns: the number of values
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Collections
+  ///
+  /// Console.WriteLine(new Queue<Int>([4, 5]).Count)   // 2
+  /// ```
+  public Count: Int { get; }
+
+  /// Adds a value as the newest.
+  ///
+  /// - Parameter item: the value to add
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Collections
+  ///
+  /// var line = new Queue<Int>()
+  /// line.Enqueue(7)
+  /// Console.WriteLine(line.Count)   // 1
+  /// ```
+  public function Enqueue(item: T)
+
+  /// Removes the oldest value and returns it.
+  ///
+  /// - Returns: the oldest value
+  /// - Throws NotFoundError: when the Queue is empty, with the message `Dequeue() on an empty Queue`
+  ///
+  /// Remarks: It is not marked `throws`: an empty Queue is a mistake in the program, like an index outside a List. Check `Count` first, or use `DequeueOrNull`.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Collections
+  ///
+  /// var line = new Queue<String>(["a", "b"])
+  /// Console.WriteLine(line.Dequeue())   // a
+  /// ```
+  public function Dequeue() T
+
+  /// The oldest value, left in place.
+  ///
+  /// - Returns: the oldest value
+  /// - Throws NotFoundError: when the Queue is empty, with the message `Peek() on an empty Queue`
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Collections
+  ///
+  /// var line = new Queue<String>(["a", "b"])
+  /// Console.WriteLine(line.Peek())    // a
+  /// Console.WriteLine(line.Count)     // 2
+  /// ```
+  public function Peek() T
+
+  /// As `Dequeue`, but `null` when the Queue is empty.
+  ///
+  /// - Returns: the oldest value, or `null`
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Collections
+  ///
+  /// var line = new Queue<Int>()
+  /// Console.WriteLine(line.DequeueOrNull())   // null
+  /// ```
+  public function DequeueOrNull() T?
+
+  /// As `Peek`, but `null` when the Queue is empty.
+  ///
+  /// - Returns: the oldest value, or `null`
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Collections
+  ///
+  /// var line = new Queue<Int>()
+  /// Console.WriteLine(line.PeekOrNull())   // null
+  /// ```
+  public function PeekOrNull() T?
+
+  /// Whether a value is in the Queue.
+  ///
+  /// - Parameter item: the value to look for
+  /// - Returns: `true` when some value `Equals` it
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Collections
+  ///
+  /// Console.WriteLine(new Queue<Int>([1, 2]).Contains(2))   // true
+  /// ```
+  public function Contains(item: T) Bool
+
+  /// The values, as a new List.
+  ///
+  /// - Returns: a new List, oldest first; changing it changes nothing in the Queue
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Collections
+  ///
+  /// Console.WriteLine(new Queue<Int>([1, 2, 3]).ToList())   // [1, 2, 3]
+  /// ```
+  public function ToList() List<T>
+
+  /// Removes every value.
+  ///
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Collections
+  ///
+  /// var line = new Queue<Int>([1, 2])
+  /// line.Clear()
+  /// Console.WriteLine(line.Count)   // 0
+  /// ```
+  public function Clear()
+
+  /// An enumerator over a copy of the values, oldest first.
+  ///
+  /// - Returns: an enumerator that goes over the values once
+  ///
+  /// Remarks: `for` calls it for you.
+  public function GetEnumerator() IEnumerator<T>
+
+  /// The values as a List shows them, oldest first.
+  ///
+  /// - Returns: the text, such as `[1, 2, 3]`
+  public override function ToString() String
+}
