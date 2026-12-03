@@ -144,3 +144,12 @@ fn a_function_that_returns_nothing_fits_a_callback_with_a_free_result() {
     assert_eq!(script_codes(&format!("{run}Run(() => 1)\n")), OK);
     assert_eq!(script_codes("function Make<U>() { }\nMake()\n"), ["E0046"]);
 }
+
+#[test]
+fn a_function_that_returns_nothing_answers_only_its_own_result_type() {
+    let two = "function Run<T, U>(f: () => U) { f() }\n";
+    assert_eq!(
+        script_codes(&format!("{two}Run(() => {{ Console.WriteLine(\"x\") }})\n")),
+        ["E0046"]
+    );
+}
