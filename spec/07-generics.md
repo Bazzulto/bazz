@@ -331,6 +331,37 @@ A type parameter can be made nullable like any type: `T?` is "a `T`, or
 `null`" ([chapter 3](03-types.md#null-and-nullable-types)). That is how
 `FirstOrNull()` on a `List<T>` returns a `T?`.
 
+## Type arguments while the program runs
+
+Every value made from a generic type keeps its type arguments while the
+program runs: a `List<Int>` knows it holds Ints, and a `Box<String>` that
+it holds Strings. This is how C# does it, and the opposite of Java, which
+forgets them. `typeof` reads them
+([chapter 8](08-anonymous-types-and-typeof.md)), and so does a type
+pattern ([chapter 5](05-statements-and-expressions.md#type-patterns)):
+
+```bazz
+function CountOf<T>(values: List<Object>) Int {
+  var count = 0
+  for v in values {
+    if v is T {
+      count += 1
+    }
+  }
+  return count
+}
+
+var values: List<Object> = [1, "a", [2], ["b"]]
+Console.WriteLine(CountOf<Int>(values))         // 1
+Console.WriteLine(CountOf<List<String>>(values)) // 1
+```
+
+`v is T` tests the type `T` stands for in that call, and
+`List<String>` matches only a List of Strings: a `List<Int>` is not a
+`List<String>`, nor a `List<Object>` ([chapter 3](03-types.md#when-a-value-does-not-fit)).
+A class derived from a generic base keeps the base's arguments too:
+with `class IntBox : Box<Int>`, an `IntBox` is a `Box<Int>`.
+
 ## Naming
 
 Type parameters are types, so they use PascalCase. A single parameter is

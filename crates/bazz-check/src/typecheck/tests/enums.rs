@@ -87,7 +87,7 @@ error[E0066]: `m` cannot be a pattern
 3 | var s = n switch { m => 1, _ => 2 }
   |                    ^ this is computed while the program runs
   |
-  = help: a pattern is a constant, an enum value such as `Color.Red`, or `_`; compare other values with `if`
+  = help: a pattern is a constant, an enum value such as `Color.Red`, a type such as `Circle c`, or `_`; compare other values with `if`
 "
     );
 }

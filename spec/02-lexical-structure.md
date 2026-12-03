@@ -263,11 +263,13 @@ static    struct    switch    this      throw     throws    true
 try       typeof    var       while
 ```
 
-Six more words are **contextual keywords**: `as` (in `import A.B as C`),
+Eight more words are **contextual keywords**: `as` (in `import A.B as C`),
 `where` (in a generic constraint, `where T : IComparable<T>`, see
 [chapter 7](07-generics.md)), `dynamic` (in `new dynamic {}`), `params`
-(before the last parameter, [chapter 4](04-declarations.md)), and `get`
-and `set` (the accessors of a property, [chapter 6](06-classes.md)). They
+(before the last parameter, [chapter 4](04-declarations.md)), `get`
+and `set` (the accessors of a property, [chapter 6](06-classes.md)), `is`
+(after a value, `shape is Circle c`) and `when` (the guard of a `switch`
+arm), both in [chapter 5](05-statements-and-expressions.md#type-patterns). They
 only mean something in that one place, so you can still use them as names
 elsewhere. Inside a `set`, `value` is the value being assigned: it is a
 parameter the compiler declares for you, not a keyword.

@@ -99,6 +99,7 @@ fn parse_file(source: &str, library: bool) -> (File, Vec<Diagnostic>) {
         position: 0,
         diagnostics: Vec::new(),
         recovering: false,
+        in_guard: false,
         docs,
         used_docs,
         library,
@@ -122,6 +123,10 @@ struct Parser<'source> {
     /// reached a `;` or `}` to start fresh from. While it is set,
     /// `syntax_error` stays quiet.
     recovering: bool,
+    /// Reading the guard of a `switch` arm, after `when`: a name followed
+    /// by `=>` there ends the guard instead of starting a lambda
+    /// (`switch.rs`, `guard`).
+    in_guard: bool,
     /// The doc comments of the file, and which ones a declaration took.
     docs: Vec<DocComment>,
     used_docs: Vec<bool>,
@@ -270,6 +275,19 @@ impl<'source> Parser<'source> {
         open: Token,
         close: TokenKind,
         mut element: impl FnMut(&mut Parser<'source>) -> T,
+    ) -> Vec<T> {
+        // Inside brackets, a `=>` is never the end of a guard.
+        let in_guard = std::mem::replace(&mut self.in_guard, false);
+        let elements = self.comma_list_inside(open, close, &mut element);
+        self.in_guard = in_guard;
+        elements
+    }
+
+    fn comma_list_inside<T>(
+        &mut self,
+        open: Token,
+        close: TokenKind,
+        element: &mut impl FnMut(&mut Parser<'source>) -> T,
     ) -> Vec<T> {
         let mut elements = Vec::new();
         // Inside `{ }` the lexer inserts `;` at line ends, so a multi-line

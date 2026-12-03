@@ -131,6 +131,10 @@ impl Checker<'_> {
             ExpressionKind::New { ty, arguments } => self.new_object(ty, arguments, span),
             ExpressionKind::Initializer { ty, fields } => self.initializer(ty, fields),
             ExpressionKind::Switch { subject, arms } => self.switch(subject, arms, expected),
+            ExpressionKind::Is { value, pattern } => {
+                self.is_test(value, pattern);
+                self.common.bool
+            }
             ExpressionKind::AnonymousObject(fields) => self.anonymous(fields),
             ExpressionKind::DynamicObject(fields) => {
                 self.anonymous(fields);

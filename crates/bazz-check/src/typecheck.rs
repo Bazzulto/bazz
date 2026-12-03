@@ -117,6 +117,7 @@ pub(crate) fn check_types(files: &[ParsedFile], context: &mut Context) {
             }
         }
     }
+    checker.context.program.supertypes = checker.tables.supertypes.clone();
 }
 
 /// The ids of the types every check needs, interned once.

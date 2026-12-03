@@ -266,27 +266,26 @@ impl<'a, 'i> Compiler<'a, 'i> {
                 let mut ends = Vec::new();
                 let mut exhaustive = false;
                 for arm in arms {
-                    let next = match &arm.pattern {
-                        Pattern::Discard(_) => None,
-                        Pattern::Value(pattern) => {
-                            self.emit(Op::GetLocal(subject));
-                            self.expression(pattern);
-                            self.emit(Op::Equals(span));
-                            Some(self.emit(Op::JumpIfFalse(0)))
-                        }
-                    };
+                    let mut misses: Vec<usize> = self
+                        .pattern_test(&arm.pattern, subject, span)
+                        .into_iter()
+                        .collect();
+                    if let Some(guard) = &arm.guard {
+                        self.expression(guard);
+                        misses.push(self.emit(Op::JumpIfFalse(0)));
+                    }
                     self.expression(&arm.value);
                     if self.coerces(ty) {
                         self.emit(Op::Coerce(ty));
                     }
                     ends.push(self.emit(Op::Jump(0)));
-                    match next {
-                        Some(next) => self.patch(next),
+                    if misses.is_empty() {
                         // `_` matches everything: no arm after it runs.
-                        None => {
-                            exhaustive = true;
-                            break;
-                        }
+                        exhaustive = true;
+                        break;
+                    }
+                    for miss in misses {
+                        self.patch(miss);
                     }
                 }
                 if !exhaustive {
@@ -295,6 +294,25 @@ impl<'a, 'i> Compiler<'a, 'i> {
                 }
                 for end in ends {
                     self.patch(end);
+                }
+                self.join(span);
+            }
+            // `value is pattern`: the test of a `switch` arm, giving a Bool.
+            ExpressionKind::Is { value, pattern } => {
+                self.expression(value);
+                let subject = self.temporary(1);
+                self.emit(Op::SetLocal(subject));
+                match self.pattern_test(pattern, subject, span) {
+                    Some(miss) => {
+                        self.emit(Op::Push(Value::Bool(true)));
+                        let end = self.emit(Op::Jump(0));
+                        self.patch(miss);
+                        self.emit(Op::Push(Value::Bool(false)));
+                        self.patch(end);
+                    }
+                    None => {
+                        self.emit(Op::Push(Value::Bool(true)));
+                    }
                 }
                 self.join(span);
             }
@@ -386,6 +404,47 @@ impl<'a, 'i> Compiler<'a, 'i> {
         // A field not set yet is reported at its name (spec chapter 10).
         self.set_at(name);
         self.emit(Op::Member(Box::new(info)));
+    }
+
+    /// Tests the value in slot `subject` against a pattern, and returns
+    /// the jump to patch to where the next arm starts when it does not
+    /// match; `None` for `_`, which always matches. A constant is compared
+    /// with `==`; a type pattern asks `Op::IsType`, and on a match stores
+    /// the value in its binding, as a `var` would (a struct is copied).
+    fn pattern_test(&mut self, pattern: &'a Pattern, subject: usize, span: Span) -> Option<usize> {
+        if let Pattern::Discard(_) = pattern {
+            return None;
+        }
+        self.emit(Op::GetLocal(subject));
+        match self.program.pattern_type(self.file(), pattern) {
+            Some(tested) => {
+                self.emit(Op::IsType(tested));
+                let miss = self.emit(Op::JumpIfFalse(0));
+                if let Pattern::Type {
+                    binding: Some(name),
+                    ..
+                } = pattern
+                {
+                    if let Some(symbol) = self.symbol_at(*name) {
+                        self.emit(Op::GetLocal(subject));
+                        let ty = self.program.symbol_types.get(&symbol).copied();
+                        if self.stores(ty) {
+                            self.emit(Op::Store(StoreAs::Declared(ty)));
+                        }
+                        self.define(symbol);
+                    }
+                }
+                Some(miss)
+            }
+            None => {
+                let Pattern::Value(constant) = pattern else {
+                    unreachable!("a type pattern always has a type")
+                };
+                self.expression(constant);
+                self.emit(Op::Equals(span));
+                Some(self.emit(Op::JumpIfFalse(0)))
+            }
+        }
     }
 
     /// `typeof x`: the type of the value while the program runs, or the

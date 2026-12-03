@@ -1,0 +1,42 @@
+// Broken on purpose: one mistake for each diagnostic of type patterns.
+class Shape {
+}
+
+class Circle : Shape {
+  public radius: Float = 1.0
+}
+
+struct Point {
+  public x: Int = 0
+}
+
+function Describe(shape: Shape, maybe: Shape?) String {
+  // E0082: a Shape is never a Point.
+  if shape is Point p {
+    return "a point"
+  }
+  // E0083: `Shape s` takes every Shape before `Circle c` can.
+  var a = shape switch {
+    Shape s => "a shape",
+    Circle c => "a circle"
+  }
+  // E0084: no arm takes a Shape that is not a Circle.
+  var b = shape switch {
+    Circle c => "a circle"
+  }
+  // E0084: no arm takes `null`.
+  var c = maybe switch {
+    Circle c => "a circle",
+    Shape => "a shape"
+  }
+  // E0085: `circle` has no value where the test is false.
+  if !(shape is Circle circle) {
+    return "{circle.radius}"
+  }
+  // E0086: `null` has an arm of its own.
+  var d = maybe switch {
+    Circle? round => "a circle",
+    _ => "other"
+  }
+  return a + b + c + d
+}

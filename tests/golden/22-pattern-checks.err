@@ -1,0 +1,47 @@
+error[E0082]: a Shape is never a Point
+  --> 22-pattern-checks.bazz:15:15
+   |
+15 |   if shape is Point p {
+   |               ^^^^^^^ this pattern can never match
+   |
+   = help: a type pattern tests what the value may be while the program runs: `Shape` itself, a class derived from it, or an interface
+
+error[E0083]: this arm can never run
+  --> 22-pattern-checks.bazz:21:5
+   |
+21 |     Circle c => "a circle"
+   |     ^^^^^^^^ `Shape s` on line 20 matches every value this arm matches
+   |
+   = help: the arms are tried in order: move this arm above the broader one, or remove it
+
+error[E0084]: this switch does not match every Shape
+  --> 22-pattern-checks.bazz:24:11
+   |
+24 |   var b = shape switch {
+   |           ^^^^^ a value no arm matches would throw a SwitchError here
+   |
+   = help: add `_ => ...` as the last arm, or an arm for `Shape` itself
+
+error[E0084]: this switch leaves out `null`
+  --> 22-pattern-checks.bazz:28:11
+   |
+28 |   var c = maybe switch {
+   |           ^^^^^ a value no arm matches would throw a SwitchError here
+   |
+   = help: add an arm for it: `null => ...`, or `_ => ...`
+
+error[E0085]: `circle` is read where `shape is Circle circle` may be false
+  --> 22-pattern-checks.bazz:34:14
+   |
+34 |     return "{circle.radius}"
+   |              ^^^^^^ `circle` has a value only where the test is true
+   |
+   = help: use `circle` where the test is true: in the block of `if shape is Circle circle { ... }`, or after `&&` in the same condition
+
+error[E0086]: a type pattern cannot be nullable: `Circle?`
+  --> 22-pattern-checks.bazz:38:5
+   |
+38 |     Circle? round => "a circle",
+   |     ^^^^^^^^^^^^^ `null` is never of any type, so this `?` changes nothing
+   |
+   = help: test `Circle`, and match `null` in an arm of its own: `null => ...`

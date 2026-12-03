@@ -92,7 +92,18 @@ impl<'source> Parser<'source> {
         let mut previous_level = None;
         // One report per chain is enough: `a < b < c < d` is one mistake.
         let mut chain_reported = false;
-        while let Some((operator, level)) = binary_operator(self.peek_kind()) {
+        loop {
+            // `is` is a contextual keyword (spec chapter 2) on the level of
+            // the comparisons: `shape is Circle c && c.Radius > 1` tests
+            // first, then joins with `&&`.
+            if self.at_word("is") && LEVEL_COMPARISON >= minimum {
+                left = self.is_test(left);
+                previous_level = Some(LEVEL_COMPARISON);
+                continue;
+            }
+            let Some((operator, level)) = binary_operator(self.peek_kind()) else {
+                break;
+            };
             if level < minimum {
                 break;
             }
@@ -114,6 +125,33 @@ impl<'source> Parser<'source> {
             previous_level = Some(level);
         }
         left
+    }
+
+    /// `value is pattern`: the pattern of a `switch` arm, without `_`,
+    /// which would always match, and without a guard.
+    fn is_test(&mut self, value: Expression) -> Expression {
+        self.advance();
+        let pattern = self.pattern();
+        if let Pattern::Discard(span) = pattern {
+            self.syntax_error(
+                Diagnostic::error(
+                    "E0050",
+                    "expected a type or a constant after `is`, found `_`",
+                    span,
+                    "`_` matches everything, so this test is always true",
+                )
+                .with_help(
+                    "test a type, such as `shape is Circle c`, or a constant, such as `count is 0`",
+                ),
+            );
+        }
+        Expression {
+            span: self.span_from(value.span),
+            kind: ExpressionKind::Is {
+                value: Box::new(value),
+                pattern: Box::new(pattern),
+            },
+        }
     }
 
     /// `a < b < c`: reported, then read as `(a < b) < c` so parsing goes on.
@@ -361,11 +399,11 @@ impl<'source> Parser<'source> {
                 }
                 ExpressionKind::Base
             }
-            TokenKind::Identifier if self.peek_at(1).kind == TokenKind::Arrow => {
+            TokenKind::Identifier if self.peek_at(1).kind == TokenKind::Arrow && !self.in_guard => {
                 return self.lambda();
             }
             TokenKind::Identifier => self.literal(ExpressionKind::Name),
-            TokenKind::LeftParen if self.starts_lambda() => return self.lambda(),
+            TokenKind::LeftParen if !self.in_guard && self.starts_lambda() => return self.lambda(),
             TokenKind::LeftParen => return self.parenthesized(),
             TokenKind::LeftBracket => {
                 let open = self.advance();

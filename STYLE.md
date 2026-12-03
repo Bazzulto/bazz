@@ -234,7 +234,7 @@ checks them, so the compiler and the spec agree from the first day.
 | E0063 | a number literal that does not fit the sized type it is used as | [3](spec/03-types.md) |
 | E0064 | a character literal that does not hold exactly one character, or is not closed on its line | [2](spec/02-lexical-structure.md) |
 | E0065 | `base.M()` where the base method `M` is abstract | [6](spec/06-classes.md) |
-| E0066 | a `switch` pattern that is not a constant, an enum value or `_` | [5](spec/05-statements-and-expressions.md) |
+| E0066 | a `switch` pattern that is not a constant, an enum value, a type or `_` (until type patterns, the types were left out of this list) | [5](spec/05-statements-and-expressions.md) |
 | E0067 | retired: an object initializer on a type that is not a struct (initializers work on classes too; a type `new T()` cannot make gets the error `new T()` gets) | [6](spec/06-classes.md) |
 | E0068 | an object initializer leaves a field or an auto property with no value: no initial value, not set by the constructor on every path, not listed | [6](spec/06-classes.md) |
 | E0069 | in a format template known at compile time: a placeholder with no argument, or a brace that is not a placeholder, `{{` or `}}` | [5](spec/05-statements-and-expressions.md) |
@@ -250,6 +250,11 @@ checks them, so the compiler and the spec agree from the first day.
 | E0079 | `break` or `continue` outside a loop, or in a lambda inside one | [5](spec/05-statements-and-expressions.md) |
 | E0080 | `defer` in the script, outside every function | [5](spec/05-statements-and-expressions.md) |
 | E0081 | a static method of an interface called through the interface, which has no body to run | [6](spec/06-classes.md) |
+| E0082 | a type pattern whose type a value of the tested type can never have, such as `Point` on a `Shape`, or `Float` on an `Int` | [5](spec/05-statements-and-expressions.md) |
+| E0083 | a `switch` arm that can never run: an earlier arm without `when` matches every value it matches | [5](spec/05-statements-and-expressions.md) |
+| E0084 | a `switch` with a type pattern that does not match every value: no `_` or arm for the subject's own type, or no `null` arm for a nullable subject | [5](spec/05-statements-and-expressions.md) |
+| E0085 | the variable a pattern binds, read where its `is` test may be false | [5](spec/05-statements-and-expressions.md) |
+| E0086 | a type pattern with `?`, such as `Circle? c` | [5](spec/05-statements-and-expressions.md) |
 | W0001 | a file's namespace does not match its folder | [11](spec/11-namespaces-and-visibility.md) |
 | W0002 | an import is never used | [11](spec/11-namespaces-and-visibility.md) |
 | W0003 | `internal` on a top-level declaration, where it is already the default | [11](spec/11-namespaces-and-visibility.md) |

@@ -96,6 +96,7 @@ impl Checker<'_> {
                 left,
                 right,
             } => self.compare(*operator, left, right),
+            ExpressionKind::Is { value, pattern } => self.is_test(value, pattern),
             _ => {
                 let bool = self.common.bool;
                 let ty = self.expression(condition, Some(bool));
@@ -160,6 +161,24 @@ impl Checker<'_> {
         match operator {
             BinaryOperator::Equal => (is_null, not_null),
             _ => (not_null, is_null),
+        }
+    }
+
+    /// What `value is pattern` tells about `value`, when it is a variable
+    /// that narrows: `x is null` that it is null when true and not null
+    /// when false; any other pattern that it is not null when true. A
+    /// type pattern does not change the variable's type: give the value a
+    /// name, `x is Circle c`, to use it as a Circle (spec chapter 5).
+    pub(crate) fn is_facts(&mut self, value: &Expression, is_null: bool) -> (Facts, Facts) {
+        let Some(symbol) = self.narrowable(value) else {
+            return (Vec::new(), Vec::new());
+        };
+        match is_null {
+            true => (
+                vec![(symbol, Nullness::Null)],
+                vec![(symbol, Nullness::NotNull)],
+            ),
+            false => (vec![(symbol, Nullness::NotNull)], Vec::new()),
         }
     }
 

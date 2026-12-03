@@ -163,6 +163,11 @@ pub struct Program {
     /// parameters, keyed by the site of the call: `Int` for
     /// `Describe(42)` with `function Describe<T>(value: T)`.
     pub type_arguments: HashMap<Site, Vec<TypeId>>,
+    /// The bases of each class and interface, with their type arguments in
+    /// terms of its own type parameters: `IComparable<T>` (phase C). A
+    /// type pattern asks it while the program runs: is a `Version` an
+    /// `IComparable<Version>`?
+    pub supertypes: HashMap<SymbolId, Vec<TypeId>>,
 }
 
 impl Program {
@@ -181,6 +186,7 @@ impl Program {
             overloads: HashMap::new(),
             constructor_calls: HashMap::new(),
             type_arguments: HashMap::new(),
+            supertypes: HashMap::new(),
         };
         for name in crate::typecheck::library_type_names() {
             let id = program.add(builtin(name, SymbolKind::BuiltinType));
@@ -274,6 +280,24 @@ impl Program {
     }
 
     /// The class, struct, interface or enum data of a symbol, if it is one.
+    /// The type a pattern tests, when it is a type pattern: one the
+    /// parser knew (`Circle c`, `List<Int>`), or a bare name that phase B
+    /// found to be a type (`Circle`), recorded under its span (spec
+    /// chapter 5, "Type patterns"). `None` for `_` and for a value.
+    pub fn pattern_type(
+        &self,
+        file: FileId,
+        pattern: &bazz_syntax::ast::Pattern,
+    ) -> Option<TypeId> {
+        use bazz_syntax::ast::Pattern;
+        let span = match pattern {
+            Pattern::Discard(_) => return None,
+            Pattern::Value(value) => value.span,
+            Pattern::Type { ty, .. } => ty.span,
+        };
+        self.written_types.get(&(file, span)).copied()
+    }
+
     pub fn class_info(&self, id: SymbolId) -> Option<&ClassInfo> {
         match &self.symbol(id).kind {
             SymbolKind::Class(info) | SymbolKind::Interface(info) | SymbolKind::Enum(info) => {

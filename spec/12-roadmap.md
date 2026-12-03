@@ -81,7 +81,9 @@ The implementation grows in this order:
    run` compiles to bytecode and runs it.
 3. A native AArch64 backend.
 4. Self-hosting: Bazz compiled by a compiler written in Bazz, once the
-   language is stable.
+   language is stable. A compiler walks trees of nodes of many kinds;
+   [type patterns](05-statements-and-expressions.md#type-patterns) are
+   how Bazz code tells them apart.
 
 Next to the compiler, `bazz doc` is built: it turns doc comments into
 pages, for your programs and for the library, and checks that their

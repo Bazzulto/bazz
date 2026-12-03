@@ -269,11 +269,16 @@ impl<'a> Names<'a> {
             ExpressionKind::Switch { subject, arms } => {
                 self.expression(subject);
                 for arm in arms {
-                    if let Pattern::Value(pattern) = &arm.pattern {
-                        self.expression(pattern);
+                    self.pattern(&arm.pattern);
+                    if let Some(guard) = &arm.guard {
+                        self.expression(guard);
                     }
                     self.expression(&arm.value);
                 }
+            }
+            ExpressionKind::Is { value, pattern } => {
+                self.expression(value);
+                self.pattern(pattern);
             }
             ExpressionKind::Integer(_)
             | ExpressionKind::Float(_)
@@ -284,6 +289,18 @@ impl<'a> Names<'a> {
             | ExpressionKind::Base
             | ExpressionKind::TypeName(_)
             | ExpressionKind::Error => {}
+        }
+    }
+
+    /// A pattern's binding is declared where it is; a constant is used.
+    fn pattern(&mut self, pattern: &'a Pattern) {
+        match pattern {
+            Pattern::Value(value) => self.expression(value),
+            Pattern::Type {
+                binding: Some(name),
+                ..
+            } => self.declared.push(*name),
+            Pattern::Type { binding: None, .. } | Pattern::Discard(_) => {}
         }
     }
 }

@@ -45,7 +45,7 @@ impl Checker<'_> {
     /// `numbers` allows the Int to Float conversion. Inside a tuple it is
     /// off: converting a number in place inside a tuple is not a
     /// conversion the spec makes.
-    fn fits_with(&mut self, value: TypeId, expected: TypeId, numbers: bool) -> bool {
+    pub(crate) fn fits_with(&mut self, value: TypeId, expected: TypeId, numbers: bool) -> bool {
         if value == expected {
             return true;
         }

@@ -58,10 +58,14 @@ impl<'source> Parser<'source> {
         }
     }
 
-    /// arm = pattern "=>" expression
+    /// arm = pattern [ "when" expression ] "=>" expression
     fn arm(&mut self) -> SwitchArm {
         let start = self.peek().span;
         let pattern = self.pattern();
+        let guard = self.at_word("when").then(|| {
+            self.advance();
+            self.guard()
+        });
         let value = if self.eat(TokenKind::Arrow).is_some() {
             self.expression()
         } else {
@@ -73,17 +77,35 @@ impl<'source> Parser<'source> {
         };
         SwitchArm {
             pattern,
+            guard,
             value,
             span: self.span_from(start),
         }
     }
 
-    /// pattern = "_" | [ "-" ] literal | name { "." name }
+    /// The condition after `when`. It ends at the `=>` of the arm, so a
+    /// name right before that `=>` is a name, not a lambda: in
+    /// `when ready => 1`, `ready => 1` would otherwise read as one. Inside
+    /// brackets a lambda is a lambda again (`comma_list` resets the flag):
+    /// `when xs.Any(x => x > 0) => ...` works.
+    fn guard(&mut self) -> Expression {
+        let outer = std::mem::replace(&mut self.in_guard, true);
+        let guard = self.expression();
+        self.in_guard = outer;
+        guard
+    }
+
+    /// pattern = "_" | [ "-" ] literal | type [ name ]
     ///
     /// A pattern is not a full expression: `x => ...` would read as a
-    /// lambda. So it is read by hand, and only what v1 patterns can be: a
-    /// literal, a name or a dotted name such as `Color.Red`, or `_`.
-    fn pattern(&mut self) -> Pattern {
+    /// lambda. So it is read by hand: a literal, `_`, or something that
+    /// starts with a name. That last one is read as a type, because a
+    /// type is the longest thing it can be: `Color.Red` reads as a path
+    /// like `Shapes.Circle`, and `List<Int>`, `Circle?` and `Circle c`
+    /// can only be types. A bare path stays a `Pattern::Value`, since the
+    /// parser cannot tell the type `Circle` from the constant `MAX`;
+    /// phase B decides (spec chapter 5, "Type patterns").
+    pub(super) fn pattern(&mut self) -> Pattern {
         let token = self.peek();
         if token.kind == TokenKind::Identifier && token.span.text(self.source) == "_" {
             self.advance();
@@ -91,23 +113,21 @@ impl<'source> Parser<'source> {
         }
         let value = match token.kind {
             TokenKind::Identifier => {
-                let path = self.path("a pattern");
-                let mut segments = path.segments.into_iter();
-                let first = segments.next().expect("a path has a name");
-                let mut value = Expression {
-                    kind: ExpressionKind::Name,
-                    span: first,
-                };
-                for name in segments {
-                    value = Expression {
-                        span: value.span.merge(name),
-                        kind: ExpressionKind::Member {
-                            object: Box::new(value),
-                            name,
+                let ty = self.ty();
+                let binding = (self.at(TokenKind::Identifier) && !self.at_word("when"))
+                    .then(|| self.advance().span);
+                return match (ty.kind, binding) {
+                    (TypeKind::Named { path, arguments }, None) if arguments.is_empty() => {
+                        Pattern::Value(path_expression(path))
+                    }
+                    (kind, binding) => Pattern::Type {
+                        ty: Type {
+                            kind,
+                            span: ty.span,
                         },
-                    };
-                }
-                value
+                        binding,
+                    },
+                };
             }
             TokenKind::Minus
             | TokenKind::Integer
@@ -123,11 +143,31 @@ impl<'source> Parser<'source> {
                         token.span,
                         "expected a pattern",
                     )
-                    .with_help("a pattern is a constant, an enum value such as `Color.Red`, or `_` for anything else"),
+                    .with_help("a pattern is a constant, an enum value such as `Color.Red`, a type such as `Circle c`, or `_` for anything else"),
                 );
                 self.error_expression()
             }
         };
         Pattern::Value(value)
     }
+}
+
+/// `Color.Red` as an expression: a name, then a member for each dot.
+fn path_expression(path: Path) -> Expression {
+    let mut segments = path.segments.into_iter();
+    let first = segments.next().expect("a path has a name");
+    let mut value = Expression {
+        kind: ExpressionKind::Name,
+        span: first,
+    };
+    for name in segments {
+        value = Expression {
+            span: value.span.merge(name),
+            kind: ExpressionKind::Member {
+                object: Box::new(value),
+                name,
+            },
+        };
+    }
+    value
 }

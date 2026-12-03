@@ -544,6 +544,13 @@ pub enum ExpressionKind {
     /// threw, as a result `(T, Error)` (spec chapter 9). It reaches as far
     /// right as an expression goes, so `try a / b` is `try (a / b)`.
     Try(Box<Expression>),
+    /// `shape is Circle c`: does the value match the pattern? A Bool. A
+    /// binding in the pattern is a new variable (spec chapter 5, "Type
+    /// patterns").
+    Is {
+        value: Box<Expression>,
+        pattern: Box<Pattern>,
+    },
     /// `color switch { Color.Red => "r", _ => "?" }`.
     Switch {
         subject: Box<Expression>,
@@ -568,10 +575,12 @@ pub enum LambdaBody {
     Block(Block),
 }
 
-/// `Color.Red => "red"`: one arm of a `switch` expression.
+/// `Color.Red => "red"`: one arm of a `switch` expression, with its
+/// guard when it has one: `Circle c when c.Radius > 1 => "big"`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SwitchArm {
     pub pattern: Pattern,
+    pub guard: Option<Expression>,
     pub value: Expression,
     pub span: Span,
 }
@@ -584,7 +593,16 @@ pub enum Pattern {
     /// A constant or an enum value: `3`, `"yes"`, `MAX`, `Color.Red`. The
     /// parser reads only names, dots and literals here; whether the value
     /// is a constant is the checker's question.
+    ///
+    /// A bare name that names a type, `Circle`, is read here too: the
+    /// parser cannot tell `Circle` from the constant `MAX`. Phase B looks
+    /// the name up and, when it is a type, records the type under the
+    /// span of the expression (`Program::pattern_type`).
     Value(Expression),
+    /// A type the parser knows is one, because it has type arguments, a
+    /// `?` or a binding after it: `List<Int>`, `Circle?`, `Circle c`. The
+    /// binding is the name of the new variable.
+    Type { ty: Type, binding: Option<Span> },
 }
 
 /// `name = "Ana"` inside `new { ... }`.

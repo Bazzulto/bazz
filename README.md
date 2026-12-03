@@ -88,6 +88,21 @@ function ReadAll<T>(lines: List<String>) List<T> throws where T : IParsable<T> {
 Console.WriteLine(ReadAll<Int>(["80", "443"]))   // [80, 443]
 ```
 
+Code that walks a tree, like a compiler, asks what each node is with
+type patterns:
+
+```bazz
+function Eval(e: Expr) Int {
+  return e switch {
+    Num n => n.value,
+    Add a => Eval(a.left) + Eval(a.right),
+    Mul m when m.left is Num zero && zero.value == 0 => 0,
+    Mul m => Eval(m.left) * Eval(m.right),
+    _ => 0
+  }
+}
+```
+
 ## Status
 
 The language is designed (read the [spec](spec/README.md)), and programs

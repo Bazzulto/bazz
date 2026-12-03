@@ -1,0 +1,108 @@
+// A small calculator that walks an expression tree with type patterns:
+// the kind of code a compiler is made of. Each kind of node is a class;
+// `switch` and `is` tell them apart while the program runs.
+abstract class Expr {
+}
+
+class Num : Expr {
+  public readonly value: Int
+  public new(value: Int) { this.value = value }
+}
+
+class Var : Expr {
+  public readonly name: String
+  public new(name: String) { this.name = name }
+}
+
+class Neg : Expr {
+  public readonly operand: Expr
+  public new(operand: Expr) { this.operand = operand }
+}
+
+class Binary : Expr {
+  public readonly operator: Char
+  public readonly left: Expr
+  public readonly right: Expr
+  public new(operator: Char, left: Expr, right: Expr) {
+    this.operator = operator
+    this.left = left
+    this.right = right
+  }
+}
+
+// The text of a node: every kind has an arm, and `_` takes a kind
+// added later.
+function Show(e: Expr) String {
+  return e switch {
+    Num n => "{n.value}",
+    Var v => v.name,
+    Neg n => "-{Show(n.operand)}",
+    Binary b => "({Show(b.left)} {b.operator} {Show(b.right)})",
+    _ => "?"
+  }
+}
+
+function Eval(e: Expr, x: Int) Int {
+  return e switch {
+    Num n => n.value,
+    Var => x,
+    Neg n => -Eval(n.operand, x),
+    Binary b when b.operator == '+' => Eval(b.left, x) + Eval(b.right, x),
+    Binary b when b.operator == '*' => Eval(b.left, x) * Eval(b.right, x),
+    Binary b => Eval(b.left, x) - Eval(b.right, x),
+    _ => 0
+  }
+}
+
+// `is` with a binding, joined by `&&`: the variable of each test is
+// usable in the tests after it and in the block.
+function IsZero(e: Expr) Bool {
+  return e is Num n && n.value == 0
+}
+
+function Simplify(e: Expr) Expr {
+  if e is Binary b {
+    var left = Simplify(b.left)
+    var right = Simplify(b.right)
+    if b.operator == '*' && (IsZero(left) || IsZero(right)) {
+      return new Num(0)
+    }
+    if b.operator == '+' && IsZero(left) {
+      return right
+    }
+    if left is Num l && right is Num r {
+      return new Num(Eval(new Binary(b.operator, l, r), 0))
+    }
+    return new Binary(b.operator, left, right)
+  }
+  if e is Neg n && n.operand is Neg inner {
+    return Simplify(inner.operand)
+  }
+  return e
+}
+
+var tree = new Binary('+',
+  new Binary('*', new Num(0), new Var("x")),
+  new Binary('-', new Neg(new Neg(new Var("x"))), new Binary('+', new Num(2), new Num(3))))
+Console.WriteLine(Show(tree))
+Console.WriteLine(Eval(tree, 10))
+var simple = Simplify(tree)
+Console.WriteLine(Show(simple))
+Console.WriteLine(Eval(simple, 10))
+
+// From Object, any value can be tested: numbers, Strings, Lists with
+// their type arguments, nodes, and `null` in an arm of its own.
+var mixed: List<Object?> = [7, "seven", [7], ["seven"], new Var("y"), null, 7.5]
+for item in mixed {
+  var kind = item switch {
+    Int i when i > 5 => "a big Int",
+    Int => "an Int",
+    String s => "a String of {s.Length}",
+    List<Int> => "a List<Int>",
+    List<String> => "a List<String>",
+    Expr node => "the node {Show(node)}",
+    null => "null",
+    _ => "something else"
+  }
+  Console.WriteLine(kind)
+}
