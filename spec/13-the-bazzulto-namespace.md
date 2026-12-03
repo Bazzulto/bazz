@@ -285,15 +285,73 @@ The value `typeof` gives ([chapter 8](08-anonymous-types-and-typeof.md)).
 
 ### Console
 
-A class with only static functions: the text the program shows.
+A class with only static functions: the text the program shows, and the
+text it reads from the person in front of it.
+
+Every program starts with three **standard streams**, set up by whoever
+started it: the **standard input**, what the person types or what a pipe
+sends in; the **standard output**, for the program's results; and the
+**standard error**, for messages about problems. A terminal shows both
+outputs, but a shell can send them to different places:
+`bazz run tool.bazz > out.txt` keeps the results in the file and still
+shows the errors.
 
 | Member | Signature | What it does |
 |--------|-----------|--------------|
-| `WriteLine` | `static WriteLine(value: Object?)` | prints the value's text, then a newline |
-| `Write` | `static Write(value: Object?)` | prints the value's text, with no newline |
+| `WriteLine` | `static WriteLine(value: Object?)` | prints the value's text on the standard output, then a newline |
+| `Write` | `static Write(value: Object?)` | prints the value's text on the standard output, with no newline |
+| `WriteErrorLine` | `static WriteErrorLine(value: Object?)` | prints the value's text on the standard error, then a newline |
+| `WriteError` | `static WriteError(value: Object?)` | prints the value's text on the standard error, with no newline |
+| `ReadLine` | `static ReadLine() String?` | the next line of the standard input, without its line ending; `null` at the end of the input |
 
-The parameter is an `Object?`, so any value can be printed, `null`
-included: it prints as `null` ([chapter 3](03-types.md#checking-for-null)).
+The parameter of the writes is an `Object?`, so any value can be
+printed, `null` included: it prints as `null`
+([chapter 3](03-types.md#checking-for-null)).
+
+Why `Console.WriteErrorLine`, and not .NET's `Console.Error.WriteLine`? In
+.NET, `Console.Error` is an object, a `TextWriter`, and Bazz has no such
+type yet: streams come later
+([chapter 12](12-roadmap.md#more-of-the-library)). Every member of
+`Console` is a static function, so writing to the standard error is one
+more. And `Console.Error` would read as the class `Error`, which is
+something else.
+
+Before it writes on the standard error, and before `ReadLine` waits for
+input, the program writes out what it printed on the standard output and
+has not shown yet. So a prompt printed with `Console.Write("name? ")`
+shows before the program waits, and a terminal shows the two outputs in
+the order the program wrote them, as it does for an uncaught exception
+([chapter 10](10-exceptions.md#uncaught-exceptions)).
+
+```bazz
+Console.Write("name? ")
+var name = Console.ReadLine()
+if name == null {
+  Console.WriteErrorLine("no name given")
+  Environment.ExitCode = 1
+} else {
+  Console.WriteLine("hello, {name}")
+}
+```
+
+`ReadLine` reads up to the next `"
+"`, and drops it, with a `""` just
+before it, as `File.ReadAllLines` does
+([chapter 16](16-files-and-the-environment.md#text-and-lines)). The last
+line of the input is returned even when no `"
+"` ends it. When nothing
+is left, because the person pressed Ctrl-D or a piped file is over, it
+returns `null`, and returns `null` again on every later call. A byte that
+is not part of valid UTF-8 text reads as the character U+FFFD, `�`: input
+typed by a person must not stop the program.
+
+None of these members is marked `throws`, as `WriteLine` never was. A
+standard stream that the system cannot read or write is broken, not
+missing; a program cannot do anything useful about it, and marking every
+`ReadLine` would make every interactive program a `try`. When the
+standard input cannot be read, `ReadLine` throws an `IOError`
+([chapter 16](16-files-and-the-environment.md#what-can-fail)), which can
+still be caught; the end of the input is not a failure, it is `null`.
 
 ### Debug
 
