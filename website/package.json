@@ -1,0 +1,19 @@
+{
+  "name": "bazz-website",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "sync": "node scripts/sync.mjs",
+    "dev": "npm run sync && astro dev",
+    "build": "npm run sync && astro build",
+    "preview": "astro preview",
+    "astro": "astro"
+  },
+  "dependencies": {
+    "@astrojs/starlight": "^0.43.2",
+    "astro": "^7.4.14",
+    "astro-mermaid": "^2.2.1",
+    "mermaid": "^12.4.1",
+    "starlight-links-validator": "^0.27.1"
+  }
+}
