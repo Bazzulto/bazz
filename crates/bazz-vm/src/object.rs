@@ -81,6 +81,8 @@ pub enum Object {
     /// made it read and write the same variable, even after that code has
     /// returned: the `n` of `MakeCounter` in tests/golden/07-lambdas.bazz.
     Cell(Value),
+    /// What a class of the library keeps in Rust (`state.rs`).
+    State(crate::state::State),
 }
 
 impl Object {
@@ -104,6 +106,7 @@ impl Object {
                 captures.iter().chain(this.iter()).for_each(value)
             }
             Object::Cell(inner) => value(inner),
+            Object::State(state) => state.trace(found),
             Object::Bound { receiver, .. } => value(receiver),
             Object::Native { receiver, .. } => receiver.iter().for_each(value),
         }

@@ -99,8 +99,9 @@ fn written_types_are_lowered_with_their_classes() {
     let program = &result.program;
     let mut written: Vec<String> = program
         .written_types
-        .values()
-        .map(|&id| program.types.display(id, program))
+        .iter()
+        .filter(|((file, _), _)| *file == 0)
+        .map(|(_, &id)| program.types.display(id, program))
         .collect();
     written.sort();
     assert_eq!(

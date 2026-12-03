@@ -245,6 +245,10 @@ impl Checker<'_> {
         class: &ast::Class,
         constructor: Option<&ast::Constructor>,
     ) {
+        // Rust builds the classes of the library, base included.
+        if self.files[self.file].library {
+            return;
+        }
         let Some(symbol) = self.symbol_at(class.name) else {
             return;
         };

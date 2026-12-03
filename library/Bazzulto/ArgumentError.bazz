@@ -1,0 +1,27 @@
+namespace Bazzulto
+
+/// The Error the library throws when a member is given an argument it does not accept.
+///
+/// Remarks: It means the program has a mistake, such as a key added to a
+/// Dictionary twice or a minimum above its maximum, not that its input is
+/// bad. Like every class of the library derived from Error, it has the
+/// members of Error; catch it by name to handle only this failure.
+///
+/// Example:
+/// ```bazz
+/// try {
+///   Debug.Assert(true, "fine")
+///   throw new ArgumentError("the minimum 5 is greater than the maximum 2")
+/// } catch (e: ArgumentError) {
+///   Console.WriteLine(e.Message)   // the minimum 5 is greater than the maximum 2
+/// }
+/// ```
+public class ArgumentError : Error {
+  /// Makes an ArgumentError with a message, as the library does.
+  ///
+  /// - Parameter message: what went wrong
+  ///
+  /// Remarks: You can throw one yourself when your code meets the same
+  /// kind of failure, so callers catch it with the library's.
+  public new(message: String)
+}

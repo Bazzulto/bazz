@@ -69,6 +69,7 @@ pub const SOURCES: &[(&str, &str)] = declaration_files![
     "Type",
     "Console",
     "Debug",
+    "ArgumentError",
     "AssertionError",
     "ConversionError",
     "DivideByZeroError",
@@ -82,6 +83,22 @@ pub const SOURCES: &[(&str, &str)] = declaration_files![
     "IEnumerator",
     "IParsable",
 ];
+
+/// The declaration files of the types that are real classes, structs and
+/// enums of the program, as if you had written them in a file of your
+/// own: the collections, `Math`, `Random`, the time types, `Bazzulto.IO`
+/// and `Bazzulto.Text`. Each member has no body, as in the files above,
+/// and bazz-vm runs it in Rust, bound by its key. The names include the
+/// folder of the namespace: `Collections/Stack`.
+///
+/// Why two lists? The first list holds the types the language itself needs
+/// (literals and operators make an `Int` or a `List`), which have a `Type`
+/// of their own in the checker. The classes of this list need nothing of
+/// the sort: the checker reads them with the same phases as your files,
+/// so generics, structs, inheritance and `import` work for them as they
+/// do for yours. `check` adds them to every program.
+pub const PROGRAM_SOURCES: &[(&str, &str)] =
+    declaration_files!["Collections/SnapshotEnumerator", "Collections/Stack",];
 
 /// Other names of three library types (spec chapter 3, "Sized numbers"):
 /// `Int64` is `Int`, `Float64` is `Float`, `UInt8` is `Byte`. A name is not
@@ -97,6 +114,46 @@ const TEST_ENUMS: (&str, &str) = (
     "namespace Bazzulto\n\npublic open enum TestOpenKind { First, Second }\n\npublic enum TestClosedSide { Left, Right }\n",
 );
 
+/// A program declaration file, parsed.
+pub fn program_files() -> &'static [LibraryFile] {
+    static FILES: OnceLock<Vec<LibraryFile>> = OnceLock::new();
+    FILES.get_or_init(|| parse_all(PROGRAM_SOURCES.iter()))
+}
+
+/// Every file of both lists, for the pages of `bazz doc` and for the
+/// tests that check the binding.
+pub fn all_files() -> impl Iterator<Item = &'static LibraryFile> {
+    files().iter().chain(program_files())
+}
+
+/// Every type of both lists, in order.
+pub fn all_declarations() -> impl Iterator<Item = Declared> {
+    all_files().flat_map(|file| {
+        file.file
+            .items
+            .iter()
+            .filter(|item| !matches!(item, Item::Statement(_) | Item::Function(_)))
+            .map(move |item| Declared { file, item })
+    })
+}
+
+fn parse_all<'a>(
+    sources: impl Iterator<Item = &'a (&'static str, &'static str)>,
+) -> Vec<LibraryFile> {
+    sources
+        .map(|&(path, source)| {
+            let (file, diagnostics) = parse_library(source);
+            if let Some(first) = diagnostics.first() {
+                panic!(
+                    "the library declaration file {path} has a mistake:\n{}",
+                    first.render(path, source)
+                );
+            }
+            LibraryFile { path, source, file }
+        })
+        .collect()
+}
+
 /// Every declaration file, parsed the first time it is asked for.
 pub fn files() -> &'static [LibraryFile] {
     static FILES: OnceLock<Vec<LibraryFile>> = OnceLock::new();
@@ -104,18 +161,7 @@ pub fn files() -> &'static [LibraryFile] {
         let sources = SOURCES.iter();
         #[cfg(test)]
         let sources = sources.chain(std::iter::once(&TEST_ENUMS));
-        sources
-            .map(|&(path, source)| {
-                let (file, diagnostics) = parse_library(source);
-                if let Some(first) = diagnostics.first() {
-                    panic!(
-                        "the library declaration file {path} has a mistake:\n{}",
-                        first.render(path, source)
-                    );
-                }
-                LibraryFile { path, source, file }
-            })
-            .collect()
+        parse_all(sources)
     })
 }
 
@@ -228,11 +274,15 @@ pub fn member_name(source: &'static str, member: &'static Member) -> &'static st
 /// its tests check that the two lists agree.
 pub fn member_keys() -> Vec<String> {
     let mut keys = Vec::new();
-    for declared in declarations() {
+    for declared in all_declarations() {
         let Item::Class(class) = declared.item else {
             continue;
         };
-        for member in &class.members {
+        for member in class
+            .members
+            .iter()
+            .filter(|member| !matches!(member, Member::Field(_)))
+        {
             let key = format!(
                 "{}.{}",
                 declared.name(),

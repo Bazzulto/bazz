@@ -500,6 +500,10 @@ impl<'a> Machine<'a> {
         this: Option<Value>,
         arguments: Vec<Value>,
     ) -> Run<Value> {
+        if self.index.natives.contains(&symbol) {
+            let reply = self.native_member(symbol, this, arguments)?;
+            return self.wait(reply);
+        }
         let unit = self.function_unit(symbol);
         self.run_unit(unit, this, arguments)
     }
@@ -534,6 +538,15 @@ impl<'a> Machine<'a> {
     /// What calling a function value runs.
     pub(crate) fn callee(&self, callee: Value) -> Callee {
         let handle = match callee {
+            Value::Function(symbol) if self.index.natives.contains(&symbol) => {
+                let member = self.program.symbol(symbol);
+                return Callee::Native {
+                    owner: member.parent,
+                    receiver: None,
+                    name: member.name.clone(),
+                    result: self.common.object,
+                };
+            }
             Value::Function(symbol) => {
                 return Callee::Unit {
                     unit: self.function_unit(symbol),
@@ -554,12 +567,24 @@ impl<'a> Machine<'a> {
                 types: types.clone(),
                 closure: Some(handle),
             },
-            &Object::Bound { receiver, method } => Callee::Unit {
-                unit: self.function_unit(self.dispatch(receiver, method)),
-                this: Some(receiver),
-                types: Vec::new(),
-                closure: None,
-            },
+            &Object::Bound { receiver, method } => {
+                let method = self.dispatch(receiver, method);
+                if self.index.natives.contains(&method) {
+                    let member = self.program.symbol(method);
+                    return Callee::Native {
+                        owner: member.parent,
+                        receiver: Some(receiver),
+                        name: member.name.clone(),
+                        result: self.common.object,
+                    };
+                }
+                Callee::Unit {
+                    unit: self.function_unit(method),
+                    this: Some(receiver),
+                    types: Vec::new(),
+                    closure: None,
+                }
+            }
             Object::Native {
                 owner,
                 receiver,

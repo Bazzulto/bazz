@@ -135,7 +135,7 @@ pub fn check(build: &Build, project: ProjectId) -> Result<Checked, String> {
     let mut added = Vec::new();
     let mut owners: HashMap<String, (ProjectId, usize)> = HashMap::new();
     let mut no_namespace = HashSet::new();
-    for (file, parsed) in result.files.iter().enumerate() {
+    for (file, parsed) in result.files.iter().enumerate().filter(|(_, p)| !p.library) {
         let owner = program.projects[file];
         let project = &build.projects[owner];
         let Some(namespace) = &parsed.ast.namespace else {

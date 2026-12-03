@@ -171,3 +171,11 @@ pub(crate) fn unset_field(name: &str) -> Fault {
         format!("`{name}` is read before it is set"),
     )
 }
+
+/// `Pop()`, `Peek()`, `Dequeue()` on an empty Queue or Stack (spec chapter 14).
+pub(crate) fn empty(member: &str, collection: &str) -> Fault {
+    fault(
+        BuiltinError::NotFound,
+        format!("{member}() on an empty {collection}"),
+    )
+}

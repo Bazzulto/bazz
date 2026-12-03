@@ -512,7 +512,9 @@ codec_struct!(Index {
     properties,
     constants,
     enums,
-    named_types
+    named_types,
+    natives,
+    native_classes
 });
 
 codec_struct!(Common {

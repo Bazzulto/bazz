@@ -181,6 +181,7 @@ impl Number {
 /// from `Error` directly, so `catch (e: Error)` catches them all.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum BuiltinError {
+    Argument,
     Assertion,
     Conversion,
     DivideByZero,
@@ -194,7 +195,8 @@ pub enum BuiltinError {
 
 impl BuiltinError {
     /// Every built-in exception class, with its name.
-    pub const ALL: [(BuiltinError, &'static str); 9] = [
+    pub const ALL: [(BuiltinError, &'static str); 10] = [
+        (BuiltinError::Argument, "ArgumentError"),
         (BuiltinError::Assertion, "AssertionError"),
         (BuiltinError::Conversion, "ConversionError"),
         (BuiltinError::DivideByZero, "DivideByZeroError"),

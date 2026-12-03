@@ -325,8 +325,15 @@ fn run_program(result: &mut CheckResult, names: &[String], options: Options) -> 
 /// with a blank line between two of them. Returns the result and the name
 /// to print for each file.
 fn check_program(arguments: &[&str]) -> Result<(CheckResult, Vec<String>), String> {
-    let (files, shown_names) = read_program(arguments)?;
+    let (files, mut shown_names) = read_program(arguments)?;
     let result = check(&files);
+    // The library's own files come after the program's; a diagnostic in one
+    // would be a bug of `bazz`, and this at least says where.
+    shown_names.extend(
+        result.files[files.len()..]
+            .iter()
+            .map(|file| file.path.clone()),
+    );
     let rendered: Vec<String> = result
         .diagnostics
         .iter()

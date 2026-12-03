@@ -39,6 +39,7 @@ pub mod object;
 pub mod value;
 
 mod stack;
+mod state;
 mod vm;
 
 pub use vm::{

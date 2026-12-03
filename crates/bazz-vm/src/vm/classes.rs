@@ -106,6 +106,12 @@ pub(crate) struct Index {
     pub(crate) enums: HashMap<SymbolId, Vec<SymbolId>>,
     /// The type a declared or library type name stands for, for `typeof`.
     pub(crate) named_types: HashMap<SymbolId, TypeId>,
+    /// The methods, properties and indexers of the library's classes: they
+    /// have no body, and Rust runs them (`library.rs`, `native_member`).
+    pub(crate) natives: HashSet<SymbolId>,
+    /// The classes declared in the library's files, by name: their
+    /// constructors, which have no body either, are Rust too.
+    pub(crate) native_classes: HashMap<String, SymbolId>,
 }
 
 impl Index {
@@ -225,11 +231,19 @@ pub(crate) fn prepare(program: &mut Program, files: &[ParsedFile]) -> (Index, Co
                         continue;
                     };
                     classes.push((id, file, class));
+                    if parsed.library {
+                        index
+                            .native_classes
+                            .insert(program.symbol(id).name.clone(), id);
+                    }
                     for member in &class.members {
                         match member {
                             Member::Method(method) => {
                                 if let Some(m) = symbol(method.name) {
                                     index.functions.insert(m, function_data(method));
+                                    if parsed.library {
+                                        index.natives.insert(m);
+                                    }
                                 }
                             }
                             Member::Field(field) => {
@@ -240,6 +254,9 @@ pub(crate) fn prepare(program: &mut Program, files: &[ParsedFile]) -> (Index, Co
                             Member::Property(property) => {
                                 if let Some(p) = symbol(property.name) {
                                     index.properties.insert(p, property.is_static);
+                                    if parsed.library {
+                                        index.natives.insert(p);
+                                    }
                                 }
                             }
                             Member::Const(constant) => {
@@ -247,7 +264,12 @@ pub(crate) fn prepare(program: &mut Program, files: &[ParsedFile]) -> (Index, Co
                                     index.constants.insert(c);
                                 }
                             }
-                            Member::Indexer(_) | Member::Constructor(_) => {}
+                            Member::Indexer(indexer) => {
+                                if let (true, Some(i)) = (parsed.library, symbol(indexer.keyword)) {
+                                    index.natives.insert(i);
+                                }
+                            }
+                            Member::Constructor(_) => {}
                         }
                     }
                 }
@@ -286,7 +308,7 @@ pub(crate) fn prepare(program: &mut Program, files: &[ParsedFile]) -> (Index, Co
         }
     }
     for &(id, file, class) in &classes {
-        let data = layout(program, &classes, id, file, class);
+        let data = layout(program, &index.native_classes, &classes, id, file, class);
         index.classes.insert(id, data);
     }
     let common = intern_types(program, &mut index);
@@ -298,6 +320,7 @@ pub(crate) fn prepare(program: &mut Program, files: &[ParsedFile]) -> (Index, Co
 /// costs a little at start-up and keeps the code free of ordering rules.
 fn layout(
     program: &Program,
+    natives: &HashMap<String, SymbolId>,
     classes: &[(SymbolId, FileId, &ast::Class)],
     id: SymbolId,
     file: FileId,
@@ -306,7 +329,7 @@ fn layout(
     let base = program.class_info(id).and_then(|info| info.base);
     let mut data = match base.and_then(|base| classes.iter().find(|(c, _, _)| *c == base)) {
         Some(&(base, base_file, base_class)) => {
-            let inherited = layout(program, classes, base, base_file, base_class);
+            let inherited = layout(program, natives, classes, base, base_file, base_class);
             ClassData {
                 constructors: Vec::new(),
                 initialized: Vec::new(),
@@ -345,7 +368,12 @@ fn layout(
                 }
                 (symbol(field.name), true)
             }
-            Member::Property(property) if !property.is_static && is_auto(&property.body) => {
+            // The properties of a library class are Rust's: nothing is stored.
+            Member::Property(property)
+                if !property.is_static
+                    && is_auto(&property.body)
+                    && natives.get(&program.symbol(id).name) != Some(&id) =>
+            {
                 (symbol(property.name), false)
             }
             Member::Constructor(constructor) => {
@@ -524,16 +552,36 @@ impl<'a> Machine<'a> {
         ty: TypeId,
         constructor: Option<usize>,
         arguments: Vec<Value>,
-    ) -> Reply {
+    ) -> Run<Reply> {
         let object = self.blank_object(class, ty);
+        // A class of the library has no constructor body: Rust fills it.
+        if self.is_native_class(class) {
+            let name = Some(class);
+            let at = self.at;
+            // The object is rooted while Rust builds it.
+            self.stack.push(object);
+            let made = self.native(name, Some(object), "new", at, ty, arguments);
+            let made = made.and_then(|reply| self.wait(reply));
+            self.stack.pop();
+            made?;
+            return Ok(object.into());
+        }
         let mut steps = Vec::new();
         self.plan(class, constructor, arguments, &mut steps);
-        self.next_step(Build {
+        Ok(self.next_step(Build {
             object,
             field: None,
             steps,
             gives: object,
-        })
+        }))
+    }
+
+    /// Is this a class of the library's declaration files?
+    pub(crate) fn is_native_class(&self, class: SymbolId) -> bool {
+        self.index
+            .native_classes
+            .get(&self.program.symbol(class).name)
+            == Some(&class)
     }
 
     /// A new object of `class` whose slots are all unset: construction
@@ -777,7 +825,7 @@ impl<'a> Machine<'a> {
         receiver: Option<Value>,
         member: SymbolId,
         value: Value,
-    ) -> Reply {
+    ) -> Run<Reply> {
         // The member's type as the object sees it: `T` in a `Box<Float>`
         // is a Float, so an Int stored there becomes one.
         let declared = self.program.symbol_types.get(&member).copied();
@@ -792,7 +840,7 @@ impl<'a> Machine<'a> {
         match self.program.symbol(member).kind {
             SymbolKind::Field => {
                 self.set_field(receiver.expect("an instance field"), member, value);
-                Value::Null.into()
+                Ok(Value::Null.into())
             }
             SymbolKind::Property => {
                 let member = match receiver {
@@ -808,6 +856,9 @@ impl<'a> Machine<'a> {
     // ----- Properties and indexers -----
 
     pub(crate) fn get_property(&mut self, this: Option<Value>, property: SymbolId) -> Run<Reply> {
+        if self.index.natives.contains(&property) {
+            return self.native_member(property, this, Vec::new());
+        }
         match self.code.getters.get(&property) {
             Some(&unit) => Ok(Call::of(unit, this, Vec::new(), After::Give)),
             None => self.auto_property(this, property).map(Reply::Value),
@@ -822,6 +873,18 @@ impl<'a> Machine<'a> {
     }
 
     pub(crate) fn set_property(
+        &mut self,
+        this: Option<Value>,
+        property: SymbolId,
+        value: Value,
+    ) -> Run<Reply> {
+        if self.index.natives.contains(&property) {
+            return self.native_member(property, this, vec![value]);
+        }
+        Ok(self.set_program_property(this, property, value))
+    }
+
+    fn set_program_property(
         &mut self,
         this: Option<Value>,
         property: SymbolId,
@@ -842,19 +905,30 @@ impl<'a> Machine<'a> {
     }
 
     /// `object[index]` on an object whose class declares an indexer.
-    pub(crate) fn get_indexer(&mut self, object: Value, index: Value) -> Reply {
+    pub(crate) fn get_indexer(&mut self, object: Value, index: Value) -> Run<Reply> {
         let class = self.class_of(object).expect("an object with an indexer");
         let indexer = self.find_member(class, "this").expect("an indexer");
+        if self.index.natives.contains(&indexer) {
+            return self.native_member(indexer, Some(object), vec![index]);
+        }
         let unit = self.code.getters[&indexer];
-        Call::of(unit, Some(object), vec![index], After::Give)
+        Ok(Call::of(unit, Some(object), vec![index], After::Give))
     }
 
-    pub(crate) fn set_indexer(&mut self, object: Value, index: Value, value: Value) -> Reply {
+    pub(crate) fn set_indexer(&mut self, object: Value, index: Value, value: Value) -> Run<Reply> {
         let class = self.class_of(object).expect("an object with an indexer");
         let indexer = self.find_member(class, "this").expect("an indexer");
+        if self.index.natives.contains(&indexer) {
+            return self.native_member(indexer, Some(object), vec![index, value]);
+        }
         let value = self.store(value, self.program.symbol_types.get(&indexer).copied());
         let unit = self.code.setters[&indexer];
-        Call::of(unit, Some(object), vec![index, value], After::Nothing)
+        Ok(Call::of(
+            unit,
+            Some(object),
+            vec![index, value],
+            After::Nothing,
+        ))
     }
 
     // ----- Enums -----

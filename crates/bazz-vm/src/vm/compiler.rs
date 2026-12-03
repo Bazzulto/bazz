@@ -235,6 +235,8 @@ impl<'a, 'i> Compiler<'a, 'i> {
         for member in &class.members {
             match member {
                 Member::Method(method) => self.function(file, method),
+                // Rust builds the objects of the library's classes.
+                Member::Constructor(_) if self.files[file].library => {}
                 Member::Constructor(constructor) => {
                     let parameters = self.parameter_symbols(file, &constructor.parameters);
                     let unit = self.unit(

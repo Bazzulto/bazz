@@ -263,7 +263,7 @@ impl<'a> Machine<'a> {
             &Op::WriteMember { member, receiver } => {
                 let from = height - 1 - usize::from(receiver);
                 let object = receiver.then(|| self.stack[from]);
-                let reply = self.write_member(object, member, self.top());
+                let reply = self.write_member(object, member, self.top())?;
                 self.answer_nothing(from, reply);
             }
             Op::AnonymousField(name) => {
@@ -418,7 +418,7 @@ impl<'a> Machine<'a> {
             Op::New(info) => {
                 let from = height - info.arguments;
                 let values = self.stack[from..].to_vec();
-                let reply = self.new_object(info, values);
+                let reply = self.new_object(info, values)?;
                 self.answer(from, reply);
             }
             &Op::Initializer(ty) => {
@@ -426,7 +426,7 @@ impl<'a> Machine<'a> {
                 let Type::Class { symbol, .. } = self.type_of(written) else {
                     unreachable!("an initializer makes an object of a class or struct")
                 };
-                let reply = self.construct(symbol, written, None, Vec::new());
+                let reply = self.construct(symbol, written, None, Vec::new())?;
                 self.answer(height, reply);
             }
 
@@ -661,6 +661,19 @@ impl<'a> Machine<'a> {
                 constructor,
                 this: self.this(),
             },
+        };
+        // A method of a class of the library has no code: Rust runs it.
+        let target = match target {
+            Target::Function { symbol, this, .. } if self.index.natives.contains(&symbol) => {
+                let member = self.program.symbol(symbol);
+                Target::Native {
+                    owner: member.parent,
+                    receiver: this,
+                    name: member.name.clone().into(),
+                    ty: self.concrete(info.ty),
+                }
+            }
+            target => target,
         };
         let arguments = self.collect_params(&target, info, values);
         let prepared = Prepared {
