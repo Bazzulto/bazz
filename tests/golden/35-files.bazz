@@ -1,0 +1,41 @@
+import Bazzulto.IO
+
+// The test harness gives each run a folder of its own to work in.
+var root = "/tmp/bazz-golden-35"
+var given = Environment.GetVariable("BAZZ_SCRATCH")
+if given != null {
+  root = given
+}
+
+try {
+  var logs = Path.Combine(root, "data", "logs")
+  Directory.CreateDirectory(logs)
+  Directory.CreateDirectory(logs)   // already there: not an error
+
+  var notes = Path.Combine(root, "data", "notes.txt")
+  File.WriteAllLines(notes, ["first", "second"])
+  File.AppendAllText(notes, "third")
+  Console.WriteLine(File.ReadAllLines(notes))   // ["first", "second", "third"]
+
+  File.Copy(notes, Path.Combine(logs, "copy.txt"))
+  File.Move(Path.Combine(logs, "copy.txt"), Path.Combine(logs, "moved.txt"))
+  File.WriteAllText(Path.Combine(root, "Zebra.txt"), "z")
+  File.WriteAllText(Path.Combine(root, "apple.txt"), "a")
+
+  for path in Directory.GetFiles(root) {
+    Console.WriteLine(Path.GetFileName(path))   // Zebra.txt, then apple.txt: sorted by code
+  }
+  for path in Directory.GetDirectories(root) {
+    Console.WriteLine(Path.GetFileName(path) + "/")
+  }
+  Console.WriteLine(File.Exists(Path.Combine(logs, "moved.txt")))
+  Console.WriteLine(File.ReadAllText(Path.Combine(logs, "moved.txt")).Length)
+
+  Directory.Delete(root, true)
+  Console.WriteLine(Directory.Exists(root))
+  File.ReadAllText(Path.Combine(root, "gone.txt"))
+} catch (e: NotFoundError) {
+  Console.WriteLine("not found: {e.Message.Contains("gone.txt")}")
+} catch (e: IOError) {
+  Console.WriteLine("io: {e.Message}")
+}

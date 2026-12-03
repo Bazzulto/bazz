@@ -1,0 +1,28 @@
+Console.WriteLine(Environment.Args.Length)   // 0: the harness gives no arguments
+
+Console.WriteLine(Environment.GetVariable("BAZZ_GOLDEN_UNSET"))   // null
+Environment.SetVariable("BAZZ_GOLDEN_NAME", "Ana")
+Console.WriteLine(Environment.GetVariable("BAZZ_GOLDEN_NAME"))    // Ana
+Environment.SetVariable("BAZZ_GOLDEN_NAME", null)
+Console.WriteLine(Environment.GetVariable("BAZZ_GOLDEN_NAME"))    // null
+
+try {
+  Environment.SetVariable("A=B", "x")
+} catch (e: ArgumentError) {
+  Console.WriteLine(e.Message)   // "A=B" cannot name an environment variable
+}
+
+try {
+  Environment.ExitCode = 256
+} catch (e: ArgumentError) {
+  Console.WriteLine(e.Message)   // the exit code 256 is outside 0 to 255
+}
+
+Environment.ExitCode = 5
+Console.WriteLine(Environment.ExitCode)   // 5
+try {
+  Console.WriteLine("working")
+} finally {
+  Console.WriteLine("cleanup still runs")
+}
+Environment.ExitCode = 0   // the script ends well after all

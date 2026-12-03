@@ -207,3 +207,31 @@ fn typeof_takes_a_type_parameter() {
     assert_eq!(script_codes(source), OK);
     assert_eq!(type_of(source, "typeof(T).Name"), "String");
 }
+
+#[test]
+fn a_library_class_of_static_functions_has_no_instances() {
+    let source = "import Bazzulto.IO\nvar a = new Environment()\nvar b = new File()\n";
+    assert_eq!(script_codes(source), ["E0047", "E0047"]);
+}
+
+#[test]
+fn the_classes_the_library_declares_are_found_without_an_import() {
+    assert_eq!(script_codes("var n: Int = Environment.Args.Length\n"), OK);
+    assert_eq!(script_codes("var n = Bazzulto.Environment.ExitCode\n"), OK);
+    assert_eq!(script_codes("var n = File.Exists(\"a\")\n"), ["E0010"]);
+}
+
+#[test]
+fn a_property_of_another_file_can_be_assigned_when_it_has_a_set() {
+    let files = [
+        ("main.bazz", "var p = new Pen()\np.Width = 2\np.Name = \"x\"\n"),
+        (
+            "Pen.bazz",
+            "public class Pen {\n  public Width: Int { get; set; }\n  public Name: String { get; }\n}\n",
+        ),
+    ];
+    // A message that names the property must not read its name from the
+    // wrong file.
+    let text = rendered(&files);
+    assert!(text.contains("`Name` cannot be assigned"), "{text}");
+}

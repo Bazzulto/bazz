@@ -7,6 +7,8 @@
 use bazz_check::{check, CheckResult, SourceFile, MAIN};
 
 use super::{run_keeping_heap, Failure, Options};
+
+mod io;
 use crate::heap::Heap;
 
 /// Runs `source` as `main.bazz`: what it printed, how it failed, and the
@@ -45,8 +47,14 @@ fn run_files(
 ) -> (String, Option<Failure>, Heap) {
     let mut result = checked(files);
     let mut out = Vec::new();
-    let (outcome, heap) =
-        run_keeping_heap(&mut result.program, &result.files, &mut out, options, heap);
+    let (outcome, heap) = run_keeping_heap(
+        &mut result.program,
+        &result.files,
+        &mut out,
+        options,
+        heap,
+        Vec::new(),
+    );
     (
         String::from_utf8(out).expect("UTF-8 output"),
         outcome.err(),

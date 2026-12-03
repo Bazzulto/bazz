@@ -26,6 +26,7 @@ use bazz_check::types::{Type, TypeId};
 use bazz_syntax::span::Span;
 
 mod collections;
+mod io;
 mod support;
 
 use super::super::numbers::parse;
@@ -133,6 +134,7 @@ pub(crate) fn table() -> &'static HashMap<String, Native> {
             bind(format!("Type.{name}"), type_property);
         }
         collections::bind(&mut bind);
+        io::bind(&mut bind);
         bind("Console.WriteLine".into(), console_write);
         bind("Console.Write".into(), console_write);
         bind("Debug.Assert".into(), debug_assert);

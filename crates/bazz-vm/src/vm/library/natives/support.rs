@@ -116,4 +116,33 @@ impl<'a> Machine<'a> {
         }
         Ok(items)
     }
+
+    /// A new List of Strings.
+    pub(crate) fn make_strings(&mut self, texts: Vec<String>) -> Value {
+        let mut items = Vec::new();
+        for text in texts {
+            self.grow_items(&mut items, 1);
+            items.push(self.new_string(text));
+        }
+        let ty = self.common.strings;
+        self.allocate(Object::List { ty, items })
+    }
+
+    /// Throws an object of a class of the library that is not a built-in
+    /// exception, such as `IOError`: an object whose first slot holds its
+    /// message (`vm/classes.rs`, `layout`).
+    pub(crate) fn throw_library_error<T>(
+        &mut self,
+        name: &str,
+        message: String,
+        at: Span,
+    ) -> Run<T> {
+        let error = self.allocate(Object::Error {
+            class: None,
+            message,
+            inner: Value::Null,
+        });
+        let object = self.make_object(name, Vec::new(), vec![error]);
+        self.throw_value(object, at)
+    }
 }

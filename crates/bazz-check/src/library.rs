@@ -97,8 +97,16 @@ pub const SOURCES: &[(&str, &str)] = declaration_files![
 /// the sort: the checker reads them with the same phases as your files,
 /// so generics, structs, inheritance and `import` work for them as they
 /// do for yours. `check` adds them to every program.
-pub const PROGRAM_SOURCES: &[(&str, &str)] =
-    declaration_files!["Collections/SnapshotEnumerator", "Collections/Stack",];
+#[rustfmt::skip]
+pub const PROGRAM_SOURCES: &[(&str, &str)] = declaration_files![
+    "Collections/SnapshotEnumerator",
+    "Collections/Stack",
+    "Environment",
+    "IO/Directory",
+    "IO/File",
+    "IO/IOError",
+    "IO/Path",
+];
 
 /// Other names of three library types (spec chapter 3, "Sized numbers"):
 /// `Int64` is `Int`, `Float64` is `Float`, `UInt8` is `Byte`. A name is not

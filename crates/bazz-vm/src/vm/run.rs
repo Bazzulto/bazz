@@ -662,6 +662,8 @@ impl<'a> Machine<'a> {
                 this: self.this(),
             },
         };
+        // `params` collects first, from the signature the call resolved to.
+        let arguments = self.collect_params(&target, info, values);
         // A method of a class of the library has no code: Rust runs it.
         let target = match target {
             Target::Function { symbol, this, .. } if self.index.natives.contains(&symbol) => {
@@ -675,7 +677,6 @@ impl<'a> Machine<'a> {
             }
             target => target,
         };
-        let arguments = self.collect_params(&target, info, values);
         let prepared = Prepared {
             target,
             arguments,

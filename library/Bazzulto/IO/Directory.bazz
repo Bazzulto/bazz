@@ -1,0 +1,164 @@
+namespace Bazzulto.IO
+
+/// Creates, lists, moves and deletes directories.
+///
+/// Remarks: Every member is static. Every member except `Exists` is marked
+/// `throws`, and throws a `NotFoundError` when a path does not exist and an
+/// `IOError` for any other failure of the file system. The listings are
+/// sorted by name, comparing the characters' codes one by one, so a program
+/// that lists a directory prints the same everywhere.
+///
+/// Example:
+/// ```bazz
+/// import Bazzulto.IO
+///
+/// var names = (try Directory.GetFiles(".")).OrElse([])
+/// for name in names { Console.WriteLine(name) }
+/// ```
+public class Directory {
+  /// Whether a path names a directory.
+  ///
+  /// - Parameter path: the path to look at
+  /// - Returns: `true` for a directory; `false` for a file and for a path
+  ///   that does not exist
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.IO
+  ///
+  /// Console.WriteLine(Directory.Exists("/"))   // true
+  /// ```
+  public static function Exists(path: String) Bool
+
+  /// Creates a directory, and every missing directory on the way to it.
+  ///
+  /// - Parameter path: the directory to create
+  /// - Throws IOError: when a file is there, or for any other failure of
+  ///   the file system
+  ///
+  /// Remarks: A directory that is already there is not an error.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.IO
+  ///
+  /// var err = try Directory.CreateDirectory("out/reports")
+  /// if err != null { Console.WriteLine(err.Message) }
+  /// ```
+  public static function CreateDirectory(path: String) throws
+
+  /// Deletes an empty directory.
+  ///
+  /// - Parameter path: the directory to delete
+  /// - Throws NotFoundError: when it does not exist
+  /// - Throws IOError: when it holds something, or for any other failure of
+  ///   the file system
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.IO
+  ///
+  /// var err = try Directory.Delete("out")
+  /// if err != null { Console.WriteLine(err.Message) }
+  /// ```
+  public static function Delete(path: String) throws
+
+  /// Deletes a directory, and everything in it when `recursive` is true.
+  ///
+  /// - Parameter path: the directory to delete
+  /// - Parameter recursive: whether to delete what it holds
+  /// - Throws NotFoundError: when it does not exist
+  /// - Throws IOError: for any failure of the file system
+  ///
+  /// Remarks: A symbolic link found inside is deleted, never what it points
+  /// to, so the call cannot reach outside the directory you named.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.IO
+  ///
+  /// var err = try Directory.Delete("out", true)
+  /// if err != null { Console.WriteLine(err.Message) }
+  /// ```
+  public static function Delete(path: String, recursive: Bool) throws
+
+  /// Moves or renames a directory.
+  ///
+  /// - Parameter source: the directory to move
+  /// - Parameter destination: where it goes
+  /// - Throws NotFoundError: when `source` does not exist
+  /// - Throws IOError: when `destination` exists, and for any other failure
+  ///   of the file system
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.IO
+  ///
+  /// var err = try Directory.Move("old", "new")
+  /// if err != null { Console.WriteLine(err.Message) }
+  /// ```
+  public static function Move(source: String, destination: String) throws
+
+  /// The files of a directory, not those of its subdirectories.
+  ///
+  /// - Parameter path: the directory to list
+  /// - Returns: each path as `Path.Combine(path, name)`, sorted by name; a
+  ///   link to a file, and a link that points to nothing, count as files
+  /// - Throws NotFoundError: when the directory does not exist
+  /// - Throws IOError: for a file and the other failures of the file system
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.IO
+  ///
+  /// var files = (try Directory.GetFiles(".")).OrElse([])
+  /// Console.WriteLine(files.Length)
+  /// ```
+  public static function GetFiles(path: String) List<String> throws
+
+  /// The directories of a directory, not deeper.
+  ///
+  /// - Parameter path: the directory to list
+  /// - Returns: each path as `Path.Combine(path, name)`, sorted by name; a
+  ///   link to a directory counts as a directory
+  /// - Throws NotFoundError: when the directory does not exist
+  /// - Throws IOError: for a file and the other failures of the file system
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.IO
+  ///
+  /// var folders = (try Directory.GetDirectories(".")).OrElse([])
+  /// Console.WriteLine(folders.Length)
+  /// ```
+  public static function GetDirectories(path: String) List<String> throws
+
+  /// The current directory, where relative paths start.
+  ///
+  /// - Returns: its absolute path
+  /// - Throws IOError: when the system cannot tell
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.IO
+  ///
+  /// var here = (try Directory.GetCurrentDirectory()).OrElse("?")
+  /// Console.WriteLine(here)
+  /// ```
+  public static function GetCurrentDirectory() String throws
+
+  /// Makes a directory the current one.
+  ///
+  /// - Parameter path: the directory; relative paths start there from now on
+  /// - Throws NotFoundError: when it does not exist
+  /// - Throws IOError: for a file and the other failures of the file system
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.IO
+  ///
+  /// var err = try Directory.SetCurrentDirectory("/")
+  /// if err != null { Console.WriteLine(err.Message) }
+  /// ```
+  public static function SetCurrentDirectory(path: String) throws
+}

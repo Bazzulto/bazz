@@ -179,3 +179,38 @@ pub(crate) fn empty(member: &str, collection: &str) -> Fault {
         format!("{member}() on an empty {collection}"),
     )
 }
+
+/// `ReadAllText` or `ReadAllLines` of a file whose bytes are not UTF-8
+/// (spec chapter 16). `path` is shown with its quotes.
+pub(crate) fn not_utf8(path: &str) -> Fault {
+    fault(BuiltinError::Format, format!("{path} is not UTF-8 text"))
+}
+
+/// A path that does not exist (spec chapter 16).
+pub(crate) fn path_missing(path: &str) -> Fault {
+    fault(BuiltinError::NotFound, format!("{path} does not exist"))
+}
+
+/// `Environment.SetVariable` with a name the system cannot store.
+pub(crate) fn bad_variable_name(name: &str) -> Fault {
+    fault(
+        BuiltinError::Argument,
+        format!("{name} cannot name an environment variable"),
+    )
+}
+
+/// `Environment.SetVariable` with a value that holds the character 0.
+pub(crate) fn bad_variable_value(name: &str) -> Fault {
+    fault(
+        BuiltinError::Argument,
+        format!("the value of {name} holds the character with the code 0"),
+    )
+}
+
+/// `Environment.Exit` or the `set` of `ExitCode` outside `0` to `255`.
+pub(crate) fn exit_code_outside(code: i64) -> Fault {
+    fault(
+        BuiltinError::Argument,
+        format!("the exit code {code} is outside 0 to 255"),
+    )
+}
