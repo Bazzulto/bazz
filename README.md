@@ -122,6 +122,14 @@ The plan: lexer, parser, checker, a tree-walking interpreter, then bytecode
 and a virtual machine with a garbage collector (done), then native AArch64
 code.
 
+## Versions and stability
+
+Bazz has one version number for the language, its library and the
+compiler; `bazz --version` prints it. From 1.0 on, a program that compiles
+and runs with 1.x keeps compiling and behaving the same with every later
+1.y: [spec chapter 19](spec/19-stability.md) says exactly what that
+covers. What each version changes is in [CHANGELOG.md](CHANGELOG.md).
+
 ## Build and test
 
 You need a Rust toolchain; [rustup](https://rustup.rs) installs the right
@@ -157,6 +165,7 @@ website/         the website, built from spec/, docs/ and the library's doc comm
 tests/doc/       a sample program and the exact pages `bazz doc` makes for it
 STYLE.md         the voice of docs, comments and error messages; error codes
 CONTRIBUTING.md  how to build, test and send a change
+CHANGELOG.md     what each version of Bazz changed
 ```
 
 ## Learn more
@@ -166,5 +175,6 @@ CONTRIBUTING.md  how to build, test and send a change
 - [The language reference](spec/README.md)
 - [The style guide](STYLE.md), including the registry of error codes
 - [Contributing](CONTRIBUTING.md)
+- [The changelog](CHANGELOG.md)
 
 Bazz is released under the [MIT License](LICENSE).

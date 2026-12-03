@@ -68,6 +68,9 @@ come later, each when what it needs exists:
 - **More collections**: `LinkedList<T>`, `SortedDictionary<TKey, TValue>`,
   `SortedSet<T>` and `PriorityQueue<T, TPriority>`.
 
+Each of these comes in a minor version of 1.x: it adds without breaking
+([chapter 19](19-stability.md#what-a-minor-version-may-add)).
+
 ## Concurrency
 
 Bazz v1 programs are single-threaded. A concurrency model comes after v1.
