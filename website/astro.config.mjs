@@ -3,6 +3,7 @@ import { defineConfig } from "astro/config";
 import starlight from "@astrojs/starlight";
 import mermaid from "astro-mermaid";
 import starlightLinksValidator from "starlight-links-validator";
+import bazz from "./src/bazz.tmLanguage.json" with { type: "json" };
 
 // GitHub Pages serves the repo's site under /bazz/. Keep `base` in step
 // with BASE in scripts/sync.mjs, which writes links with it.
@@ -21,6 +22,7 @@ export default defineConfig({
       social: [{ icon: "github", label: "GitHub", href: "https://github.com/Bazzulto/bazz" }],
       editLink: { baseUrl: "https://github.com/Bazzulto/bazz/edit/main/website/" },
       customCss: ["./src/styles/custom.css"],
+      expressiveCode: { shiki: { langs: [bazz] } },
       plugins: [starlightLinksValidator()],
       sidebar: [
         {
