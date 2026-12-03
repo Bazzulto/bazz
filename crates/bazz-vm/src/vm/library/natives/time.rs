@@ -648,9 +648,7 @@ fn time_of_day(machine: &mut Machine, call: NativeCall) -> Run<Reply> {
             }
             // What the program printed shows before it waits.
             let _ = machine.out.flush();
-            // A Ctrl-C ends the process by the default action of the signal,
-            // so the sleep needs no way out of its own.
-            std::thread::sleep(std::time::Duration::from_nanos(nanoseconds as u64));
+            machine.sleep(std::time::Duration::from_nanos(nanoseconds as u64))?;
             nothing()
         }
         "SinceMidnight" => {

@@ -39,6 +39,7 @@ pub mod object;
 pub mod value;
 
 mod regex;
+mod signal;
 mod stack;
 mod state;
 mod time;

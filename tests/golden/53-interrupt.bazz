@@ -1,0 +1,10 @@
+// A handler that never fires: the program runs to its end and ends with
+// its ExitCode. tests/signals.rs sends the real signals.
+var cleaned = false
+Environment.OnInterrupt(() => {
+  cleaned = true
+  Console.WriteLine("cleaning up")
+})
+Environment.OnInterrupt(() => Console.WriteLine("the second handler replaces the first"))
+Time.Sleep(Duration.FromMilliseconds(30))
+Console.WriteLine("done {cleaned}")
