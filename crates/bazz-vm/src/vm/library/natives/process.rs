@@ -11,7 +11,7 @@
 //! | `Process` | 0: a `State::Child` |
 
 use std::io::ErrorKind;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use bazz_syntax::span::Span;
 
@@ -229,23 +229,56 @@ fn child<'m>(machine: &'m mut Machine<'_>, process: Value) -> &'m mut ChildState
     }
 }
 
+/// Waits for a program, at most `limit`, for ever when there is none. With
+/// a handler for Ctrl-C the wait wakes every few milliseconds to run it
+/// (spec chapter 23, "While the program waits"); without one it blocks.
+/// `poll` asks the program: `Some(limit)` waits at most that long and
+/// `None` waits for ever; it gives the exit code once the program ended.
+fn wait_checking(
+    machine: &mut Machine,
+    limit: Option<Duration>,
+    mut poll: impl FnMut(&mut Machine, Option<Duration>) -> Option<i64>,
+) -> Run<Option<i64>> {
+    if machine.interrupt.is_none() {
+        return Ok(poll(machine, limit));
+    }
+    let end = limit.map(|limit| Instant::now() + limit);
+    loop {
+        machine.deliver_signal()?;
+        let left = end.map(|end| end.saturating_duration_since(Instant::now()));
+        let slice = left.map_or(SLICE, |left| left.min(SLICE));
+        if let Some(code) = poll(machine, Some(slice)) {
+            return Ok(Some(code));
+        }
+        if left.is_some_and(|left| left <= SLICE) {
+            return Ok(None);
+        }
+    }
+}
+
+/// How often a wait looks for a signal.
+const SLICE: Duration = Duration::from_millis(10);
+
 /// `Process.Run`, with the streams and the timeout of `info`.
 fn run(machine: &mut Machine, launch: Launch, timeout: Option<i64>, at: Span) -> Run<Reply> {
     let mut child = start(machine, &launch, at)?;
     // `Run` has nobody to write the input: it is at its end already.
     child.close_input();
-    let code = match timeout {
-        None => child.wait(),
-        Some(nanoseconds) => match child.wait_for(Duration::from_nanos(nanoseconds as u64)) {
-            Some(code) => code,
-            None => {
-                child.kill();
-                let shown = machine.quote(&launch.file_name);
-                let limit = crate::time::duration_text(nanoseconds);
-                let message = format!("{shown} did not end within {limit}");
-                return machine.throw_library_error("IOError", message, at);
-            }
-        },
+    let limit = timeout.map(|nanoseconds| Duration::from_nanos(nanoseconds as u64));
+    let waited = wait_checking(machine, limit, |_, slice| match slice {
+        None => Some(child.wait()),
+        Some(slice) => child.wait_for(slice),
+    });
+    let code = match waited? {
+        Some(code) => code,
+        None => {
+            let nanoseconds = timeout.expect("only a timeout gives up");
+            child.kill();
+            let shown = machine.quote(&launch.file_name);
+            let limit = crate::time::duration_text(nanoseconds);
+            let message = format!("{shown} did not end within {limit}");
+            return machine.throw_library_error("IOError", message, at);
+        }
     };
     let (output, error) = (child.output_text(), child.error_text());
     Ok(result_of(machine, code, output, error).into())
@@ -305,7 +338,23 @@ fn process(machine: &mut Machine, call: NativeCall) -> Run<Reply> {
                 let shown = machine.quote(&shown);
                 return machine.throw_fault(faults::input_not_redirected(&shown), at);
             }
-            if child(machine, this).write(&bytes).is_err() {
+            let written = if machine.interrupt.is_none() {
+                child(machine, this).write(&bytes).is_ok()
+            } else {
+                // With a handler for Ctrl-C, a program that does not read its
+                // input must not keep the handler from running.
+                match child(machine, this).begin_write(bytes) {
+                    None => false,
+                    Some(job) => {
+                        while !job.is_finished() {
+                            machine.deliver_signal()?;
+                            std::thread::sleep(SLICE);
+                        }
+                        child(machine, this).finish_write(job).is_ok()
+                    }
+                }
+            };
+            if !written {
                 let message = format!("the standard input of {} is closed", machine.quote(&shown));
                 return machine.throw_library_error("IOError", message, at);
             }
@@ -319,14 +368,21 @@ fn process(machine: &mut Machine, call: NativeCall) -> Run<Reply> {
             None => {
                 // What the program printed shows before we wait.
                 let _ = machine.out.flush();
-                Value::Int(child(machine, this).wait())
+                let waited = wait_checking(machine, None, |machine, slice| match slice {
+                    None => Some(child(machine, this).wait()),
+                    Some(slice) => child(machine, this).wait_for(slice),
+                })?;
+                Value::Int(waited.expect("a wait with no limit ends"))
             }
             Some(&limit) => {
                 let Value::Int(nanoseconds) = machine.slot(limit, 0) else {
                     unreachable!("a Duration holds an Int")
                 };
                 let limit = Duration::from_nanos(nanoseconds.max(0) as u64);
-                Value::Bool(child(machine, this).wait_for(limit).is_some())
+                let waited = wait_checking(machine, Some(limit), |machine, slice| {
+                    child(machine, this).wait_for(slice.unwrap_or(limit))
+                })?;
+                Value::Bool(waited.is_some())
             }
         },
         _ => {

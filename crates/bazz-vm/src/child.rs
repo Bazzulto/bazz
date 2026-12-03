@@ -67,6 +67,15 @@ impl Capture {
     }
 }
 
+/// A write that runs on a thread of its own (`begin_write`).
+pub struct WriteJob(JoinHandle<(ChildStdin, io::Result<()>)>);
+
+impl WriteJob {
+    pub fn is_finished(&self) -> bool {
+        self.0.is_finished()
+    }
+}
+
 pub struct ChildState {
     pub name: String,
     child: Child,
@@ -187,6 +196,27 @@ impl ChildState {
         match &mut self.input {
             Some(input) => input.write_all(bytes).and_then(|()| input.flush()),
             None => Err(io::ErrorKind::BrokenPipe.into()),
+        }
+    }
+
+    /// Writes on another thread, so the caller can look for a signal while
+    /// a program that does not read its input keeps the pipe full. The
+    /// input comes back with `finish_write`.
+    pub fn begin_write(&mut self, bytes: Vec<u8>) -> Option<WriteJob> {
+        let mut input = self.input.take()?;
+        Some(WriteJob(std::thread::spawn(move || {
+            let result = input.write_all(&bytes).and_then(|()| input.flush());
+            (input, result)
+        })))
+    }
+
+    pub fn finish_write(&mut self, job: WriteJob) -> io::Result<()> {
+        match job.0.join() {
+            Ok((input, result)) => {
+                self.input = Some(input);
+                result
+            }
+            Err(_) => Err(io::ErrorKind::BrokenPipe.into()),
         }
     }
 
