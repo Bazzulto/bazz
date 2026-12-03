@@ -38,6 +38,9 @@ All three derive from `JsonNode`, an abstract class: you never make a bare
 ([chapter 5](05-statements-and-expressions.md#type-patterns)):
 
 ```bazz
+import Bazzulto.Text.Json
+
+var node: JsonNode = new JsonArray()
 var what = node switch {
   JsonObject o => "an object of {o.Count} keys",
   JsonArray a => "an array of {a.Count}",
@@ -231,6 +234,8 @@ List. `<path>` is the `Path` of the node the call is on.
 ## Writing JSON
 
 ```bazz
+import Bazzulto.Text.Json
+
 var user = new JsonObject()
 user.Add("name", JsonValue.FromString("Ana"))
 user.Add("age", JsonValue.FromInt(31))

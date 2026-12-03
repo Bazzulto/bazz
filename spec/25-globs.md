@@ -86,6 +86,8 @@ resolve a relative path against the current directory; give both in the same
 form.
 
 ```bazz
+import Bazzulto.IO
+
 Path.Match("*.bazz", "main.bazz")           // true
 Path.Match("*.bazz", "src/main.bazz")       // false: * stops at /
 Path.Match("**/*.bazz", "a/b/c.bazz")       // true

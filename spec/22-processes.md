@@ -30,6 +30,8 @@ line, so a space, a quote or a `;` in an argument is just a character of
 that argument:
 
 ```bazz
+import Bazzulto.Diagnostics
+
 var found = try Process.Run("grep", ["-n", "two words", "notes.txt"])
 ```
 

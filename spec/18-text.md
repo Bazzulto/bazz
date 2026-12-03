@@ -32,6 +32,10 @@ expression engine that `grep` and `sed` use today.
 ## StringBuilder
 
 ```bazz
+import Bazzulto.Text
+
+var words = ["a", "b", "c"]
+
 var slow = ""
 for word in words { slow += word }   // copies everything built so far, every time
 
