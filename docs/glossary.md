@@ -75,6 +75,10 @@ binds each member to the Rust that does it.
 documentation, in Markdown, kept by the compiler with the declaration.
 `bazz doc` turns doc comments into pages.
 
+**Environment variable.** A named text a program gets from the program that started it, such as `HOME`.
+
+**Exit code.** The number from 0 to 255 a program hands the system when it ends; 0 means it went well.
+
 **Member key.** The name of a library member as the type and the member,
 `"String.Upper"` or `"Error.new"` for a constructor. bazz-vm binds one
 Rust function to each key, and a test checks that the keys and the
@@ -193,12 +197,16 @@ too.
 **Maximal munch.** The lexer rule "always take the longest token you can",
 so `>=` is one token, not `>` then `=`.
 
+**Monotonic clock.** A clock that only counts forward and never jumps; `Stopwatch` reads it.
+
 **Multi-pass.** A compiler that reads the program more than once, each
 reading (a phase) building on the one before.
 
 **Name resolution.** Working out which declaration each name refers to.
 
 **Native code.** Machine instructions the processor runs directly.
+
+**Offset.** How far a time zone's clocks are ahead of UTC at one instant.
 
 **Overload.** One of several functions or methods that share a name and
 differ in their parameter types. A call picks the one that fits its
@@ -303,6 +311,8 @@ a parameter, a local variable, a namespace.
 **Synchronize.** After a syntax error, skip tokens to a place where parsing
 can start fresh: the next `;`, or the `}` of the current block.
 
+**Time zone.** The rules a place's clocks follow: its offset from UTC and its daylight saving time.
+
 **Token.** The smallest piece of a program that means something: a keyword,
 a name, a number, an operator.
 
@@ -327,6 +337,8 @@ is used.
 **Type inference.** Working out a type the programmer did not write, as in
 `var x = 5` (x is an `Int`).
 
+**TZif.** The file format of the IANA time zone database (RFC 8536).
+
 **Unification.** Lining up two types to find what their unknown parts must
 be. A generic call uses it to infer its type arguments.
 
@@ -346,3 +358,6 @@ object's own class: the override, not the method of the type written.
 
 **Visibility.** Who may see a declaration: `private`, `protected`,
 `internal` or `public`.
+
+
+**Wall clock.** The clock that says what time it is; it can be set and can jump.

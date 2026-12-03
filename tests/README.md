@@ -108,6 +108,21 @@ moved to one failure model (spec chapter 9).
 - `30-dictionary`, `31-set` and `32-queue-stack` run and print: the
   collections of `Bazzulto.Collections` (spec chapter 14), their insertion
   order, loops over a collection that changes, and their errors.
+- `33-random` and `34-math` run and print: `Random` with the seed 42 of
+  spec chapter 15, and every group of `Math` functions.
+- `35-files`, `36-paths` and `37-environment` run and print: a round trip
+  of text, lines and bytes in a folder the program makes itself, `Path`,
+  and the environment variables (spec chapter 16). A program that writes
+  files works in the folder `BAZZ_SCRATCH` names, which the harness sets
+  for each run.
+- `38-dates-and-times`, `39-time-zones` and `40-time-errors` run and print:
+  month-end and leap-year arithmetic, zones given by name or by POSIX
+  rule, the rules for skipped and repeated times, and every error of
+  chapter 17.
+- `41-regex` and `42-string-builder` run and print: captures, `Replace`,
+  `Split`, and `StringBuilder` (spec chapter 18).
+- `43-readline` reads its standard input from `43-readline.in`
+  (spec chapter 13, `Console.ReadLine`).
 
 Diagnostics are printed in source order, errors and warnings mixed, with a
 blank line between two diagnostics. The `.err` files of `08` to `11`,
