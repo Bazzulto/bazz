@@ -170,3 +170,53 @@ fn files_and_folders_still_run_without_a_project() {
     assert!(String::from_utf8_lossy(&output.stderr)
         .starts_with("bazz: this folder has no project or solution file"));
 }
+
+/// `bazz run App.bazzproj a b`, and the same on a solution, hand what
+/// follows the project file to `Environment.Args` (spec chapter 16), even
+/// a word that ends in `.bazz`.
+#[test]
+fn bazz_run_on_a_project_or_a_solution_passes_the_arguments() {
+    let folder = scratch("project-arguments");
+    for step in [
+        &["new", "sln", "Demo"][..],
+        &["new", "console", "App"],
+        &["sln", "add", "App/App.bazzproj"],
+    ] {
+        let made = bazz(step, &folder);
+        assert!(
+            made.status.success(),
+            "{}",
+            String::from_utf8_lossy(&made.stderr)
+        );
+    }
+    let demo = folder.clone();
+    let mut main = None;
+    let mut found = Vec::new();
+    files_under(&demo, &demo, &mut found);
+    for path in &found {
+        if path.file_name().is_some_and(|name| name == "main.bazz") {
+            main = Some(demo.join(path));
+        }
+    }
+    let main = main.expect("the new solution has a main.bazz");
+    fs::write(&main, "Console.WriteLine(Environment.Args)\n").unwrap();
+    let project = found
+        .iter()
+        .find(|path| path.extension().is_some_and(|e| e == "bazzproj"))
+        .expect("a project file");
+    let solution = found
+        .iter()
+        .find(|path| path.extension().is_some_and(|e| e == "bazzsln"))
+        .expect("a solution file");
+    for file in [project, solution] {
+        let output = bazz(&["run", file.to_str().unwrap(), "Ana", "notes.bazz"], &demo);
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout),
+            "[\"Ana\", \"notes.bazz\"]\n",
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+    let output = bazz(&["run"], &demo);
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "[]\n");
+}
