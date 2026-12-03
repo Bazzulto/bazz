@@ -28,6 +28,7 @@ use bazz_syntax::span::Span;
 mod collections;
 mod console;
 mod io;
+mod json;
 mod math;
 mod support;
 mod text;
@@ -138,6 +139,7 @@ pub(crate) fn table() -> &'static HashMap<String, Native> {
             bind(format!("Type.{name}"), type_property);
         }
         collections::bind(&mut bind);
+        json::bind(&mut bind);
         text::bind(&mut bind);
         io::bind(&mut bind);
         time::bind(&mut bind);

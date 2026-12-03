@@ -1,0 +1,91 @@
+namespace Bazzulto.Text.Json
+
+/// A JSON array: nodes in a row.
+///
+/// Remarks: It is an `IEnumerable<JsonNode>`, so `for` goes over its
+/// elements, over a copy made when the loop starts. A node you add is held
+/// by the array: its `Path` becomes the place in the array.
+///
+/// Example:
+/// ```bazz
+/// import Bazzulto.Text.Json
+///
+/// var numbers = new JsonArray()
+/// for n in 1..4 { numbers.Add(JsonValue.FromInt(n * n)) }
+/// Console.WriteLine(numbers)   // [1,4,9]
+/// ```
+public class JsonArray : JsonNode, IEnumerable<JsonNode> {
+  items: Object?
+
+  /// Makes an empty array.
+  public new()
+
+  /// How many elements the array holds.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Text.Json
+  ///
+  /// Console.WriteLine(new JsonArray().Count)   // 0
+  /// ```
+  public Count: Int { get; }
+
+  /// The element at a position.
+  ///
+  /// - Parameter index: the position, counting from 0
+  /// - Throws IndexError: outside `0` to `Count - 1`, with the message
+  ///   `index <i> is outside the JsonArray at <path>, whose length is <n>`
+  ///
+  /// Remarks: Setting an element replaces it; a node that is already in
+  /// another place is moved here, and a node that holds this array cannot be
+  /// set into it (`ArgumentError`).
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Text.Json
+  ///
+  /// var list = new JsonArray()
+  /// list.Add(JsonValue.FromInt(1))
+  /// list[0] = JsonValue.FromInt(2)
+  /// Console.WriteLine(list[0])   // 2
+  /// ```
+  public this[index: Int]: JsonNode { get; set; }
+
+  /// Adds a node at the end.
+  ///
+  /// - Parameter node: the node to add
+  /// - Throws ArgumentError: when the node is this array or holds it, with
+  ///   the message `a JsonNode cannot hold itself`
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Text.Json
+  ///
+  /// var list = new JsonArray()
+  /// list.Add(JsonValue.FromString("x"))
+  /// Console.WriteLine(list.Count)   // 1
+  /// ```
+  public function Add(node: JsonNode)
+
+  /// Removes the element at a position.
+  ///
+  /// - Parameter index: the position, counting from 0
+  /// - Throws IndexError: when the index is outside the array
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Text.Json
+  ///
+  /// var list = (try JsonNode.Parse("[1, 2, 3]")).OrThrow("bad JSON").AsArray()
+  /// list.RemoveAt(0)
+  /// Console.WriteLine(list)   // [2,3]
+  /// ```
+  public function RemoveAt(index: Int)
+
+  /// An enumerator over a copy of the elements.
+  ///
+  /// - Returns: an enumerator that goes over the elements once
+  ///
+  /// Remarks: `for` calls it for you.
+  public function GetEnumerator() IEnumerator<JsonNode>
+}
