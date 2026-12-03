@@ -1,0 +1,69 @@
+namespace Shapes
+
+/// A shape you can measure.
+///
+/// Remarks: Every shape knows its own area, so code that adds areas up
+/// works for shapes it has never heard of.
+public interface IShape {
+  /// The area of the shape, in square units.
+  ///
+  /// - Returns: the area; never negative
+  function Area() Float
+
+  /// A name to show, such as `"circle"`.
+  Label: String { get; }
+}
+
+/// A circle, given by its radius.
+///
+/// Example:
+/// ```bazz
+/// import Shapes
+///
+/// var unit = new Circle(1.0)
+/// Console.WriteLine(unit.Area())
+/// ```
+public class Circle : IShape {
+  /// Close enough to pi for a sample.
+  public static readonly PI_ISH: Float = 3.14159
+
+  readonly radius: Float
+
+  /// Makes a circle.
+  ///
+  /// - Parameter radius: the distance from the center to the edge
+  /// - Throws ArgumentError: never; kept to show the section
+  public new(radius: Float) { this.radius = radius }
+
+  /// The area: pi times the radius squared.
+  ///
+  /// - Returns: the area
+  public function Area() Float { return PI_ISH * radius * radius }
+
+  /// Always `"circle"`.
+  public Label: String => "circle"
+
+  /// Scales the circle.
+  ///
+  /// - Parameter factor: how many times larger
+  /// - Returns: a new circle
+  public function Scaled(factor: Float) Circle { return new Circle(radius * factor) }
+
+  function Secret() Int { return 1 }
+}
+
+/// The sides a shape can be drawn on.
+public enum Side {
+  /// The left side.
+  Left,
+  /// The right side.
+  Right
+}
+
+/// Adds up the areas of some shapes.
+///
+/// - Parameter shapes: the shapes; may be empty
+/// - Returns: the total area, `0.0` for none
+public function TotalArea(shapes: List<IShape>) Float {
+  return shapes.Map(s => s.Area()).Reduce(0.0, (a, b) => a + b)
+}

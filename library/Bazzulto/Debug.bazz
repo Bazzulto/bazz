@@ -1,0 +1,37 @@
+namespace Bazzulto
+
+/// Checks for the program's author, which a release build leaves out.
+///
+/// Remarks: Every build is a debug build, unless it is a release build:
+/// `bazz run --release`. Use `Debug` for what must be true if the program
+/// is correct, never to check input: code that finds bad input throws an
+/// Error.
+///
+/// Example:
+/// ```bazz
+/// var items = [1, 2, 3]
+/// Debug.Assert(items.Length > 0, "items is never empty here")
+/// ```
+public class Debug {
+  /// Checks that a condition holds, in a debug build.
+  ///
+  /// - Parameter condition: what must be true here if the program is
+  ///   correct
+  /// - Parameter message: what the failure means, for the person who reads
+  ///   it
+  /// - Throws AssertionError: in a debug build, when `condition` is false
+  ///
+  /// Remarks: In a release build, `Debug.Assert` does nothing and its
+  /// arguments are not even evaluated, so a check that is slow, or that has
+  /// an effect, costs nothing there.
+  ///
+  /// Example:
+  /// ```bazz
+  /// function Average(xs: List<Int>) Int {
+  ///   Debug.Assert(xs.Length > 0, "Average needs at least one number")
+  ///   return xs.Sum() / xs.Length
+  /// }
+  /// Console.WriteLine(Average([2, 4]))   // 3
+  /// ```
+  public static function Assert(condition: Bool, message: String)
+}

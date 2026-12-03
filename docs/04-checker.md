@@ -510,9 +510,9 @@ of the `Signature`, `is_static`. Three places know about it:
   whose constraint declares a static method (E0034), since it has no
   `Parse` of its own.
 
-The library's numbers, `Bool` and `Char` are `IParsable` of themselves
-(`relations.rs`, `direct_supertypes`), and `Int.Parse` and the others are
-in `library.rs`.
+The library's numbers, `Bool` and `Char` are `IParsable` of themselves,
+and `Int.Parse` and the others are declared in their files (see "The
+library is declared in Bazz" below).
 
 ### The type of every expression
 
@@ -530,18 +530,39 @@ never have the same span: an expression and the one inside it always
 differ by at least a parenthesis, a dot or an operator. The interpreter
 will read these tables instead of working the types out again.
 
-### The library is one table
+### The library is declared in Bazz
 
 Bazz has no loose globals: the library is the namespace `Bazzulto`, which
 every file imports implicitly, as the last step of lookup. Its types
 (`Object`, `Int`, `String`, `List`, `Error` and its classes, `Console`,
 `Debug` and the others) are symbols of kind `BuiltinType`, in
-`Program::library`. Their
-members, static ones such as `Console.WriteLine` and `Int.Parse` and the
-members of values such as `Length`, `Map` and `OrElse`, are listed in one
-place, `library.rs`. The rest of the checker asks it for a member and
-gets back a signature like any other, so changing the library is a change
-to that one file.
+`Program::library`.
+
+Their members are not written in Rust. Each type has a declaration file,
+`library/Bazzulto/String.bazz`, with the signature and the doc comment of
+every member and no bodies (spec chapter 13, "How the library is
+declared"). `library.rs`, at the top of the crate, compiles the files into
+`bazz` with `include_str!` and parses them once with `parse_library`;
+`typecheck/library.rs` turns what they declare into what the checker
+works with:
+
+```mermaid
+flowchart LR
+    files["library/Bazzulto/*.bazz"] --> parse["library::files (parse_library)"]
+    parse --> checker["typecheck/library.rs: a Callee or a property type"]
+    parse --> doc["bazz doc: one page per type"]
+    parse --> keys["library::member_keys"]
+    keys --> vm["bazz-vm: one Rust function per key"]
+```
+
+The rest of the checker asks `library_static`, `library_member` or
+`library_constructor` for a member and gets back a signature like any
+other, so changing the library is a change to a `.bazz` file. A type
+written in a declaration becomes a `TypeId` in `declared_type`, with the
+type parameters bound: the `T` of `List<T>` is the element type of the
+List at hand, and the `U` of `Map<U>` is the checker's `U`, which each
+call infers. A method type parameter the result does not mention, the `U`
+of `ForEach<U>`, has nothing to infer, so it takes any type.
 
 Two things there are worth noticing. `Object` is the root of every type:
 any value that is not null fits it (`relations.rs`), and every value has
@@ -553,25 +574,31 @@ against the element type of the List.
 Three library types are real interfaces, because your classes implement
 them: `IEnumerable<T>` and `IEnumerator<T>`, which `for` uses, and
 `IParsable<T>`, with its static `Parse`. `library_interfaces` declares
-them when the `Program` is made, with symbols and signatures, as if they
-were written in Bazz, so implementing them, fitting them and inferring
-with them work as for any interface. A List, a String and a Range are
-`IEnumerable` of their elements, and a number, a Bool and a Char are
-`IParsable` of themselves: `relations.rs` gives them that interface as a
-base.
+them from their files when the `Program` is made, with symbols and
+signatures, as if they were written in your program, so implementing them,
+fitting them and inferring with them work as for any interface. A List, a
+String and a Range are `IEnumerable` of their elements, and a number, a
+Bool and a Char are `IParsable` of themselves, because their files say so
+after the `:`: `library_supertypes` reads those bases for
+`direct_supertypes` in `relations.rs`.
 
-A library function that can fail is marked `throws` like one of yours
-(`throwing` in `library.rs`): `Int.Parse` and the `Parse` of every type of
-`IParsable<T>`, `Char.FromCode`, and the `FromInt` of every enum. What
-they throw, word for word, is the interpreter's (`faults.rs`).
+A library function that can fail is marked `throws` like one of yours:
+`Int.Parse` and the `Parse` of every type of `IParsable<T>`, and
+`Char.FromCode`. What they throw, word for word, is the interpreter's
+(`faults.rs`).
 
-The enums of the library are declared the same way, by `library_enums`,
-from the table `LIBRARY_ENUMS`, and each row says whether its enum is
-open: one a later version may give more values (spec chapter 13). The flag
-is `ClassInfo::is_open`. Bazz has no syntax for it, so only the library
-sets it. The v1 library declares no enum yet; the unit tests add two of
-their own, `TestOpenKind` and `TestClosedSide`, so the rule is tested
-already.
+Two kinds of members belong to the language rather than to a type of the
+library, so they stay in Rust: the methods of a result, `OrElse`,
+`OrThrow` and `MapError` (`result_member`), and the `ToInt` and `FromInt`
+every enum has.
+
+The enums of the library are declared in the files too, and `open enum`
+says one is open: a later version may give it more values (spec chapter
+13). `library_enums` sets `ClassInfo::is_open` from it. Only a declaration
+file can write `open`, so only the library sets it. The v1 library
+declares no enum yet; the unit tests add two of their own,
+`TestOpenKind` and `TestClosedSide`, from a declaration source of their
+own (`TEST_ENUMS` in `library.rs`), so the rule is tested already.
 
 ### Overloads
 

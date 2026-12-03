@@ -70,6 +70,27 @@ mod types;
 /// lexer and the parser come back together, in source order, which is how
 /// people read them.
 pub fn parse(source: &str) -> (File, Vec<Diagnostic>) {
+    parse_file(source, false)
+}
+
+/// Lexes and parses a library declaration file, such as
+/// `library/Bazzulto/String.bazz` (spec chapter 13, "How the library is
+/// declared").
+///
+/// The language is the same, with two differences that only the library
+/// needs, so a program of yours can never write them: a method or a
+/// constructor has no body, because bazz-vm implements it in Rust, and an
+/// enum can be `open`. The compiler knows a file is a library file because
+/// it loads it as one, not by anything written in the file.
+pub fn parse_library(source: &str) -> (File, Vec<Diagnostic>) {
+    parse_file(source, true)
+}
+
+/// The help line for a body written in a library declaration file.
+const LIBRARY_BODY: &str =
+    "a library declaration has no body: the signature is the promise, and bazz-vm keeps it";
+
+fn parse_file(source: &str, library: bool) -> (File, Vec<Diagnostic>) {
     let (tokens, docs, mut diagnostics) = lex(source);
     let used_docs = vec![false; docs.len()];
     let mut parser = Parser {
@@ -80,6 +101,7 @@ pub fn parse(source: &str) -> (File, Vec<Diagnostic>) {
         recovering: false,
         docs,
         used_docs,
+        library,
     };
     let file = parser.file();
     parser.unused_docs();
@@ -103,6 +125,8 @@ struct Parser<'source> {
     /// The doc comments of the file, and which ones a declaration took.
     docs: Vec<DocComment>,
     used_docs: Vec<bool>,
+    /// Reading a library declaration file (`parse_library`).
+    library: bool,
 }
 
 impl<'source> Parser<'source> {

@@ -427,11 +427,23 @@ the tests can reach it.
 ## The library
 
 `Console.WriteLine`, `Int.Parse`, `xs.Map(f)` and the rest of spec
-chapter 13 are written in Rust, in `library.rs`. A library member has no
-symbol of its own, so the call arrives with its name and the value before
-the dot, and the value says which type's member it is: `Contains` on a
-String and `Contains` on a List are two functions. The methods that take a
-function, such as `Map`, call it back like any other call.
+chapter 13 are declared in Bazz, in `library/Bazzulto/*.bazz`, and done in
+Rust, in `library.rs`. A library member has no symbol of its own, so the
+call arrives with its name and the value before the dot, and the value
+says which type's member it is: `Contains` on a String and `Contains` on a
+List are two functions. The methods that take a function, such as `Map`,
+call it back like any other call.
+
+Which Rust function runs is decided by a key, the type and the member as
+the declaration file writes them: `"String.Contains"`, `"List.Contains"`,
+`"Error.new"` for a constructor. `library/natives.rs` binds each key to a
+function, and `find` looks it up; a member a type does not declare itself
+is one of `Object`'s. A test compares the table with
+`bazz_check::library::member_keys`, so a member declared without code, or
+code bound to a member nobody declared, fails the build's tests before it
+can fail a program. The members of the language that no declaration file
+holds, the `FromInt` and `ToInt` of every enum and the methods of a
+result, are handled before the table is asked.
 
 ## What came next
 

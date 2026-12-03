@@ -1,0 +1,31 @@
+namespace Bazzulto
+
+/// The Error the library throws when an arithmetic result does not fit its
+/// type.
+///
+/// Remarks: It is thrown when an operator such as `+` or `*` gives a result
+/// outside the range of its type. Bazz never wraps around silently. Like
+/// every class of the library derived from Error, it has the members of
+/// Error; catch it by name to handle only this failure, and let the others
+/// go on.
+///
+/// Example:
+/// ```bazz
+/// try {
+///   var small: Byte = 200
+///   Console.WriteLine(small + small)
+/// } catch (e: OverflowError) {
+///   Console.WriteLine(e.Message)   // the result does not fit in a Byte
+/// } catch (e: Error) {
+///   Console.WriteLine("other")
+/// }
+/// ```
+public class OverflowError : Error {
+  /// Makes an OverflowError with a message, as the library does.
+  ///
+  /// - Parameter message: what went wrong
+  ///
+  /// Remarks: You can throw one yourself when your code meets the same
+  /// kind of failure, so callers catch it with the library's.
+  public new(message: String)
+}

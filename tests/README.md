@@ -132,3 +132,20 @@ Never write `.out` and `.err` by guessing. Get them from a run you trust,
 then read every line. For a new diagnostic, render it with
 `Diagnostic::render` so the layout is exact. Mind the last line: a program
 that ends with `Console.WriteLine` ends its output with a newline.
+
+## The pages of `bazz doc`
+
+`doc/` holds a snapshot test of `bazz doc` (spec chapter 2, "Doc
+comments"). `doc/input/` is a small program with doc comments on every
+kind of declaration, and `doc/expected/` holds the exact pages `bazz doc`
+makes for it, plus the library's page of `Range`. The test is in
+`crates/bazz-cli/src/doc/tests.rs`: it makes the pages again and compares
+them, byte for byte.
+
+When you change the pages on purpose, run the tests with `BAZZ_BLESS=1`.
+The snapshot is written again, and `git diff tests/doc/expected` shows
+what changed, for you and for the review.
+
+The same tests compile every ` ```bazz ` example in the library's doc
+comments (`bazz doc --check --library`), so an example that stops
+compiling fails `cargo test`.

@@ -1,0 +1,182 @@
+namespace Bazzulto
+
+/// A whole number from 0 to 255, stored in 8 bits.
+///
+/// Remarks: Use it for raw data: the bytes of a file, a color channel, a
+/// network packet. Its range is small on purpose, so a value that does not
+/// fit is caught where it is made. `UInt8` is another name of Byte: the two
+/// are the same type.
+/// Arithmetic that leaves the range, 0 to 255, throws an
+/// `OverflowError` instead of wrapping around.
+///
+/// Example:
+/// ```bazz
+/// var value: Byte = 200
+/// Console.WriteLine(value)   // 200
+/// ```
+public struct Byte : IParsable<Byte> {
+  /// Reads a Byte from text, such as `"200"`.
+  ///
+  /// - Parameter text: the text to read: an optional `+` or `-`, then one
+  ///   or more digits `0` to `9`
+  /// - Returns: the Byte the text writes
+  /// - Throws FormatError: when `text` is not written that way, spaces
+  ///   included
+  /// - Throws ConversionError: when `text` writes a number outside 0 to 255
+  ///
+  /// Remarks: Text comes from outside the program, from a person or a file,
+  /// so
+  /// it can be wrong, and that is why `Parse` is marked `throws`: your code
+  /// decides what to do with a text that is not a number. It reads one form
+  /// only, the same on every machine: no spaces, no `_`, no prefix such as
+  /// `0x`.
+  ///
+  /// Example:
+  /// ```bazz
+  /// try {
+  ///   var value = Byte.Parse("200")
+  ///   Console.WriteLine(value)   // 200
+  /// } catch (e: Error) {
+  ///   Console.WriteLine(e.Message)
+  /// }
+  /// ```
+  public static function Parse(text: String) Byte throws
+
+  /// The value as a Byte, unchanged.
+  ///
+  /// - Returns: the same number, as a Byte
+  ///
+  /// Remarks: Every number has every conversion, so generic code and code
+  /// that changes its types later read the same; on a Byte, this one
+  /// changes nothing.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var n: Byte = 100
+  /// Console.WriteLine(n.ToByte())   // 100
+  /// ```
+  public function ToByte() Byte
+
+  /// The value as an Int8.
+  ///
+  /// - Returns: the same number, as an Int8
+  /// - Throws ConversionError: when the value is outside -128 to 127
+  ///
+  /// Remarks: A conversion never wraps around: a number that does not fit
+  /// throws, so you find the mistake where it happens, not later as a wrong
+  /// value.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var n: Byte = 100
+  /// Console.WriteLine(n.ToInt8())   // 100
+  /// ```
+  public function ToInt8() Int8
+
+  /// The value as an Int16.
+  ///
+  /// - Returns: the same number, as an Int16
+  ///
+  /// Remarks: Every Byte fits an Int16, so this conversion never fails.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var n: Byte = 100
+  /// Console.WriteLine(n.ToInt16())   // 100
+  /// ```
+  public function ToInt16() Int16
+
+  /// The value as an Int32.
+  ///
+  /// - Returns: the same number, as an Int32
+  ///
+  /// Remarks: Every Byte fits an Int32, so this conversion never fails.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var n: Byte = 100
+  /// Console.WriteLine(n.ToInt32())   // 100
+  /// ```
+  public function ToInt32() Int32
+
+  /// The value as an Int.
+  ///
+  /// - Returns: the same number, as an Int
+  ///
+  /// Remarks: Every Byte fits an Int, so this conversion never fails.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var n: Byte = 100
+  /// Console.WriteLine(n.ToInt64())   // 100
+  /// ```
+  public function ToInt64() Int
+
+  /// The value as an UInt16.
+  ///
+  /// - Returns: the same number, as an UInt16
+  ///
+  /// Remarks: Every Byte fits an UInt16, so this conversion never fails.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var n: Byte = 100
+  /// Console.WriteLine(n.ToUInt16())   // 100
+  /// ```
+  public function ToUInt16() UInt16
+
+  /// The value as an UInt32.
+  ///
+  /// - Returns: the same number, as an UInt32
+  ///
+  /// Remarks: Every Byte fits an UInt32, so this conversion never fails.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var n: Byte = 100
+  /// Console.WriteLine(n.ToUInt32())   // 100
+  /// ```
+  public function ToUInt32() UInt32
+
+  /// The value as an UInt64.
+  ///
+  /// - Returns: the same number, as an UInt64
+  ///
+  /// Remarks: Every Byte fits an UInt64, so this conversion never fails.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var n: Byte = 100
+  /// Console.WriteLine(n.ToUInt64())   // 100
+  /// ```
+  public function ToUInt64() UInt64
+
+  /// The value as a Float32.
+  ///
+  /// - Returns: the same number, as a Float32
+  ///
+  /// Remarks: Converting to a Float32 never fails. A Float32 keeps about 7
+  /// significant digits, so the last ones may change.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var n: Byte = 100
+  /// Console.WriteLine(n.ToFloat32())   // 100.0
+  /// ```
+  public function ToFloat32() Float32
+
+  /// The value as a Float.
+  ///
+  /// - Returns: the same number, as a Float
+  ///
+  /// Remarks: Converting to a Float never fails. A Float keeps every
+  /// integer up to 2 to the 53rd exactly; above that, the last digits may
+  /// change.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var n: Byte = 100
+  /// Console.WriteLine(n.ToFloat64())   // 100.0
+  /// ```
+  public function ToFloat64() Float
+}

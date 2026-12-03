@@ -257,7 +257,14 @@ fn enumeration(declaration: &Enum, source: &str) -> String {
             .iter()
             .map(|method| function(method, source)),
     );
-    list("enum", parts)
+    list(
+        if declaration.is_open {
+            "open-enum"
+        } else {
+            "enum"
+        },
+        parts,
+    )
 }
 
 fn interface(interface: &Interface, source: &str) -> String {

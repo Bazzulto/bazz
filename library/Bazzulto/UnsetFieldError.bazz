@@ -1,0 +1,25 @@
+namespace Bazzulto
+
+/// The Error the library throws when a field is read before its object
+/// gives it a value.
+///
+/// Remarks: It is thrown when an object reads one of its fields before
+/// giving it a value: a constructor, or an initial value, calls a method
+/// that reads a field set later. Like every class of the library derived
+/// from Error, it has the members of Error; catch it by name to handle only
+/// this failure, and let the others go on.
+///
+/// Example:
+/// ```bazz
+/// var failure = new UnsetFieldError("made by hand")
+/// Console.WriteLine(failure.Message)   // made by hand
+/// ```
+public class UnsetFieldError : Error {
+  /// Makes an UnsetFieldError with a message, as the library does.
+  ///
+  /// - Parameter message: what went wrong
+  ///
+  /// Remarks: You can throw one yourself when your code meets the same
+  /// kind of failure, so callers catch it with the library's.
+  public new(message: String)
+}

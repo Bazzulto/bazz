@@ -5,11 +5,14 @@
 //! method) and `Machine::library_property` (`text.Length`,
 //! `err.Message`, `typeof(p).Name`).
 //!
-//! The checker knows the library's signatures (bazz-check,
-//! `typecheck/library.rs`); this file knows what each one does. A library
-//! member has no symbol of its own, so a call arrives here with its name
-//! and the value before the dot, and the value says which type's member it
-//! is: `Contains` on a String and `Contains` on a List are two functions.
+//! The library is declared in Bazz, in `library/Bazzulto/*.bazz`, and the
+//! checker reads its signatures from there (bazz-check, `library.rs`);
+//! this file knows what each member does. A library member has no symbol
+//! of its own, so a call arrives here with its name and the value before
+//! the dot, and the value says which type's member it is: `Contains` on a
+//! String and `Contains` on a List are two functions. `natives.rs` binds
+//! each declared member, by its key `"String.Contains"`, to the Rust that
+//! does it, and its tests check that every declared member has one.
 //!
 //! # Calling a function back from the loop
 //!
@@ -28,11 +31,15 @@ use bazz_check::types::{Type, TypeId};
 use bazz_syntax::span::Span;
 
 use super::calls::Callee;
-use super::numbers::{convert, parse};
+use super::numbers::convert;
 use super::{After, Call, Machine, Reply, Run};
 use crate::heap::Handle;
 use crate::object::Object;
 use crate::value::Value;
+
+use natives::NativeCall;
+
+mod natives;
 
 /// A library method calling its function back, between two calls (see the
 /// top of this file).
@@ -75,6 +82,11 @@ impl<'a> Machine<'a> {
     /// A call of the library: `Console.WriteLine(x)` (with `owner`) or
     /// `xs.Map(f)` (with `receiver`). `at` is where an exception points; `ty`
     /// is the type of the call, for the Lists and tuples it makes.
+    ///
+    /// The members of the language come first, because no declaration file
+    /// holds them: `FromInt` and `ToInt` of every enum, and the methods of a
+    /// result. Every other member is found by its key, `"String.Upper"`, in
+    /// the table of `natives.rs`.
     pub(crate) fn native(
         &mut self,
         owner: Option<SymbolId>,
@@ -84,133 +96,105 @@ impl<'a> Machine<'a> {
         ty: TypeId,
         arguments: Vec<Value>,
     ) -> Run<Reply> {
-        match (owner, receiver) {
-            (Some(owner), _) => self
-                .static_native(owner, name, at, arguments)
-                .map(Reply::Value),
-            (None, Some(receiver)) => self.method_native(receiver, name, at, ty, arguments),
-            (None, None) => unreachable!("a library call has a type or a value before the dot"),
+        if let Some(owner) = owner {
+            if let SymbolKind::Enum(_) = self.program.symbol(owner).kind {
+                return self.enum_from_int_native(owner, at, &arguments);
+            }
         }
+        if let Some(receiver) = receiver {
+            if let Some(reply) = self.result_method(receiver, name, at, ty, &arguments)? {
+                return Ok(reply);
+            }
+            if let (Value::Enum(value), "ToInt") = (receiver, name) {
+                return Ok(Value::Int(self.enum_number(value)?).into());
+            }
+        }
+        let native = match (owner, receiver) {
+            (Some(owner), _) => {
+                let ty = bazz_check::library::canonical(&self.program.symbol(owner).name);
+                natives::find(ty, name)
+            }
+            (None, Some(receiver)) => natives::find(self.declared_type_of(receiver), name),
+            (None, None) => unreachable!("a library call has a type or a value before the dot"),
+        };
+        let call = NativeCall {
+            owner,
+            receiver: receiver.unwrap_or(Value::Null),
+            name,
+            at,
+            ty,
+            arguments,
+        };
+        native(self, call)
     }
 
-    fn static_native(
+    /// `Color.FromInt(n)`, the one static member of every enum.
+    fn enum_from_int_native(
         &mut self,
         owner: SymbolId,
-        name: &str,
         at: Span,
-        arguments: Vec<Value>,
-    ) -> Run<Value> {
-        if let SymbolKind::Enum(_) = self.program.symbol(owner).kind {
-            // `Color.FromInt(n)`, the one library member of every enum.
-            let Value::Int(number) = arguments[0] else {
-                unreachable!("FromInt takes an Int")
-            };
-            return match self.enum_from_int(owner, number)? {
-                Some(value) => Ok(value),
-                None => {
-                    let enumeration = &self.program.symbol(owner).name;
-                    self.throw_fault(super::faults::no_enum_value(enumeration, number), at)
-                }
-            };
-        }
-        if name == "Parse" {
-            // `Int.Parse`, `Byte.Parse`, `Bool.Parse`...: the Parse of every
-            // type that implements `IParsable<T>`.
-            let parsed = self.type_of(self.index.named_types[&owner]);
-            let text = self.string(arguments[0]).to_string();
-            let shown = self.show(arguments[0], at)?;
-            return match parse(&text, &parsed, &shown) {
-                Ok(value) => Ok(value),
-                Err(fault) => self.throw_fault(fault, at),
-            };
-        }
-        let owner = self.program.symbol(owner).name.as_str();
-        match (owner, name) {
-            ("Console", "WriteLine" | "Write") => {
-                let mut text = self.text_of(arguments[0], at)?;
-                if name == "WriteLine" {
-                    text.push('\n');
-                }
-                // A program whose output is closed has nobody to tell.
-                let _ = self.out.write_all(text.as_bytes());
-                Ok(Value::Null)
+        arguments: &[Value],
+    ) -> Run<Reply> {
+        let Value::Int(number) = arguments[0] else {
+            unreachable!("FromInt takes an Int")
+        };
+        match self.enum_from_int(owner, number)? {
+            Some(value) => Ok(value.into()),
+            None => {
+                let enumeration = &self.program.symbol(owner).name;
+                self.throw_fault(super::faults::no_enum_value(enumeration, number), at)
             }
-            ("Debug", "Assert") => match arguments[0] {
-                Value::Bool(false) => {
-                    let message = self.string(arguments[1]).to_string();
-                    self.throw_fault(super::faults::assertion(&message), at)
-                }
-                _ => Ok(Value::Null),
-            },
-            ("String", "Format") => {
-                let template = self.string(arguments[0]).to_string();
-                let text = self.format(&template, &arguments[1..], at)?;
-                Ok(self.new_string(text))
-            }
-            ("Error", "Format") => {
-                let template = self.string(arguments[0]).to_string();
-                let text = self.format(&template, &arguments[1..], at)?;
-                Ok(self.error(text))
-            }
-            ("Char", "FromCode") => {
-                let Value::Int(code) = arguments[0] else {
-                    unreachable!("FromCode takes an Int")
-                };
-                match u32::try_from(code).ok().and_then(char::from_u32) {
-                    Some(character) => Ok(Value::Char(character)),
-                    None => self.throw_fault(super::faults::not_a_character_code(code), at),
-                }
-            }
-            _ => unreachable!("the checker knows every static function of the library"),
         }
     }
 
-    fn method_native(
-        &mut self,
-        receiver: Value,
-        name: &str,
-        at: Span,
-        ty: TypeId,
-        arguments: Vec<Value>,
-    ) -> Run<Reply> {
-        if let Some(reply) = self.result_method(receiver, name, at, ty, &arguments)? {
-            return Ok(reply);
-        }
-        let value = match name {
-            "ToString" => {
-                let text = self.text_of(receiver, at)?;
-                self.new_string(text)
-            }
-            "Equals" => Value::Bool(self.equals(receiver, arguments[0], at)?),
-            "HashCode" => Value::Int(self.hash_code(receiver, at)?),
-            _ => match receiver {
-                Value::Enum(value) if name == "ToInt" => Value::Int(self.enum_number(value)?),
-                Value::Int(_) | Value::Float(_) | Value::Float32(_) | Value::Sized(..) => {
-                    self.number_method(receiver, name, at, &arguments)?
-                }
-                Value::Char(character) => char_method(character, name),
-                Value::Range(start, end) => {
-                    let Value::Int(number) = arguments[0] else {
-                        unreachable!("Contains takes an Int")
-                    };
-                    Value::Bool((start..end).contains(&number))
-                }
-                _ => {
-                    let handle = receiver.handle().expect("a library method of an object");
-                    match self.heap.get(handle) {
-                        Object::String(text) => {
-                            let text = text.clone();
-                            self.string_method(&text, name, at, &arguments)?
-                        }
-                        Object::List { .. } => {
-                            return self.list_method(receiver, name, at, ty, arguments)
-                        }
-                        _ => unreachable!("the checker knows every method of the library"),
-                    }
-                }
+    /// The library type a value is declared as, the name its declaration
+    /// file has: `"String"`, `"Byte"`, `"Error"` for an Error or any object
+    /// of a class derived from it, and `"Object"` for everything else, whose
+    /// members are those of `Object`.
+    fn declared_type_of(&self, value: Value) -> &'static str {
+        match value {
+            Value::Bool(_) => "Bool",
+            Value::Int(_) => "Int",
+            Value::Float(_) => "Float",
+            Value::Float32(_) => "Float32",
+            Value::Sized(number, _) => number.name(),
+            Value::Char(_) => "Char",
+            Value::Range(..) => "Range",
+            Value::Type(_) => "Type",
+            Value::Object(_) if self.error_part(value).is_some() => "Error",
+            Value::Object(handle) => match self.heap.get(handle) {
+                Object::String(_) => "String",
+                Object::List { .. } => "List",
+                _ => "Object",
             },
+            _ => "Object",
+        }
+    }
+
+    /// `new Error(message)`, or one of its built-in classes, such as
+    /// `new IndexError(message)`: the library types with a constructor.
+    pub(crate) fn library_constructor(
+        &mut self,
+        ty: TypeId,
+        at: Span,
+        arguments: Vec<Value>,
+    ) -> Reply {
+        let name = match self.type_of(ty) {
+            Type::BuiltinError(class) => class.name(),
+            _ => "Error",
         };
-        Ok(value.into())
+        let call = NativeCall {
+            owner: None,
+            receiver: Value::Null,
+            name: "new",
+            at,
+            ty,
+            arguments,
+        };
+        match natives::find(name, "new")(self, call) {
+            Ok(reply) => reply,
+            Err(_) => unreachable!("making an Error throws nothing"),
+        }
     }
 
     /// `.OrElse(...)`, `.OrThrow(...)` and `.MapError(...)` on a result,
@@ -568,48 +552,22 @@ impl<'a> Machine<'a> {
         }
     }
 
-    /// A property of a library type: `Length`, `Message`, `Name`...
+    /// A property of a library type: `Length`, `Message`, `Name`...,
+    /// found by its key like a method.
     pub(crate) fn library_property(&mut self, receiver: Value, name: &str) -> Run<Value> {
-        Ok(match (receiver, name) {
-            (Value::Char(character), "Code") => Value::Int(character as i64),
-            (Value::Range(start, _), "Start") => Value::Int(start),
-            (Value::Range(_, end), "End") => Value::Int(end),
-            (Value::Range(start, end), "Count") => Value::Int((end - start).max(0)),
-            (Value::Type(ty), "Name") => {
-                let name = self.type_name(ty);
-                self.new_string(name)
-            }
-            (Value::Type(ty), "Fields") => {
-                let mut items = Vec::new();
-                for field in self.type_fields(ty) {
-                    items.push(self.new_string(field));
-                }
-                let ty = self.common.strings;
-                self.allocate(Object::List { ty, items })
-            }
-            (Value::Type(ty), "Base") => self.type_base(ty),
-            // `Message` and `Inner` of an Error, or of an object of a class
-            // derived from it, whose Error part holds them.
-            (Value::Object(_), "Message" | "Inner") if self.error_part(receiver).is_some() => {
-                let part = self.error_part(receiver).expect("an Error part");
-                let Object::Error { message, inner, .. } = self.heap.get(part) else {
-                    unreachable!("an Error part is an Error")
-                };
-                match name {
-                    "Message" => {
-                        let message = message.clone();
-                        self.new_string(message)
-                    }
-                    _ => *inner,
-                }
-            }
-            (Value::Object(handle), _) => match (self.heap.get(handle), name) {
-                (Object::String(text), "Length") => Value::Int(text.chars().count() as i64),
-                (Object::List { items, .. }, "Length") => Value::Int(items.len() as i64),
-                _ => unreachable!("the checker knows every property of the library"),
-            },
-            _ => unreachable!("the checker knows every property of the library"),
-        })
+        let native = natives::find(self.declared_type_of(receiver), name);
+        let call = NativeCall {
+            owner: None,
+            receiver,
+            name,
+            at: self.at,
+            ty: self.common.object,
+            arguments: Vec::new(),
+        };
+        match native(self, call)? {
+            Reply::Value(value) => Ok(value),
+            Reply::Call(_) => unreachable!("a property gives its value at once"),
+        }
     }
 
     /// A new Error with this message.

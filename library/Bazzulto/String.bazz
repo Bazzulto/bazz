@@ -1,0 +1,118 @@
+namespace Bazzulto
+
+/// A text: a sequence of characters that never changes.
+///
+/// Remarks: A String is immutable: `Upper()` and the other methods give a
+/// new String and leave the one you have as it is, so a String you pass to
+/// a function comes back unchanged. `name[i]` reads the character at
+/// position `i`, as a Char, and `for c in name` goes over every character.
+/// A literal can hold values: `"hello, {name}"` is an interpolation.
+///
+/// Example:
+/// ```bazz
+/// var name = "Ana"
+/// Console.WriteLine("hello, {name}")   // hello, Ana
+/// ```
+public class String : IEnumerable<Char> {
+  /// The number of characters in the String.
+  ///
+  /// Remarks: It counts characters, not bytes: `"ñ".Length` is `1`, though
+  /// the character takes two bytes in UTF-8.
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine("hello".Length)   // 5
+  /// ```
+  public Length: Int { get; }
+
+  /// The String in capital letters.
+  ///
+  /// - Returns: a new String; the one you have does not change
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine("Straße".Upper())   // STRASSE
+  /// ```
+  public function Upper() String
+
+  /// The String in small letters.
+  ///
+  /// - Returns: a new String; the one you have does not change
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine("HeLLo".Lower())   // hello
+  /// ```
+  public function Lower() String
+
+  /// Cuts the String at every `separator`.
+  ///
+  /// - Parameter separator: the text between two parts; it is not kept
+  /// - Returns: the parts, in order; two separators side by side give an
+  ///   empty part between them, and a String with no separator gives a
+  ///   List of itself
+  ///
+  /// Remarks: Empty parts are kept, so the number of parts always tells
+  /// you how many separators there were: one more than that.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var fields = "ana,30,,lima".Split(",")
+  /// Console.WriteLine(fields)   // ["ana", "30", "", "lima"]
+  /// ```
+  public function Split(separator: String) List<String>
+
+  /// Whether a text appears in the String.
+  ///
+  /// - Parameter text: the text to look for
+  /// - Returns: `true` when `text` is somewhere in the String; the empty
+  ///   text is in every String
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine("hello, world".Contains("world"))   // true
+  /// ```
+  public function Contains(text: String) Bool
+
+  /// Fills the String, used as a template, with values.
+  ///
+  /// - Parameter args: the values; `{0}` in the template is the first one,
+  ///   `{1}` the second, and so on
+  /// - Returns: the template with every placeholder replaced by the text
+  ///   of its value
+  /// - Throws FormatError: when the template has a placeholder with no
+  ///   value, or a brace that is not part of a placeholder, `{{` or `}}`
+  ///
+  /// Remarks: Use it for a template that is not known until the program
+  /// runs, such as one read from a file; a template written in the code is
+  /// clearer as an interpolation. Each value is shown with its own
+  /// `ToString()`, and `{{` and `}}` are literal braces.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var template = "\{0} has \{1} points"
+  /// Console.WriteLine(template.Format("Ana", 30))   // Ana has 30 points
+  /// ```
+  public function Format(params args: List<Object>) String
+
+  /// Fills a template with values.
+  ///
+  /// - Parameter template: the text with numbered placeholders: `{0}` is
+  ///   the first value
+  /// - Parameter args: the values
+  /// - Returns: the filled template
+  /// - Throws FormatError: when the template, read while the program runs,
+  ///   has a placeholder with no value, or a brace that is not part of a
+  ///   placeholder, `{{` or `}}`
+  ///
+  /// Remarks: In a string literal, braces start an interpolation, so a
+  /// template written in the code escapes them: `"\{0}"`. A mistake in a
+  /// template the compiler can see is error E0069, before the program runs.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var line = String.Format("\{0} doubled is \{1}", 21, 42)
+  /// Console.WriteLine(line)   // 21 doubled is 42
+  /// ```
+  public static function Format(template: String, params args: List<Object>) String
+}

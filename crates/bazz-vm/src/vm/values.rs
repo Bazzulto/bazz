@@ -325,21 +325,7 @@ impl<'a> Machine<'a> {
     pub(crate) fn new_object(&mut self, info: &NewInfo, values: Vec<Value>) -> Reply {
         let ty = self.concrete(info.ty);
         let Type::Class { symbol, .. } = self.type_of(ty) else {
-            // `new Error(message)`, or one of its built-in classes, such as
-            // `new IndexError(message)`: the library types with a
-            // constructor.
-            let class = match self.type_of(ty) {
-                Type::BuiltinError(class) => Some(class),
-                _ => None,
-            };
-            let message = self.string(values[0]).to_string();
-            return self
-                .allocate(Object::Error {
-                    class,
-                    message,
-                    inner: Value::Null,
-                })
-                .into();
+            return self.library_constructor(ty, info.span, values);
         };
         let values = match self.constructor_params(symbol, info.constructor) {
             Some((fixed, list)) => self.collect_rest(fixed, list, info.last_argument, values),

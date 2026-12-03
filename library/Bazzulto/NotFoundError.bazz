@@ -1,0 +1,29 @@
+namespace Bazzulto
+
+/// The Error the library throws when something looked for is not there.
+///
+/// Remarks: It is thrown when `First()` meets an empty List, or `First(f)`
+/// finds no element that passes the test. Like every class of the library
+/// derived from Error, it has the members of Error; catch it by name to
+/// handle only this failure, and let the others go on.
+///
+/// Example:
+/// ```bazz
+/// try {
+///   var empty: List<Int> = []
+///   Console.WriteLine(empty.First())
+/// } catch (e: NotFoundError) {
+///   Console.WriteLine(e.Message)   // First() on an empty list
+/// } catch (e: Error) {
+///   Console.WriteLine("other")
+/// }
+/// ```
+public class NotFoundError : Error {
+  /// Makes a NotFoundError with a message, as the library does.
+  ///
+  /// - Parameter message: what went wrong
+  ///
+  /// Remarks: You can throw one yourself when your code meets the same
+  /// kind of failure, so callers catch it with the library's.
+  public new(message: String)
+}

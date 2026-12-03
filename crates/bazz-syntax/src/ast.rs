@@ -68,6 +68,8 @@ pub struct Doc {
     pub parameters: Vec<DocParameter>,
     /// `- Returns: text`.
     pub returns: Option<String>,
+    /// `- Throws IndexError: text`, one per exception, in order.
+    pub throws: Vec<DocThrows>,
     /// The paragraph after `Remarks:`.
     pub remarks: Option<String>,
     /// The paragraph after `Example:`, usually a code block.
@@ -78,6 +80,15 @@ pub struct Doc {
 #[derive(Clone, Debug, PartialEq)]
 pub struct DocParameter {
     pub name: String,
+    pub text: String,
+}
+
+/// `- Throws FormatError: when the text is not a number`: an exception
+/// the declaration can throw, and when.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DocThrows {
+    /// The class of the exception, as written: `FormatError`.
+    pub class: String,
     pub text: String,
 }
 
@@ -292,6 +303,10 @@ pub struct Interface {
 pub struct Enum {
     pub doc: Option<Doc>,
     pub visibility: Option<Visibility>,
+    /// `open enum FileMode`: a later version of the library may add
+    /// values, so a `switch` over it needs a `_` arm (spec chapter 13).
+    /// Only a library declaration file can say it (`parse_library`).
+    pub is_open: bool,
     pub name: Span,
     pub values: Vec<EnumValue>,
     pub methods: Vec<Function>,

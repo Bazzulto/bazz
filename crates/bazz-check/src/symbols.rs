@@ -182,7 +182,7 @@ impl Program {
             constructor_calls: HashMap::new(),
             type_arguments: HashMap::new(),
         };
-        for name in crate::typecheck::LIBRARY_TYPES {
+        for name in crate::typecheck::library_type_names() {
             let id = program.add(builtin(name, SymbolKind::BuiltinType));
             program.library.insert(name, id);
         }

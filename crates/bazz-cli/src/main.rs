@@ -28,6 +28,12 @@
 //! `bazz check` prints; the flag is accepted there so that one command line
 //! works for both.
 //!
+//! # Documentation
+//!
+//! `bazz doc` turns the `///` doc comments of a program, or of the
+//! standard library with `--library`, into Markdown pages; `--check`
+//! compiles every example in them instead (`doc.rs`).
+//!
 //! # Seeing the bytecode
 //!
 //! `bazz run` compiles the checked program to bytecode and runs it on the
@@ -44,12 +50,20 @@ use std::process::ExitCode;
 use bazz_check::{check, CheckResult, SourceFile, MAIN};
 use bazz_vm::Options;
 
+mod doc;
+
 const USAGE: &str = "\
 usage: bazz <command> [--release] [--dump-bytecode] [arguments]
 
 commands:
   check <program>   check a program and print what is wrong with it
   run <program>     check a program and run it
+  doc <program> --out <dir>
+                    write a Markdown page for each type of a program
+  doc --library --out <dir>
+                    write the pages of the standard library
+  doc --check (--library | <program>)
+                    compile every example of the doc comments
   help              show this message
 
 a program is one .bazz file, a folder of .bazz files, or several files;
@@ -84,6 +98,7 @@ fn main() -> ExitCode {
             Ok((mut result, names)) => run_program(&mut result, &names, Options { release }),
             Err(message) => fail(&message),
         },
+        ["doc", rest @ ..] => doc::run(rest),
         ["help"] | ["--help"] | ["-h"] => {
             println!("{USAGE}");
             ExitCode::SUCCESS
