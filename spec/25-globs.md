@@ -3,7 +3,7 @@
 ```bazz
 import Bazzulto.IO
 
-for path in (try Directory.Glob("src/**/*.bazz")).OrElse([]) {
+for path in (try Directory.Glob("src/**/*.bazz")).OrThrow("cannot list") {
   Console.WriteLine(path)   // src/main.bazz, then src/shapes/circle.bazz
 }
 Console.WriteLine(Path.Match("*.md", "README.md"))   // true

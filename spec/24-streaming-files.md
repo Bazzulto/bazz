@@ -9,9 +9,11 @@ for line in (try File.ReadLines("access.log")).OrThrow("no log") {
 }
 Console.WriteLine(longest)
 
-var writer = (try File.OpenWrite("report.txt")).OrThrow("cannot write")
-defer writer.Close()
-writer.WriteLine("report")
+function Save() throws {
+  var writer = (try File.OpenWrite("report.txt")).OrThrow("cannot write")
+  defer writer.Close()
+  writer.WriteLine("report")
+}
 ```
 
 `File.ReadAllLines` ([chapter 16](16-files-and-the-environment.md#text-and-lines))
@@ -119,7 +121,8 @@ byte order mark is ever written.
 - **`Close` flushes, then closes, and may be called again**: a second
   `Close` does nothing. It is marked `throws` because flushing can fail,
   for instance when the disk is full, and a program that ignores that loses
-  its data without a word. A call of `defer writer.Close()` handles the
+  its data without a word. A call of `defer writer.Close()`, which `defer`
+  allows only inside a function, handles the
   failure like any deferred call that throws
   ([chapter 10](10-exceptions.md#unwinding-finally-and-defer)).
 - **A writer that is no longer used is closed for you**, and flushes what

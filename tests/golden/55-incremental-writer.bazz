@@ -1,0 +1,50 @@
+import Bazzulto.IO
+
+var root = "/tmp/bazz-golden-55"
+var given = Environment.GetVariable("BAZZ_SCRATCH")
+if given != null {
+  root = given
+}
+Directory.CreateDirectory(root)
+var path = Path.Combine(root, "report.txt")
+
+function Report() throws {
+  var report = (try File.OpenWrite(path)).OrThrow("cannot write")
+  defer report.Close()
+  report.Write("squares:")
+  for n in 1..4 {
+    report.Write(" ")
+    report.Write(n * n)
+  }
+  report.WriteLine("")
+  report.WriteLine(null)
+  report.Flush()
+  // After a flush, others see the text: here we read it back ourselves.
+  Console.WriteLine((try File.ReadAllLines(path)).OrThrow("cannot read"))
+}
+var failed = try Report()
+
+function Note() throws {
+  var note = (try File.OpenAppend(path)).OrThrow("cannot write")
+  defer note.Close()
+  note.WriteLine("appended")
+}
+var failed2 = try Note()
+Console.WriteLine((try File.ReadAllLines(path)).OrThrow("cannot read"))
+
+// Close may be called twice; writing after it is an IOError.
+var writer = (try File.OpenWrite(path)).OrThrow("cannot write")
+writer.Close()
+writer.Close()
+try {
+  writer.WriteLine("too late")
+} catch (e: IOError) {
+  Console.WriteLine(e.Message.Contains("is closed"))
+}
+
+// A directory cannot be opened for writing.
+try {
+  File.OpenWrite(root)
+} catch (e: IOError) {
+  Console.WriteLine(e.Message.Contains("is a directory"))
+}
