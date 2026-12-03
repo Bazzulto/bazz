@@ -257,14 +257,17 @@ throws. Each one has the members of `Error`, and the constructor
 | `DivideByZeroError` | an integer division by zero |
 | `FormatError` | a text that is not written the way it must be: a template read while the program runs, with a mistake, a text given to `Parse`, a pattern of `DateTime.Format` or `Regex`, a file that is not UTF-8 |
 | `IndexError` | an index outside a List, a String or a StringBuilder |
-| `NotFoundError` | something looked for that is not there: `First()` that finds no element, a key not in a Dictionary, an empty Queue or Stack, a path that does not exist, a time zone with no rules |
+| `NotFoundError` | something looked for that is not there: `First()` that finds no element, an empty Queue or Stack, a path that does not exist, a time zone with no rules |
 | `OverflowError` | an arithmetic result outside its type, a Duration or a DateTime included |
 | `SwitchError` | a `switch` where no arm matches |
 | `UnsetFieldError` | a field read before its object gives it a value |
 
-`Bazzulto.IO` adds one class of its own, `IOError`, for every failure of
-the file system other than a path that does not exist
-([chapter 16](16-files-and-the-environment.md#what-can-fail)).
+Two sub-namespaces add one class each, derived directly from `Error`:
+`Bazzulto.IO` has `IOError`, for every failure of the file system other
+than a path that does not exist
+([chapter 16](16-files-and-the-environment.md#what-can-fail)), and
+`Bazzulto.Collections` has `KeyNotFoundError`, for reading a key a
+Dictionary does not have ([chapter 14](14-collections.md#what-can-fail)).
 
 [Chapter 10](10-exceptions.md#the-built-in-exceptions) gives each
 exception's exact message. A class of your own may derive from `Error` or

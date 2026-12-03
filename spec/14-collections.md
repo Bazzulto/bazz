@@ -139,7 +139,7 @@ takes each pair apart
 |--------|-----------|--------------|
 | constructor | `new Dictionary<TKey, TValue>()` | an empty Dictionary |
 | `Count` | `Count Int` | how many keys it holds |
-| indexer | `this[key: TKey]: TValue`, with `get` and `set` | `d[key]` reads the value of `key`, and throws a `NotFoundError` when the key is not there; `d[key] = value` sets it, adding the key at the end when it is not there |
+| indexer | `this[key: TKey]: TValue`, with `get` and `set` | `d[key]` reads the value of `key`, and throws a `KeyNotFoundError` when the key is not there; `d[key] = value` sets it, adding the key at the end when it is not there |
 | `Add` | `Add(key: TKey, value: TValue)` | adds a key that is not there yet; throws an `ArgumentError` when it is |
 | `Remove` | `Remove(key: TKey) Bool` | removes the key and its value; whether the key was there |
 | `ContainsKey` | `ContainsKey(key: TKey) Bool` | whether the key is there |
@@ -263,10 +263,20 @@ exception can still be caught.
 
 | Member | Class | Message |
 |--------|-------|---------|
-| `d[key]`, reading a key that is not there | `NotFoundError` | `the key <value> is not in the Dictionary` |
+| `d[key]`, reading a key that is not there | `KeyNotFoundError` | `the key <value> is not in the Dictionary` |
 | `Add` of a key that is there | `ArgumentError` | `the key <value> is already in the Dictionary` |
 | `Dequeue()`, `Peek()` on an empty Queue | `NotFoundError` | `Dequeue() on an empty Queue`, `Peek() on an empty Queue` |
 | `Pop()`, `Peek()` on an empty Stack | `NotFoundError` | `Pop() on an empty Stack`, `Peek() on an empty Stack` |
+
+`KeyNotFoundError` is a class of `Bazzulto.Collections`, derived directly
+from `Error`, with the members and the constructor of `Error`
+([chapter 9](09-errors.md#the-error-classes)), as `IOError` is a class of
+`Bazzulto.IO`. Why a class of its own, when an empty Queue throws a
+`NotFoundError`? A missing key is the failure a program most often wants
+to catch on its own, apart from every other thing that can be missing,
+and .NET's `KeyNotFoundException` has taught many people to look for it
+by that name. `<value>` is the key shown as inside a List, so a String
+key keeps its quotes: `the key "Cy" is not in the Dictionary`.
 
 [Chapter 10](10-exceptions.md#the-messages) gives every message with
 where its trace points.
