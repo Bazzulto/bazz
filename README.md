@@ -153,6 +153,7 @@ library/         the standard library's declarations: signatures and docs, in Ba
 spec/            the language reference, one chapter per topic
 docs/            how the compiler works, explained stage by stage
 tests/golden/    example programs with their exact expected output
+website/         the website, built from spec/, docs/ and the library's doc comments
 tests/doc/       a sample program and the exact pages `bazz doc` makes for it
 STYLE.md         the voice of docs, comments and error messages; error codes
 CONTRIBUTING.md  how to build, test and send a change
@@ -160,6 +161,7 @@ CONTRIBUTING.md  how to build, test and send a change
 
 ## Learn more
 
+- [The Bazz website](https://bazzulto.github.io/bazz/): the spec, the compiler docs and the API reference in one place (built from [website/](website/README.md))
 - [How the compiler works](docs/README.md): the pipeline and each stage, for newcomers
 - [The language reference](spec/README.md)
 - [The style guide](STYLE.md), including the registry of error codes

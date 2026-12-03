@@ -1,0 +1,19 @@
+/* Bazz's colours: a violet accent on Starlight's neutral greys. */
+:root {
+  --sl-color-accent-low: #2a1f4d;
+  --sl-color-accent: #7c5cff;
+  --sl-color-accent-high: #d9d0ff;
+}
+
+:root[data-theme="light"] {
+  --sl-color-accent-low: #e6e0ff;
+  --sl-color-accent: #5b3fd9;
+  --sl-color-accent-high: #2a1873;
+}
+
+/* The wordmark is text: the title "Bazz", set heavy and in the accent. */
+.site-title {
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: var(--sl-color-accent-high);
+}

@@ -1,0 +1,93 @@
+---
+title: Bazz
+description: Bazz is the programming language of Bazzulto OS, a C#-shaped language with one way to fail, made to be learned from.
+template: splash
+hero:
+  tagline: The programming language of Bazzulto OS. Shaped like C#, with one way to fail, and a compiler written to be learned from.
+  actions:
+    - text: Get started
+      link: /bazz/getting-started/
+      icon: right-arrow
+    - text: Read the language reference
+      link: /bazz/spec/
+      variant: minimal
+---
+
+import { Card, CardGrid, Code, LinkCard, Tabs, TabItem } from "@astrojs/starlight/components";
+import hello from "../../../../tests/golden/01-hello.bazz?raw";
+import helloOut from "../../../../tests/golden/01-hello.out?raw";
+import classes from "../../../../tests/golden/02-classes.bazz?raw";
+import errors from "../../../../tests/golden/04-errors.bazz?raw";
+import lambdas from "../../../../tests/golden/07-lambdas.bazz?raw";
+
+## What Bazz is
+
+Bazz is the programming language of [Bazzulto OS](https://github.com/Bazzulto/bazzulto-os),
+a hobby operating system for 64-bit ARM. `bazz` is its compiler: it checks
+your program, compiles it to bytecode and runs it on a virtual machine with
+a garbage collector.
+
+Every sample on this page is a real program from the compiler's
+[golden tests](https://github.com/Bazzulto/bazz/tree/main/tests/golden):
+the test suite runs each one and compares what it prints, character by
+character.
+
+<Tabs>
+  <TabItem label="Hello">
+    <Code code={hello} lang="bazz" title="tests/golden/01-hello.bazz" />
+    <Code code={helloOut} lang="text" title="What it prints" />
+  </TabItem>
+  <TabItem label="Classes">
+    <Code code={classes} lang="bazz" title="tests/golden/02-classes.bazz" />
+  </TabItem>
+  <TabItem label="Errors">
+    <Code code={errors} lang="bazz" title="tests/golden/04-errors.bazz" />
+  </TabItem>
+  <TabItem label="Lambdas">
+    <Code code={lambdas} lang="bazz" title="tests/golden/07-lambdas.bazz" />
+  </TabItem>
+</Tabs>
+
+## Why it exists
+
+Bazz is an academic project. Its goal is to learn how a compiler works from
+end to end, and to write that knowledge down so you can learn it too. That
+is why the source, the spec and even the error messages explain themselves
+more than usual.
+
+<CardGrid>
+  <Card title="Shaped like C#" icon="puzzle">
+    Classes with single inheritance, interfaces, structs, enums, properties,
+    generics, lambdas and list pipelines such as `.Filter(...).Map(...)`,
+    taken from C# and Kotlin. Names follow C#: `Console.WriteLine`,
+    `Int.Parse`.
+  </Card>
+  <Card title="Simple like Go" icon="rocket">
+    Braces and no semicolons, types after names, return types after the
+    parameters, `defer`, and a failure you can hold as a value and check
+    with `if err != null`.
+  </Card>
+  <Card title="One way to fail" icon="warning">
+    Code that cannot go on throws an `Error`. A function that can throw
+    says so with `throws`, and the compiler checks that every Error is
+    handled somewhere: caught with `catch`, taken as a value with the `try`
+    expression, or passed on.
+  </Card>
+  <Card title="Made to be learned from" icon="open-book">
+    The compiler is written in Rust with no dependencies, and every stage
+    is explained for someone who has never built one. Every error message
+    has a stable code, points at your code and says how to fix it.
+  </Card>
+</CardGrid>
+
+The full story is in the [overview of the spec](/bazz/spec/01-overview/):
+why Bazz exists and the big decisions behind it.
+
+## Where to go next
+
+<CardGrid>
+  <LinkCard title="Getting started" href="/bazz/getting-started/" description="Build the compiler and run your first program." />
+  <LinkCard title="Language reference" href="/bazz/spec/" description="What Bazz is, chapter by chapter: types, classes, generics, errors." />
+  <LinkCard title="How the compiler works" href="/bazz/compiler/" description="The pipeline from text to a running program, stage by stage." />
+  <LinkCard title="API reference" href="/bazz/api/" description="The library, generated from its doc comments by bazz doc." />
+</CardGrid>
