@@ -63,6 +63,9 @@ error[E0051]: the `namespace` line must come before any other code
 What you import is a namespace, never a file. You can move a class to
 another file of the same namespace and nobody who uses it notices.
 
+A namespace belongs to one project: two projects of one build cannot
+declare the same namespace ([chapter 19](19-projects-and-solutions.md#visibility-across-projects)).
+
 A file with no `namespace` line belongs to the **global namespace**. As in
 C#, every file sees the global namespace without an import: its public
 declarations from any namespace, and all of them from the other files of
@@ -117,7 +120,8 @@ instead: `Shapes`, `MyApp.Geometry`.
 ### main.bazz
 
 The program starts in `main.bazz`. Its top-level statements run from top
-to bottom. It belongs to the global namespace, so it has no `namespace`
+to bottom. In a project, only an exe has one, at the root of its sources
+([chapter 19](19-projects-and-solutions.md#exe-and-library)). It belongs to the global namespace, so it has no `namespace`
 line: one there is error E0026, as in C#, where top-level statements cannot
 sit in a namespace:
 
@@ -312,8 +316,8 @@ widest:
 |----------|----------------|
 | `private` | only its class |
 | `protected` | its class and every class derived from it, in any namespace |
-| `internal` | every file of its namespace |
-| `public` | everyone, including other namespaces that import it |
+| `internal` | every file of its namespace, which is in one project |
+| `public` | everyone, including other namespaces that import it and the projects that reference its project |
 
 What you get without a modifier depends on where the declaration is:
 
@@ -366,6 +370,10 @@ The rules that follow from this:
 - Code in `main.bazz` is in the global namespace, so it sees everything
   the global namespace declares, and only the public declarations and
   members of other namespaces.
+- Across projects, only `public` crosses: a project sees the public
+  declarations and members of the libraries it references, and nothing
+  internal of them
+  ([chapter 19](19-projects-and-solutions.md#visibility-across-projects)).
 
 Using a name that exists but is not visible here is error E0021. The
 message says why: "`count` is internal to MyApp.Store", "`items` is

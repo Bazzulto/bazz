@@ -19,6 +19,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "bazz-project"
+version = "0.0.0"
+dependencies = [
+ "bazz-check",
+ "bazz-syntax",
+]
+
+[[package]]
 name = "bazz-syntax"
 version = "0.0.0"
 
