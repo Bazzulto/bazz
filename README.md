@@ -128,6 +128,10 @@ explains projects and solutions.
 
 A single file works too: `bazz run hello.bazz`.
 
+Sending a built tool to other Macs needs it signed and notarized, which
+`bazz build` leaves to Apple's own commands:
+[distributing on macOS](docs/guides/distributing-on-macos.md).
+
 Words after the program are its arguments, which the program reads with
 `Environment.Args`; the library also reads files, keeps collections, does
 math and dates, and matches regular expressions

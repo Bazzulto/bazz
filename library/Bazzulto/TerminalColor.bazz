@@ -1,0 +1,12 @@
+namespace Bazzulto
+
+/// The eight colors of the ANSI standard, for `Terminal.Colorize`.
+///
+/// Remarks: A closed enum: the ANSI standard has these eight, by
+/// definition, so a `switch` with an arm for each is complete.
+///
+/// Example:
+/// ```bazz
+/// Console.WriteLine(TerminalColor.Red)   // Red
+/// ```
+public enum TerminalColor { Black, Red, Green, Yellow, Blue, Magenta, Cyan, White }

@@ -50,6 +50,10 @@ pub enum State {
     Reader(Source),
     /// The file a `FileWriter` writes (spec chapter 24).
     Writer(Writer),
+    /// What a `Command` defines (`cmdline.rs`).
+    Command(crate::cmdline::Spec),
+    /// A `ParseResult`: the command it was read against and what it found.
+    Parsed(Box<(crate::cmdline::Spec, crate::cmdline::Outcome)>),
 }
 
 /// The input of a `LineReader`: an open file, the standard input, or
@@ -88,7 +92,9 @@ impl State {
             | State::Regex(_)
             | State::Zone(_)
             | State::Reader(_)
-            | State::Writer(_) => {}
+            | State::Writer(_)
+            | State::Command(_)
+            | State::Parsed(_) => {}
         }
     }
 }

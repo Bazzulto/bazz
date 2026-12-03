@@ -1,0 +1,195 @@
+namespace Bazzulto.CommandLine
+
+/// What reading the arguments found: the flags that were given, the values
+/// of the options and the positional arguments, or the first mistake.
+///
+/// Remarks: Only `Command.Parse` makes one. Each getter takes the name you
+/// defined, without dashes, and throws an `ArgumentError` for a name the
+/// command does not define or one of the wrong kind: that is a mistake in
+/// the program, not in what the person typed. When `HasError`,
+/// `HelpRequested` or `VersionRequested` is true, the rest of the getters
+/// still work, and give what was read before the reading stopped.
+///
+/// Example:
+/// ```bazz
+/// import Bazzulto.CommandLine
+///
+/// var command = new Command("tool", "").AddFlag("all", "a", "Everything")
+/// var result = command.Parse(["-a", "x"])
+/// Console.WriteLine(result.GetFlag("all"))     // true
+/// Console.WriteLine(result.Positionals)        // ["x"]
+/// ```
+public class ParseResult {
+  state: Object?
+
+  /// Whether the arguments had a mistake.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.CommandLine
+  ///
+  /// Console.WriteLine(new Command("t", "").Parse(["-x"]).HasError)   // true
+  /// ```
+  public HasError: Bool { get; }
+
+  /// What was wrong with the arguments, or `null` when nothing was.
+  ///
+  /// Remarks: The message does not start with the program's name; `ParseOrExit`
+  /// adds it. Chapter 27 lists every message.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.CommandLine
+  ///
+  /// Console.WriteLine(new Command("t", "").Parse(["-x"]).ErrorMessage)   // unknown option -x
+  /// ```
+  public ErrorMessage: String? { get; }
+
+  /// Whether `--help` or `-h` was given.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.CommandLine
+  ///
+  /// Console.WriteLine(new Command("t", "").Parse(["-h"]).HelpRequested)   // true
+  /// ```
+  public HelpRequested: Bool { get; }
+
+  /// Whether `--version` was given to a command that has a version.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.CommandLine
+  ///
+  /// var command = new Command("t", "")
+  /// command.Version = "2.0"
+  /// Console.WriteLine(command.Parse(["--version"]).VersionRequested)   // true
+  /// ```
+  public VersionRequested: Bool { get; }
+
+  /// Whether a flag was given.
+  ///
+  /// - Parameter name: the name of a flag
+  /// - Returns: `true` when it was on the command line
+  /// - Throws ArgumentError: for a name that is not defined, or is not a flag
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.CommandLine
+  ///
+  /// var command = new Command("t", "").AddFlag("quiet", "q", "")
+  /// Console.WriteLine(command.Parse([]).GetFlag("quiet"))   // false
+  /// ```
+  public function GetFlag(name: String) Bool
+
+  /// The value of an option.
+  ///
+  /// - Parameter name: the name of an option that is not repeatable
+  /// - Returns: the value given, else the default, else `null`
+  /// - Throws ArgumentError: for a name that is not defined, or is not an
+  ///   option
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.CommandLine
+  ///
+  /// var command = new Command("t", "").AddOption("name", null, "", null)
+  /// Console.WriteLine(command.Parse(["--name", "Ana"]).GetValue("name"))   // Ana
+  /// ```
+  public function GetValue(name: String) String?
+
+  /// Every value of a repeatable option, or of the variadic positional.
+  ///
+  /// - Parameter name: the name of a repeatable option or the variadic
+  ///   positional
+  /// - Returns: a new List, in the order given; empty when there are none
+  /// - Throws ArgumentError: for a name that is not defined or takes one
+  ///   value at most
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.CommandLine
+  ///
+  /// var command = new Command("t", "").AddVariadic("names", "")
+  /// Console.WriteLine(command.Parse(["a", "b"]).GetValues("names").Length)   // 2
+  /// ```
+  public function GetValues(name: String) List<String>
+
+  /// The word a positional argument got.
+  ///
+  /// - Parameter name: the name of a positional that is not variadic
+  /// - Returns: the word, or `null` for an optional one that was not given
+  /// - Throws ArgumentError: for a name that is not defined, or is not a
+  ///   positional
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.CommandLine
+  ///
+  /// var command = new Command("t", "").AddPositional("file", "", false)
+  /// Console.WriteLine(command.Parse([]).GetPositional("file"))   // null
+  /// ```
+  public function GetPositional(name: String) String?
+
+  /// Every plain word, in the order typed, whether or not a positional
+  /// argument took it.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.CommandLine
+  ///
+  /// var command = new Command("t", "").AddVariadic("rest", "")
+  /// Console.WriteLine(command.Parse(["a", "--", "-b"]).Positionals)   // ["a", "-b"]
+  /// ```
+  public Positionals: List<String> { get; }
+
+  /// The value of an option or a positional, read as an Int.
+  ///
+  /// - Parameter name: the name of an option that is not repeatable, or of a
+  ///   positional that is not variadic
+  /// - Returns: the number, or `null` when there is no value and no default
+  /// - Throws FormatError: when the text is not an Int, as `Int.Parse` says
+  /// - Throws ArgumentError: for a name that is not defined, or holds
+  ///   several values
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.CommandLine
+  ///
+  /// var command = new Command("t", "").AddOption("n", null, "", "10")
+  /// Console.WriteLine(command.Parse([]).GetInt("n"))   // 10
+  /// ```
+  public function GetInt(name: String) Int?
+
+  /// As `GetInt`, read as a Float.
+  ///
+  /// - Parameter name: as for `GetInt`
+  /// - Returns: the number, or `null`
+  /// - Throws FormatError: when the text is not a Float
+  /// - Throws ArgumentError: as `GetInt`
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.CommandLine
+  ///
+  /// var command = new Command("t", "").AddOption("ratio", null, "", null)
+  /// Console.WriteLine(command.Parse(["--ratio", "0.5"]).GetFloat("ratio"))   // 0.5
+  /// ```
+  public function GetFloat(name: String) Float?
+
+  /// As `GetInt`, read as a Bool: `true` or `false`.
+  ///
+  /// - Parameter name: as for `GetInt`
+  /// - Returns: the Bool, or `null`
+  /// - Throws FormatError: when the text is not a Bool
+  /// - Throws ArgumentError: as `GetInt`
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.CommandLine
+  ///
+  /// var command = new Command("t", "").AddOption("color", null, "", null)
+  /// Console.WriteLine(command.Parse(["--color=true"]).GetBool("color"))   // true
+  /// ```
+  public function GetBool(name: String) Bool?
+}
