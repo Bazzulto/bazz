@@ -128,13 +128,14 @@ impl<'a> Machine<'a> {
             }
             // The base as the class wrote it, `Box<Int>` or `Box<U>`, with
             // this class's own type arguments filled in.
-            let Some(data) = self.index.classes.get(&symbol) else {
+            let Some(written) = self
+                .index
+                .classes
+                .get(&symbol)
+                .and_then(|data| data.written_base)
+            else {
                 return Vec::new();
             };
-            let Some(base) = data.ast.bases.first() else {
-                return Vec::new();
-            };
-            let written = self.program.written_types[&(data.file, base.span)];
             let own = self
                 .program
                 .class_info(symbol)

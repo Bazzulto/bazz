@@ -327,7 +327,7 @@ impl<'a, 'i> Compiler<'a, 'i> {
         let is_static = self.index.is_static(self.program, symbol);
         let op = match self.kind(symbol) {
             SymbolKind::Variable | SymbolKind::Parameter => return self.read_variable(symbol),
-            SymbolKind::Const => match self.index.constants.contains_key(&symbol) {
+            SymbolKind::Const => match self.index.constants.contains(&symbol) {
                 true => Op::Constant(symbol),
                 // A constant declared in a block is a variable of the block.
                 false => return self.read_variable(symbol),

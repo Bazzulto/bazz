@@ -187,7 +187,7 @@ pub(crate) struct Machine<'a> {
     /// next call is made from. The loop sets it from the span of every
     /// instruction (`Unit::spans`).
     pub(crate) at: Span,
-    pub(crate) index: Index<'a>,
+    pub(crate) index: Index,
     pub(crate) common: Common,
     pub(crate) code: Rc<Compiled>,
     pub(crate) heap: Heap,
@@ -286,7 +286,7 @@ fn execute_program<'a>(
     out: &'a mut (dyn Write + Send),
     options: Options,
     heap: Heap,
-    index: Index<'a>,
+    index: Index,
     common: Common,
 ) -> (Result<(), Failure>, Heap) {
     let base = 0u8;

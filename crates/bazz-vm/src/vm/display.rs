@@ -187,13 +187,9 @@ impl<'a> Machine<'a> {
             .into_iter()
             .find(|&method| {
                 matches!(self.program.symbol(method).kind, SymbolKind::Method)
-                    && self
-                        .index
-                        .functions
-                        .get(&method)
-                        .is_some_and(|(_, function)| {
-                            function.body.is_some() && function.parameters.len() == parameters
-                        })
+                    && self.index.functions.get(&method).is_some_and(|function| {
+                        function.has_body && function.parameters == parameters
+                    })
             })
     }
 
