@@ -136,6 +136,27 @@ function writeApiIndex(out) {
   );
 }
 
+// `bazz doc` links pages as relative files (`./error.md`, `../string.md`),
+// which also work on GitHub. On the site a page lives at a route, so turn
+// each relative `.md` link into the route of the file it names (an
+// `index.md` is its folder's route), keeping the anchor.
+function rewriteApiLinks(dir, root = dir) {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const file = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      rewriteApiLinks(file, root);
+      continue;
+    }
+    if (!entry.name.endsWith(".md")) continue;
+    const text = fs.readFileSync(file, "utf8").replace(/\]\(((?:\.{1,2}\/)[^)\s#]*\.md)(#[^)\s]*)?\)/g, (_, link, anchor = "") => {
+      const target = path.relative(root, path.resolve(path.dirname(file), link)).split(path.sep).join("/");
+      const route = target.replace(/(^|\/)index\.md$/, "$1").replace(/\.md$/, "/");
+      return `](${BASE}/api/${route}${anchor})`;
+    });
+    fs.writeFileSync(file, text);
+  }
+}
+
 // Runs `bazz doc` when the compiler has it. The check reads `bazz help`,
 // so a real failure of `bazz doc` still fails the build instead of being
 // hidden behind the placeholder.
@@ -158,6 +179,7 @@ function syncApi() {
     // `bazz doc` writes an index per namespace; the section needs one too,
     // or /bazz/api/ is a dead link.
     if (!fs.existsSync(path.join(out, "index.md"))) writeApiIndex(out);
+    rewriteApiLinks(out);
     return;
   }
   fs.writeFileSync(path.join(out, "index.md"), PLACEHOLDER);
