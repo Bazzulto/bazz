@@ -1,0 +1,14 @@
+namespace Geometry
+
+// Internal, the default at the top level: every file of Geometry sees
+// them, and no other project does.
+const PI = 3.14159
+
+function Square(x: Float) Float {
+  return x * x
+}
+
+/// One line about a circle, for people.
+public function Describe(circle: Circle) String {
+  return "a circle of area {circle.Area().Round(2)}"
+}

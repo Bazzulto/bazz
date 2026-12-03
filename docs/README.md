@@ -19,6 +19,9 @@ that answers it in practice.
 7. [Bytecode files and executables](07-executables.md): how `bazz build`
    writes the bytecode to a file, and puts it inside an executable that
    runs without `bazz`.
+8. [Projects and solutions](08-projects.md): how `bazz` finds the files
+   of a program made of several projects, and in which order it checks
+   them.
 
 The page for the next stage (native AArch64 code) is added when it is
 built.

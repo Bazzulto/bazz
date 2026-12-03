@@ -1,0 +1,6 @@
+# The sample solution of spec chapter 21: an exe and the library it uses.
+projects = [
+  "App/App.bazzproj",
+  "Geometry/Geometry.bazzproj",
+]
+startup = "App"

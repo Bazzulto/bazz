@@ -1,0 +1,23 @@
+error[E0103]: `version` must be three numbers, like `1.0.0`
+ --> App/App.bazzproj:2:11
+  |
+2 | version = "1.0"
+  |           ^^^^^ this is "1.0"
+  |
+  = help: write MAJOR.MINOR.PATCH, such as `version = "0.1.0"`; a label may follow a `-`: `1.0.0-beta`
+
+error[E0103]: `kind` must be `exe` or `library`
+ --> App/App.bazzproj:3:8
+  |
+3 | kind = "program"
+  |        ^^^^^^^^^ this is "program"
+  |
+  = help: write `kind = "exe"` for a program you run, or `kind = "library"` for code other projects use
+
+error[E0102]: `refrences` is not a key of a project file
+ --> App/App.bazzproj:4:1
+  |
+4 | refrences = ["../Geometry/Geometry.bazzproj"]
+  | ^^^^^^^^^ this key is unknown
+  |
+  = help: did you mean `references`? The keys are `name`, `version`, `kind`, `sources`, `exclude`, `references`

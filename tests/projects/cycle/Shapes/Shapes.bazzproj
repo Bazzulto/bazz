@@ -1,0 +1,5 @@
+name = "Shapes"
+version = "1.0.0"
+kind = "library"
+# Shapes draws itself, and Drawing draws shapes: each needs the other.
+references = ["../Drawing/Drawing.bazzproj"]

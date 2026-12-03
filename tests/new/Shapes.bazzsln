@@ -1,0 +1,9 @@
+# Shapes: the projects that are built together.
+# Add one with `bazz sln add App/App.bazzproj`.
+projects = [
+  "App/App.bazzproj",
+  "Geometry/Geometry.bazzproj",
+]
+
+# The project `bazz run` runs, needed when more than one is an exe:
+# startup = "App"

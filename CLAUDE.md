@@ -28,14 +28,21 @@ sized from the system's stack limit (`crates/bazz-vm/src/stack.rs`).
   docs/06-vm.md the compiler and the machine. `vm/bytecode_file.rs` (with
   `bytecode_file/codec.rs`) writes a compiled program to bytes and reads
   it back (docs/07-executables.md).
+- `crates/bazz-project/`: projects and solutions (plan in `src/lib.rs`):
+  `toml.rs`, `manifest.rs` (the keys), `build.rs` (references, build
+  order), `unit.rs` (the files of a project, checked with its references),
+  `templates.rs` (`bazz new`). docs/08-projects.md explains it.
 - `crates/bazz-cli/`: the `bazz` binary; `command_line.rs` reads the
   command lines of `run` and `build`, `executable.rs` writes and finds the
-  bytecode an executable carries; `tests/golden.rs` is the golden harness,
-  `tests/build.rs` tests `bazz build`.
-- `spec/`: the language reference, 20 numbered chapters, index in
+  bytecode an executable carries, `projects.rs` holds the project
+  commands; `tests/golden.rs` is the golden harness, `tests/build.rs`
+  tests `bazz build`, `tests/projects.rs` the projects.
+- `spec/`: the language reference, 21 numbered chapters, index in
   `README.md`. Chapter 19 is the stability promise: check a change
   against it, and add a line to `CHANGELOG.md` for anything users see.
-- `tests/golden/`: `NN-name.bazz` + `.out` (+ `.err`); see `tests/README.md`.
+- `tests/golden/`: `NN-name.bazz` + `.out` (+ `.err`); `tests/projects/`:
+  sample solutions; `tests/new/`: `bazz new` snapshots. See
+  `tests/README.md`.
 - `STYLE.md`: voice and tone, comments, diagnostics, the error code registry.
 
 ## Commands

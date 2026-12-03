@@ -1,0 +1,3 @@
+import Geometry
+
+Console.WriteLine(Square(3.0))

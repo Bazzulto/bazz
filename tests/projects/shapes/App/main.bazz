@@ -1,0 +1,5 @@
+import Geometry
+
+var circle = new Circle(2.0)
+Console.WriteLine(Describe(circle))
+Console.WriteLine("twice as wide: {new Circle(4.0).Area().Round(2)}")

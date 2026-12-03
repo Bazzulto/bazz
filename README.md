@@ -102,6 +102,31 @@ function Eval(e: Expr) Int {
   }
 }
 ```
+## Getting started
+
+Make a solution with a program and a library, then run it:
+
+```bash
+bazz new sln Shapes                 # Shapes.bazzsln: the projects built together
+bazz new console App                # App/: a program that prints Hello, world!
+bazz new library Geometry           # Geometry/: code other projects use
+bazz sln add App/App.bazzproj Geometry/Geometry.bazzproj
+bazz run                            # Hello, world!
+```
+
+To use the library from the program, add a reference to
+`App/App.bazzproj`:
+
+```toml
+references = ["../Geometry/Geometry.bazzproj"]
+```
+
+then `import Geometry` in `App/main.bazz` and call
+`Greeter.Hello("Ana")`. Only what the library marks `public` crosses to
+the program. [Spec chapter 21](spec/21-projects-and-solutions.md)
+explains projects and solutions.
+
+A single file works too: `bazz run hello.bazz`.
 
 ## Status
 
@@ -119,6 +144,8 @@ pages, and `bazz doc --library --out <dir>` does the same for the
 standard library, which is declared in Bazz in `library/`.
 `bazz build <program>` writes an executable that runs the program where
 `bazz` is not installed.
+A program is a file, a folder, or a project or solution, and `bazz new`
+makes those.
 
 The plan: lexer, parser, checker, a tree-walking interpreter, then bytecode
 and a virtual machine with a garbage collector (done), then native AArch64
@@ -170,6 +197,7 @@ crates/
   bazz-syntax/   source positions, tokens, diagnostics, lexer, parser, AST
   bazz-check/    name resolution, type checking and flow analysis
   bazz-vm/       the heap and its GC, the bytecode compiler and virtual machine
+  bazz-project/  project and solution files, references and build order
   bazz-cli/      the `bazz` command, `bazz build`'s executables, the test harnesses
 library/         the standard library's declarations: signatures and docs, in Bazz
 spec/            the language reference, one chapter per topic
@@ -177,6 +205,8 @@ docs/            how the compiler works, explained stage by stage
 tests/golden/    example programs with their exact expected output
 website/         the website, built from spec/, docs/ and the library's doc comments
 tests/doc/       a sample program and the exact pages `bazz doc` makes for it
+tests/projects/  sample solutions with what `bazz check` and `bazz run` print
+tests/new/       what `bazz new` writes
 STYLE.md         the voice of docs, comments and error messages; error codes
 CONTRIBUTING.md  how to build, test and send a change
 CHANGELOG.md     what each version of Bazz changed

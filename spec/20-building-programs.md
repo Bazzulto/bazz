@@ -29,8 +29,11 @@ bazz build [--release] [--bytecode] <program> [-o <output>]
 ```
 
 The **program** is given as for `bazz check`: one `.bazz` file, a folder,
-or several files ([chapter 11](11-namespaces-and-visibility.md)). The
-flags may come anywhere after `build`:
+or several files ([chapter 11](11-namespaces-and-visibility.md)), or a
+project or solution file ([chapter 21](21-projects-and-solutions.md)): the
+executable is the one `bazz run` would run, with the libraries it uses
+inside, and its name is the project file's. The flags may come anywhere
+after `build`:
 
 - `--release` makes a release build, as for `bazz run`: `Debug.Assert`
   does nothing ([chapter 13](13-the-bazzulto-namespace.md#debug)). The

@@ -14,8 +14,17 @@ name = "bazz-cli"
 version = "0.0.0"
 dependencies = [
  "bazz-check",
+ "bazz-project",
  "bazz-syntax",
  "bazz-vm",
+]
+
+[[package]]
+name = "bazz-project"
+version = "0.0.0"
+dependencies = [
+ "bazz-check",
+ "bazz-syntax",
 ]
 
 [[package]]

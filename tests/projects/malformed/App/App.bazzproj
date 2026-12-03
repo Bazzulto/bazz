@@ -1,0 +1,4 @@
+name = "App"
+version = "1.0"
+kind = "program"
+refrences = ["../Geometry/Geometry.bazzproj"]

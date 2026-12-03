@@ -18,6 +18,9 @@
 //!   script and `shapes/Geometry/Math.bazz` is in the folder `Geometry/`.
 //! - Several files, `bazz check main.bazz Shapes/Circle.bazz`: the paths
 //!   are taken as written, from the current folder.
+//! - A project or a solution, `bazz run App.bazzproj`, or nothing at all,
+//!   for the one in the current folder: the module `projects` handles
+//!   these, with `bazz new` and `bazz sln add` (spec chapter 21).
 //!
 //! # Arguments of the program
 //!
@@ -80,13 +83,18 @@ use command_line::{BuildLine, RunLine};
 
 mod doc;
 
+mod projects;
+
 const USAGE: &str = "\
 usage: bazz <command> [flags] [arguments]
 
 commands:
-  check <program>                  check a program and print what is wrong with it
-  run <program> [arguments]        check a program and run it
+  check [program]                  check a program and print what is wrong with it
+  run [program] [arguments]        check a program and run it
   build <program> [-o <output>]    check a program and write an executable that runs it
+  new console|library <Name>       make a project in the new folder <Name>
+  new sln <Name>                   make the solution file <Name>.bazzsln
+  sln add <project>...             add project files to the solution of this folder
   doc <program> --out <dir>        write a Markdown page for each type of a program
   doc --library --out <dir>        write the pages of the standard library
   doc --check (--library | <program>)
@@ -94,7 +102,8 @@ commands:
   help                             show this message
   --version                        show the version of Bazz
 
-a program is one .bazz file, a folder of .bazz files, or several files;
+a program is one .bazz file, a folder of .bazz files, several files, a
+.bazzproj or a .bazzsln; with none, the one in the current folder;
 `run` also runs a .bzc bytecode file, and passes the words after the
 program to it (`--` ends the program early).
 
@@ -110,6 +119,23 @@ fn main() -> ExitCode {
         Err(reason) => return fail(&format!("bazz: cannot run {}: {reason}", this_executable())),
     }
     let arguments: Vec<String> = env::args().skip(1).collect();
+    let flag = |name: &str| arguments.iter().any(|argument| argument == name);
+    // A project or a solution, or nothing at all: the one in this folder.
+    if let Some(command @ ("check" | "run")) = arguments.first().map(String::as_str) {
+        let rest: Vec<&str> = arguments[1..]
+            .iter()
+            .map(String::as_str)
+            .filter(|&argument| argument != "--release" && argument != "--dump-bytecode")
+            .collect();
+        if projects::applies(&rest) {
+            return projects::check_or_run(
+                command,
+                &rest,
+                flag("--release"),
+                flag("--dump-bytecode"),
+            );
+        }
+    }
     match arguments.first().map(String::as_str) {
         Some("run") => return run_command(&arguments[1..]),
         Some("build") => return build_command(&arguments[1..]),
@@ -123,6 +149,8 @@ fn main() -> ExitCode {
         .filter(|&argument| argument != "--release")
         .collect();
     match arguments.as_slice() {
+        ["new", rest @ ..] => projects::new(rest),
+        ["sln", rest @ ..] => projects::sln(rest),
         ["check", program @ ..] if !program.is_empty() => match check_program(program) {
             Ok((result, _)) if result.has_errors() => ExitCode::FAILURE,
             Ok(_) => ExitCode::SUCCESS,
@@ -222,10 +250,17 @@ fn build_command(words: &[String]) -> ExitCode {
     let Some(output) = line.output_path() else {
         return fail("bazz: the program has no name to give the output: name it with -o");
     };
-    let (mut result, names) = match check_program(&line.program) {
-        Ok((result, _)) if result.has_errors() => return ExitCode::FAILURE,
-        Ok(checked) => checked,
-        Err(message) => return fail(&message),
+    let (mut result, names) = if projects::applies(&line.program) {
+        match projects::checked_exe(line.program[0]) {
+            Ok(checked) => checked,
+            Err(code) => return code,
+        }
+    } else {
+        match check_program(&line.program) {
+            Ok((result, _)) if result.has_errors() => return ExitCode::FAILURE,
+            Ok(checked) => checked,
+            Err(message) => return fail(&message),
+        }
     };
     // Writing over a file of the program would lose it.
     let same_file = |a: &Path, b: &Path| matches!((fs::canonicalize(a), fs::canonicalize(b)), (Ok(a), Ok(b)) if a == b);

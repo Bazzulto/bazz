@@ -59,6 +59,9 @@ in [tests/golden/](../tests/golden/) show every feature in action.
 20. [Building programs](20-building-programs.md): `bazz build`,
     executables that run without `bazz`, bytecode files and the versions
     that read them, and targets.
+21. [Projects and solutions](21-projects-and-solutions.md): project and
+    solution files, exe and library, references and the build order,
+    what crosses from one project to another, and `bazz new`.
 
 ## How this reference changes
 

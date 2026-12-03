@@ -1,0 +1,15 @@
+namespace Geometry
+
+/// A circle, by its radius.
+public class Circle {
+  readonly radius: Float
+
+  public new(radius: Float) {
+    this.radius = radius
+  }
+
+  /// The area: pi times the radius squared.
+  public function Area() Float {
+    return PI * Square(radius)
+  }
+}

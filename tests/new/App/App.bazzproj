@@ -1,0 +1,9 @@
+# App: a program you run with `bazz run`.
+# Its code is every .bazz file in this folder; it starts in main.bazz.
+# The keys are explained in the Bazz spec, chapter 21.
+name = "App"
+version = "0.1.0"
+kind = "exe"
+
+# The libraries it uses, by the path of their project file:
+# references = ["../Geometry/Geometry.bazzproj"]

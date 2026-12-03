@@ -138,6 +138,38 @@ garbage collector").
 That includes the programs that end with an uncaught exception or a fatal
 error.
 
+## Projects
+
+`tests/projects/` holds sample solutions; `crates/bazz-cli/tests/projects.rs`
+is their harness. Each folder is one case, with a `.bazzsln` at its root
+and these expected files, all optional:
+
+| File | Content |
+|------|---------|
+| `check.err` | the exact stderr of `bazz check`, typed in the folder |
+| `run.out` | the exact stdout of `bazz run` |
+| `run.err` | the exact stderr of `bazz run` |
+
+A missing file means "prints nothing". A command with an expected stderr
+must fail; one without must succeed.
+
+- `shapes` is the sample of spec chapter 21: an exe that uses a library's
+  public class and function, while the library keeps a constant and a
+  function internal. It checks clean and runs.
+- `internal-access` calls the library's internal `Square` from the exe:
+  E0021.
+- `cycle` has two libraries that reference each other: E0105.
+- `malformed` has a project file with a bad version, a bad kind and a
+  misspelled key: two E0103 and an E0102.
+
+`tests/new/` is what `bazz new sln Shapes`, `bazz new console App`,
+`bazz new library Geometry` and `bazz sln add` write, file by file. The
+harness writes them in a fresh folder, compares every file, then checks
+and runs the result.
+
+Every other mistake of a project or solution file, E0100 to E0113, has a
+unit test in `crates/bazz-project`.
+
 ## Writing the expected output
 
 Never write `.out` and `.err` by guessing. Get them from a run you trust,

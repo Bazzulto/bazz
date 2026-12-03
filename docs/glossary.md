@@ -25,6 +25,9 @@ operands. Higher binds tighter: `*` has more than `+`.
 **Binding (of a pattern).** The name after a type in a pattern, the `c`
 of `Circle c`: a new variable that holds the value, as that type, where
 the pattern matched.
+**Build order.** The order in which the projects of a solution are built:
+each one after every project it references. It is a topological order of
+the graph of references.
 
 **Bytecode.** A list of simple instructions for a virtual machine, such as
 `push 2` or `multiply`. Simpler and faster to run than a tree.
@@ -77,6 +80,10 @@ documentation, in Markdown, kept by the compiler with the declaration.
 Rust function to each key, and a test checks that the keys and the
 declaration files agree.
 
+**Edit distance.** The fewest one-letter changes (add, remove, replace) that
+turn one word into another. `refrences` is one change from `references`,
+so a message can ask "did you mean `references`?".
+
 **Entry frame.** A frame that Rust code started and waits for, such as a
 deferred call: when it returns, the loop gives its result back to that
 Rust code. Most Bazz code that Rust code needs, such as the lambda `Map`
@@ -96,6 +103,9 @@ the others.
 leaves that code, and every call around it, until a `catch` or a `try`
 expression takes it; a function that can throw one is marked `throws`.
 Bazz has no other way to fail. See spec chapters 9 and 10.
+
+**Exe.** A project that makes a program you run. It starts in its
+`main.bazz`, and no other project can reference it.
 
 **Expected type.** The type the place an expression goes to asks for: the
 written type of a `var`, the type of a parameter. The checker passes it down
@@ -127,6 +137,9 @@ program.
 **Garbage collector (GC).** The part of the runtime that frees memory no part
 of the program can reach anymore. Bazz's is a mark-and-sweep collector
 over a heap of handles (`crates/bazz-vm/src/heap.rs`).
+
+**Graph.** Boxes joined by arrows. The namespaces and their imports form
+one, and so do the projects and their references.
 
 **Grammar.** The rules that say how a language is written: a `while` is the
 word `while`, an expression, then a block.
@@ -166,6 +179,10 @@ cannot be used as a name.
 **Lexer.** The first stage: it groups characters into tokens. Also called a
 scanner or tokenizer.
 
+**Library.** A project of code that other projects use. It runs nothing by
+itself; what it makes `public` is what the projects that reference it
+see.
+
 **Lookahead.** Looking at the next tokens without consuming them, to decide
 which rule to follow.
 
@@ -203,11 +220,19 @@ precedence climbing.
 **Precedence.** Which operator is applied first: `a + b * c` is
 `a + (b * c)` because `*` has higher precedence than `+`.
 
+**Project.** A folder of `.bazz` files with a project file,
+`App.bazzproj`, that names it and says whether it makes an exe or a
+library, and which libraries it references.
+
 **Property.** A member read and assigned like a field, whose `get` and
 `set` accessors decide what it holds: `Name: String { get; set; }`.
 
 **Qualified name.** A name with its namespace in front: `Net.Stream`,
 `MyApp.Net.Stream`.
+
+**Reference (project).** A line in a project file that names the project
+file of a library, so the project can use what the library makes
+public.
 
 **Recursive descent.** A way to write a parser with one function per
 grammar rule; a rule that contains another calls its function.
@@ -251,6 +276,9 @@ a node, where a later stage writes what it found out.
 **Slot.** The place of one variable in a frame, numbered by the compiler,
 so a variable is read with `GetLocal 3` and never looked up by name.
 
+**Solution.** A file, `Shapes.bazzsln`, that lists the projects built
+together, and which one `bazz run` runs.
+
 **Span.** A token's or node's position in the source file: where it starts
 and where it ends.
 
@@ -277,6 +305,13 @@ can start fresh: the next `;`, or the `}` of the current block.
 
 **Token.** The smallest piece of a program that means something: a keyword,
 a name, a number, an operator.
+
+**TOML.** A small file format of `key = value` lines, comments and
+arrays, made to be read and written by people. Project and solution files
+are TOML.
+
+**Topological order.** An order of the boxes of a graph in which every
+arrow points to an earlier box. A graph with a cycle has none.
 
 **Type argument.** The type that fills a type parameter: the `Int` in
 `Box<Int>`.
