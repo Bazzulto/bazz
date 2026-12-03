@@ -1,0 +1,85 @@
+namespace Bazzulto.IO
+
+/// A file being written a piece at a time.
+///
+/// Remarks: `File.OpenWrite` and `File.OpenAppend` give one. It keeps what
+/// you write in memory and hands it to the system in pieces, so a loop that
+/// writes a million lines does not make a million calls; `Flush` hands it
+/// over now, and `Close` flushes and closes. Close it with `defer` in a function, right
+/// after opening it. A writer that is no longer used is closed for you, but
+/// cannot tell you if that fails.
+///
+/// Example:
+/// ```bazz
+/// import Bazzulto.IO
+///
+/// function Squares() throws {
+///   var writer = (try File.OpenWrite("squares.txt")).OrThrow("cannot write")
+///   defer writer.Close()
+///   for n in 1..4 {
+///     writer.WriteLine(n * n)   // the file holds 1, 4 and 9, one per line
+///   }
+/// }
+/// ```
+public class FileWriter {
+  state: Object?
+
+  /// Writes the text of a value.
+  ///
+  /// - Parameter value: the value to write; `null` writes `null`
+  /// - Throws IOError: when the writer is closed, or the system fails
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.IO
+  ///
+  /// var writer = (try File.OpenWrite("a.txt")).OrThrow("cannot write")
+  /// var err = try writer.Write("ab")
+  /// var closing = try writer.Close()
+  /// ```
+  public function Write(value: Object?) throws
+
+  /// Writes the text of a value, then a line break.
+  ///
+  /// - Parameter value: the value to write; `null` writes `null`
+  /// - Throws IOError: when the writer is closed, or the system fails
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.IO
+  ///
+  /// var writer = (try File.OpenWrite("a.txt")).OrThrow("cannot write")
+  /// var err = try writer.WriteLine("ab")
+  /// var closing = try writer.Close()
+  /// ```
+  public function WriteLine(value: Object?) throws
+
+  /// Hands what the writer holds to the system.
+  ///
+  /// - Throws IOError: when the writer is closed, or the system fails
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.IO
+  ///
+  /// var writer = (try File.OpenWrite("a.txt")).OrThrow("cannot write")
+  /// var err = try writer.Flush()
+  /// var closing = try writer.Close()
+  /// ```
+  public function Flush() throws
+
+  /// Flushes and closes the file.
+  ///
+  /// - Throws IOError: when flushing fails
+  ///
+  /// Remarks: Calling it again does nothing.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.IO
+  ///
+  /// var writer = (try File.OpenWrite("a.txt")).OrThrow("cannot write")
+  /// var err = try writer.Close()
+  /// ```
+  public function Close() throws
+}

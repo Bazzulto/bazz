@@ -1,0 +1,28 @@
+namespace Bazzulto.IO
+
+/// What a `for` loop over a `LineReader` uses: it reads a line at each
+/// step.
+///
+/// Remarks: Reading can fail in the middle of a loop: the loop then throws,
+/// and the reader is over. You never make one yourself.
+///
+/// Example:
+/// ```bazz
+/// import Bazzulto.IO
+///
+/// var lines = (try File.ReadLines("notes.txt")).OrThrow("no file")
+/// for line in lines { Console.WriteLine(line) }
+/// ```
+public class LineEnumerator : IEnumerator<String> {
+  reader: Object?
+  line: Object?
+
+  /// Reads the next line.
+  ///
+  /// - Returns: `true` when there is a line, now in `Current`; `false` at
+  ///   the end of the input
+  public function MoveNext() Bool
+
+  /// The line the enumerator stands on.
+  public Current: String { get; }
+}

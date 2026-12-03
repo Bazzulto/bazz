@@ -1255,3 +1255,4 @@ fn an_exception_in_a_guard_points_at_the_guard() {
 }
 
 mod collections;
+mod streaming;

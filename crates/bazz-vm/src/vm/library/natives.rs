@@ -27,8 +27,10 @@ use bazz_syntax::span::Span;
 
 mod collections;
 mod console;
+mod glob;
 mod io;
 mod math;
+mod streaming;
 mod support;
 mod text;
 mod time;
@@ -143,6 +145,8 @@ pub(crate) fn table() -> &'static HashMap<String, Native> {
         time::bind(&mut bind);
         console::bind(&mut bind);
         math::bind(&mut bind);
+        glob::bind(&mut bind);
+        streaming::bind(&mut bind);
         bind("Console.WriteLine".into(), console_write);
         bind("Console.Write".into(), console_write);
         bind("Debug.Assert".into(), debug_assert);

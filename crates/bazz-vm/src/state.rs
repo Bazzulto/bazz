@@ -46,6 +46,32 @@ pub enum State {
     Regex(Arc<Regex>),
     /// The rules of a time zone (`time/zone.rs`).
     Zone(crate::time::zone::Zone),
+    /// Where the lines of a `LineReader` come from (spec chapter 24).
+    Reader(Source),
+    /// The file a `FileWriter` writes (spec chapter 24).
+    Writer(Writer),
+}
+
+/// The input of a `LineReader`: an open file, the standard input, or
+/// nothing left. Dropping a `File` source closes the file, which is how a
+/// reader that nobody uses any more gives it back.
+pub enum Source {
+    File {
+        reader: std::io::BufReader<std::fs::File>,
+        path: String,
+        /// No line read yet: a byte order mark may start it.
+        first: bool,
+    },
+    Stdin,
+    Done,
+}
+
+/// A file being written a piece at a time. `file` is `None` once closed.
+/// A `BufWriter` flushes what it holds when it is dropped, so a writer
+/// nobody closed still hands its text over when the collector frees it.
+pub struct Writer {
+    pub file: Option<std::io::BufWriter<std::fs::File>>,
+    pub path: String,
 }
 
 impl State {
@@ -58,7 +84,11 @@ impl State {
                 }
             }
             State::Items(items) => found.extend(items.iter().filter_map(|item| item.handle())),
-            State::Text(_) | State::Regex(_) | State::Zone(_) => {}
+            State::Text(_)
+            | State::Regex(_)
+            | State::Zone(_)
+            | State::Reader(_)
+            | State::Writer(_) => {}
         }
     }
 }

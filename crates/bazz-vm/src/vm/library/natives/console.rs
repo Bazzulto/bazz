@@ -9,6 +9,8 @@
 use std::io::{BufRead, Write};
 
 use super::{Native, NativeCall};
+use bazz_syntax::span::Span;
+
 use crate::value::Value;
 use crate::vm::{Machine, Reply, Run};
 
@@ -30,13 +32,23 @@ fn write_error(machine: &mut Machine, call: NativeCall) -> Run<Reply> {
 }
 
 fn read_line(machine: &mut Machine, call: NativeCall) -> Run<Reply> {
+    match stdin_line(machine, call.at)? {
+        Some(line) => Ok(machine.new_string(line).into()),
+        None => Ok(Value::Null.into()),
+    }
+}
+
+/// The next line of the standard input, or `None` at its end. `ReadLine`
+/// and the lines of `Console.ReadLines` both come from here, so they share
+/// the buffer.
+pub(super) fn stdin_line(machine: &mut Machine, at: Span) -> Run<Option<String>> {
     let _ = machine.out.flush();
     let mut bytes = Vec::new();
     // The standard library buffers the input for the whole process, so a
     // line read now and one read later share what the system gave.
     let read = std::io::stdin().lock().read_until(b'\n', &mut bytes);
     match read {
-        Ok(0) => Ok(Value::Null.into()),
+        Ok(0) => Ok(None),
         Ok(_) => {
             if bytes.last() == Some(&b'\n') {
                 bytes.pop();
@@ -44,13 +56,10 @@ fn read_line(machine: &mut Machine, call: NativeCall) -> Run<Reply> {
                     bytes.pop();
                 }
             }
-            let line = String::from_utf8_lossy(&bytes).into_owned();
-            Ok(machine.new_string(line).into())
+            Ok(Some(String::from_utf8_lossy(&bytes).into_owned()))
         }
-        Err(_) => machine.throw_library_error(
-            "IOError",
-            "the standard input cannot be read".into(),
-            call.at,
-        ),
+        Err(_) => {
+            machine.throw_library_error("IOError", "the standard input cannot be read".into(), at)
+        }
     }
 }
