@@ -1,0 +1,179 @@
+namespace Bazzulto.Text
+
+/// Builds a String from many pieces, fast.
+///
+/// Remarks: A String never changes, so `text += piece` copies every
+/// character so far each time. A StringBuilder keeps its characters in a
+/// buffer that grows, so adding to it copies only what you add; `ToString()`
+/// makes the String at the end. `Append`, `AppendLine`, `Insert`, `Remove`
+/// and `Clear` change the StringBuilder and return it, so calls chain:
+/// `b.Append(x).Append(y)`. Positions count characters, not bytes, as a
+/// String's do. The failures here are mistakes in the positions, as an index
+/// outside a List is, so no member is marked `throws`.
+///
+/// Example:
+/// ```bazz
+/// import Bazzulto.Text
+///
+/// var report = new StringBuilder()
+/// for i in 1..4 {
+///   report.Append("line ").Append(i).AppendLine()
+/// }
+/// Console.Write(report)   // line 1, line 2, line 3, each on its own line
+/// ```
+public class StringBuilder {
+  text: Object?
+
+  /// Makes an empty StringBuilder.
+  public new()
+
+  /// Makes a StringBuilder that starts with some text.
+  ///
+  /// - Parameter text: the characters to start with
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Text
+  ///
+  /// var b = new StringBuilder("Hello")
+  /// Console.WriteLine(b.Append(", Bazz"))   // Hello, Bazz
+  /// ```
+  public new(text: String)
+
+  /// The number of characters so far.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Text
+  ///
+  /// Console.WriteLine(new StringBuilder("año").Length)   // 3
+  /// ```
+  public Length: Int { get; }
+
+  /// The character at a position, read or replaced.
+  ///
+  /// - Parameter index: the position, from `0` to `Length - 1`
+  /// - Throws IndexError: when `index` is outside the StringBuilder, with
+  ///   the message `index <i> is outside the StringBuilder, whose length is <n>`
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Text
+  ///
+  /// var b = new StringBuilder("cat")
+  /// b[0] = 'b'
+  /// Console.WriteLine(b)   // bat
+  /// ```
+  public this[index: Int]: Char { get; set; }
+
+  /// Adds the text of a value at the end.
+  ///
+  /// - Parameter value: any value; its `ToString()` is added, and `null`
+  ///   adds `null`
+  /// - Returns: this StringBuilder, so calls chain
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Text
+  ///
+  /// var b = new StringBuilder()
+  /// b.Append("n = ").Append(42)
+  /// Console.WriteLine(b)   // n = 42
+  /// ```
+  public function Append(value: Object?) StringBuilder
+
+  /// Adds a line break at the end.
+  ///
+  /// - Returns: this StringBuilder
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Text
+  ///
+  /// var b = new StringBuilder("a")
+  /// b.AppendLine().Append("b")
+  /// Console.WriteLine(b.Length)   // 3
+  /// ```
+  public function AppendLine() StringBuilder
+
+  /// Adds the text of a value, then a line break.
+  ///
+  /// - Parameter value: any value, shown as `Append` shows it
+  /// - Returns: this StringBuilder
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Text
+  ///
+  /// var b = new StringBuilder()
+  /// b.AppendLine("one").AppendLine("two")
+  /// Console.Write(b)   // one, then two, each on its own line
+  /// ```
+  public function AppendLine(value: Object?) StringBuilder
+
+  /// Puts the text of a value before the character at a position.
+  ///
+  /// - Parameter index: the position; `Length` adds at the end
+  /// - Parameter value: any value, shown as `Append` shows it
+  /// - Returns: this StringBuilder
+  /// - Throws IndexError: when `index` is outside `0` to `Length`, with the
+  ///   message `index <i> is outside the StringBuilder, whose length is <n>`
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Text
+  ///
+  /// var b = new StringBuilder("ac")
+  /// Console.WriteLine(b.Insert(1, "b"))   // abc
+  /// ```
+  public function Insert(index: Int, value: Object?) StringBuilder
+
+  /// Removes characters.
+  ///
+  /// - Parameter start: the position of the first character to remove
+  /// - Parameter count: how many characters to remove
+  /// - Returns: this StringBuilder
+  /// - Throws ArgumentError: when `count` is negative, with the message
+  ///   `the count <n> is negative`
+  /// - Throws IndexError: when the characters are not all there, with the
+  ///   message `the range <start> to <end> is outside the StringBuilder,
+  ///   whose length is <n>`, where `<end>` is `start + count`
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Text
+  ///
+  /// var b = new StringBuilder("abcde")
+  /// Console.WriteLine(b.Remove(1, 3))   // ae
+  /// ```
+  public function Remove(start: Int, count: Int) StringBuilder
+
+  /// Removes every character.
+  ///
+  /// - Returns: this StringBuilder
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Text
+  ///
+  /// var b = new StringBuilder("abc")
+  /// Console.WriteLine(b.Clear().Length)   // 0
+  /// ```
+  public function Clear() StringBuilder
+
+  /// The characters, as a new String.
+  ///
+  /// - Returns: the text built so far; later changes to the StringBuilder
+  ///   do not change it
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Text
+  ///
+  /// var b = new StringBuilder("ab")
+  /// var text = b.ToString()
+  /// b.Append("c")
+  /// Console.WriteLine(text)   // ab
+  /// ```
+  public override function ToString() String
+}

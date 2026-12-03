@@ -187,10 +187,11 @@ impl<'source> Parser<'source> {
         let body = self.property_body(true);
         self.accessor_visibility(modifiers.visibility, false, &body, "the indexer");
         if let PropertyBody::Accessors { get, set } = &body {
+            // A library indexer has no code at all: Rust runs it.
             let auto = get
                 .iter()
                 .chain(set)
-                .find(|accessor| accessor.body.is_none());
+                .find(|accessor| accessor.body.is_none() && !self.library);
             if let Some(accessor) = auto {
                 self.error(
                     Diagnostic::error(

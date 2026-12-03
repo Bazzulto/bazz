@@ -179,3 +179,29 @@ pub(crate) fn empty(member: &str, collection: &str) -> Fault {
         format!("{member}() on an empty {collection}"),
     )
 }
+
+/// The indexer or `Insert` of a StringBuilder with a position outside it.
+pub(crate) fn builder_index(index: i64, length: usize) -> Fault {
+    fault(
+        BuiltinError::Index,
+        format!("index {index} is outside the StringBuilder, whose length is {length}"),
+    )
+}
+
+/// `Remove` of a StringBuilder whose characters are not all there.
+pub(crate) fn builder_range(start: i64, end: i64, length: usize) -> Fault {
+    fault(
+        BuiltinError::Index,
+        format!(
+            "the range {start} to {end} is outside the StringBuilder, whose length is {length}"
+        ),
+    )
+}
+
+/// `Remove` of a StringBuilder with a negative count.
+pub(crate) fn negative_count(count: i64) -> Fault {
+    fault(
+        BuiltinError::Argument,
+        format!("the count {count} is negative"),
+    )
+}

@@ -487,3 +487,5 @@ impl<'a> Machine<'a> {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod text_tests;
