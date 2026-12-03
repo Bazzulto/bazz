@@ -58,6 +58,11 @@ var things: List<Object> = [1, "two", (3, 4)]
 var maybe: Object? = null
 ```
 
+To get the value back as what it is, test its type with a type pattern:
+`if thing is String text { ... }`, or a `switch` with an arm per type
+([chapter 5](05-statements-and-expressions.md#type-patterns)). There is
+no cast: a test that may fail is written as one.
+
 Every type has the three members of `Object`, as in C#:
 
 | Member | What it gives |
@@ -457,6 +462,11 @@ A generic type fits only with the same type arguments: a `List<Circle>` is
 not a `List<Shape>`, because code holding it as a `List<Shape>` could add
 a `Rect` to it. Write the wider type where the list is made, as in
 `var shapes: List<Shape> = [new Circle(1.5)]`.
+
+The other way, from a wider type to a narrower one, a value never fits
+by itself: a `Shape` may not be a `Circle`. Ask with a type pattern,
+`shape is Circle c`, which gives you `c` as a `Circle` where the answer
+is yes ([chapter 5](05-statements-and-expressions.md#type-patterns)).
 
 A value that does not fit is error E0043, unless one of the more precise
 errors applies: `null` in a type that is not nullable (E0030) and a Float

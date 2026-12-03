@@ -16,12 +16,13 @@
 use std::collections::HashMap;
 
 use bazz_syntax::ast::{
-    Expression, ExpressionKind, LambdaBody, ObjectField, Pattern, StringPart, UnaryOperator,
+    self, Expression, ExpressionKind, LambdaBody, ObjectField, Pattern, StringPart, UnaryOperator,
 };
 use bazz_syntax::span::Span;
 
 use super::{Scope, Walker};
 use crate::lookup::{Found, Want};
+use crate::symbols::SymbolKind;
 use crate::{duplicate, naming};
 
 impl Walker<'_> {
@@ -108,14 +109,75 @@ impl Walker<'_> {
                     self.expression(&field.value);
                 }
             }
+            // Each arm is a scope: its binding is seen by its guard and its
+            // value, and the next arm may bind the same name.
             ExpressionKind::Switch { subject, arms } => {
                 self.expression(subject);
                 for arm in arms {
-                    if let Pattern::Value(pattern) = &arm.pattern {
-                        self.expression(pattern);
+                    self.scopes.push(Scope::default());
+                    self.pattern(&arm.pattern);
+                    if let Some(guard) = &arm.guard {
+                        self.expression(guard);
                     }
                     self.expression(&arm.value);
+                    self.scopes.pop();
                 }
+            }
+            // The binding goes in the scope of the statement around the
+            // test (`Walker::statement`), so the `&&` after it and the
+            // block of an `if` see it.
+            ExpressionKind::Is { value, pattern } => {
+                self.expression(value);
+                self.pattern(pattern);
+            }
+        }
+    }
+
+    /// A pattern: its type, its binding, or the value it compares with.
+    ///
+    /// A bare name such as `Circle` may be a type or a value: the parser
+    /// cannot tell `Circle` from the constant `MAX`. Here it is looked up
+    /// as a type first, and a type wins; a dotted name such as
+    /// `Shapes.Circle` is a type when the declaration it ends at is one.
+    /// A type is recorded in `Program::written_types` under the span of
+    /// the pattern, as for any written type, which is where
+    /// `Program::pattern_type` finds it.
+    fn pattern(&mut self, pattern: &Pattern) {
+        match pattern {
+            Pattern::Discard(_) => {}
+            Pattern::Type { ty, binding } => {
+                self.lower(ty);
+                if let Some(binding) = *binding {
+                    self.declare(binding, SymbolKind::Variable, None, None);
+                }
+            }
+            Pattern::Value(value) => {
+                let Some(path) = pattern_path(value) else {
+                    return self.expression(value);
+                };
+                if let [name] = path.segments[..] {
+                    if !matches!(self.find(self.text(name), Want::Type), Found::Symbol(_)) {
+                        return self.expression(value);
+                    }
+                } else {
+                    // A type is a value too, for its static members, so a
+                    // dotted name resolves the same either way.
+                    self.dotted(&path.segments);
+                    let last = *path.segments.last().expect("a path has a name");
+                    if !self
+                        .symbol_at(last)
+                        .is_some_and(|symbol| self.is_type(symbol))
+                    {
+                        return;
+                    }
+                }
+                self.lower(&ast::Type {
+                    span: value.span,
+                    kind: ast::TypeKind::Named {
+                        path,
+                        arguments: Vec::new(),
+                    },
+                });
             }
         }
     }
@@ -223,4 +285,34 @@ impl Walker<'_> {
             }
         }
     }
+
+    fn is_type(&self, symbol: crate::symbols::SymbolId) -> bool {
+        matches!(
+            self.context.program.symbol(symbol).kind,
+            SymbolKind::Class(_)
+                | SymbolKind::Interface(_)
+                | SymbolKind::Enum(_)
+                | SymbolKind::TypeParameter
+                | SymbolKind::BuiltinType
+        )
+    }
+}
+
+/// The names of a pattern written as `A.B.C`, when it is only names.
+fn pattern_path(value: &Expression) -> Option<ast::Path> {
+    let mut segments = Vec::new();
+    let mut current = value;
+    while let ExpressionKind::Member { object, name } = &current.kind {
+        segments.push(*name);
+        current = object;
+    }
+    if !matches!(current.kind, ExpressionKind::Name) {
+        return None;
+    }
+    segments.push(current.span);
+    segments.reverse();
+    Some(ast::Path {
+        segments,
+        span: value.span,
+    })
 }

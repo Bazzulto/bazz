@@ -1,7 +1,8 @@
 //! Tests for phase D: definite assignment (E0013), the fields a
 //! constructor leaves unset (E0013, E0068), missing returns (E0078),
 //! `break` and `continue` outside a loop (E0079) and `defer` in the script
-//! (E0080). Most tests are a small script and the codes it gets.
+//! (E0080), and the variables of patterns read where the test may be
+//! false (E0085). Most tests are a small script and the codes it gets.
 
 use crate::tests::{codes, rendered, script_codes};
 
@@ -512,4 +513,67 @@ fn an_auto_property_is_a_hidden_field() {
         "class Person {\n  public Age: Int { get; set; }\n}\nvar p = new Person()\n",
     )]);
     assert!(text.contains("`new Person()` can leave `Age` without a value"));
+}
+
+// ----- E0085: a pattern's variable where its test may be false -----
+
+/// The codes for `body` as the body of `function G(o: Object, p: Object)`.
+fn with_objects(body: &str) -> Vec<&'static str> {
+    script_codes(&format!(
+        "function G(o: Object, p: Object) {{\n{body}\n}}\n"
+    ))
+}
+
+#[test]
+fn a_binding_has_a_value_only_where_its_test_is_true() {
+    assert_eq!(
+        with_objects("if o is Int n && n > 0 {\n  Console.WriteLine(n)\n}"),
+        OK
+    );
+    assert_eq!(
+        with_objects("if !(o is Int n) {\n  return\n} else {\n  Console.WriteLine(n)\n}"),
+        OK
+    );
+    assert_eq!(
+        with_objects("while o is Int n && n > 0 {\n  Console.WriteLine(n)\n  return\n}"),
+        OK
+    );
+    assert_eq!(with_objects("var ok = o is Int n && n > 0"), OK);
+    assert_eq!(
+        with_objects("if o is Int n {\n} else {\n  Console.WriteLine(n)\n}"),
+        ["E0085"]
+    );
+    assert_eq!(
+        with_objects("if !(o is Int n) {\n  Console.WriteLine(n)\n}"),
+        ["E0085"]
+    );
+    assert_eq!(
+        with_objects("if o is Int n || p is Int m {\n  Console.WriteLine(n)\n}"),
+        ["E0085"]
+    );
+    assert_eq!(with_objects("var ok = o is Int n || n > 0"), ["E0085"]);
+    // In a switch arm the binding always has its value.
+    assert_eq!(
+        with_objects("var d = o switch {\n  Int n when p is Int m && m > n => m,\n  Int n => n,\n  _ => 0\n}"),
+        OK
+    );
+}
+
+#[test]
+fn e0085_names_the_test() {
+    assert_eq!(
+        rendered(&[(
+            "main.bazz",
+            "var o: Object = 1\nif o is Int n {\n} else {\n  Console.WriteLine(n)\n}\n"
+        )]),
+        "\
+error[E0085]: `n` is read where `o is Int n` may be false
+ --> main.bazz:4:21
+  |
+4 |   Console.WriteLine(n)
+  |                     ^ `n` has a value only where the test is true
+  |
+  = help: use `n` where the test is true: in the block of `if o is Int n { ... }`, or after `&&` in the same condition
+"
+    );
 }

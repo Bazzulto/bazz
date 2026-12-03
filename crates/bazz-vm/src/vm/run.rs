@@ -327,6 +327,11 @@ impl<'a> Machine<'a> {
                 let shown = self.show(self.top(), span)?;
                 return self.throw_fault(super::faults::no_arm(&shown), span);
             }
+            &Op::IsType(ty) => {
+                let value = self.pop();
+                let matches = self.is_instance(value, ty);
+                self.stack.push(Value::Bool(matches));
+            }
             Op::DynamicType => {
                 let value = self.pop();
                 let ty = self.dynamic_type(value);

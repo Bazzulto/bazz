@@ -191,6 +191,7 @@ impl Names<'_> {
             Op::Equals(_) => "Equals".into(),
             Op::NoArm(_) => "NoArm".into(),
             Op::DynamicType => "DynamicType".into(),
+            Op::IsType(ty) => format!("IsType {}", self.ty(*ty)),
             Op::ToText(_) => "ToText".into(),
             Op::Concat(pieces) => {
                 let pieces: Vec<String> = pieces

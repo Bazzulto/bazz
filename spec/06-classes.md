@@ -207,6 +207,11 @@ used wherever a Shape is expected:
 var shapes: List<Shape> = [new Circle(1.5), new Rect(2, 3.5)]
 ```
 
+Each element is still a Circle or a Rect while the program runs, and you
+can ask which with a type pattern: `shape is Circle c`, or a `switch`
+with an arm per class
+([chapter 5](05-statements-and-expressions.md#type-patterns)).
+
 Bazz has **single inheritance**: a class has at most one base class. This
 keeps it always clear where a method comes from. Inheritance cycles, of
 classes or of [interfaces](#interfaces), are error E0041:

@@ -144,6 +144,9 @@ pub(crate) enum Op {
     NoArm(Span),
     /// `[value]`: the type the value has while the program runs.
     DynamicType,
+    /// `[value]`: does a type pattern for this type match the value? Pops
+    /// it and pushes a Bool (`Machine::is_instance`).
+    IsType(TypeId),
 
     // ----- Making values -----
     /// `[value]`: its text, as a String, for an interpolation.

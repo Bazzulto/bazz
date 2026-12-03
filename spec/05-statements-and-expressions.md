@@ -294,7 +294,7 @@ From the loosest to the tightest binding:
 | `\|\|` | or | left to right |
 | `&&` | and | left to right |
 | `==` `!=` | equal, not equal | none |
-| `<` `<=` `>` `>=` | comparison | none |
+| `<` `<=` `>` `>=` `is` | comparison, [pattern test](#is-tests-a-pattern) | none |
 | `..` | range | none |
 | `+` `-` | add, subtract; `+` also joins Strings | left to right |
 | `*` `/` `%` | multiply, divide, remainder | left to right |
@@ -382,11 +382,14 @@ written as in C#: the value, `switch`, then the arms in braces, each
 `pattern => value`, separated by commas. As everywhere in Bazz, no comma
 comes after the last arm ([Commas](#commas-separate-they-never-end)).
 
-A pattern in v1 is one of:
+A pattern is one of:
 
-- a **constant**: a literal such as `0` or `"yes"`, or the name of a
-  `const`; it matches a value equal to it (`==`);
+- a **constant**: a literal such as `0`, `"yes"` or `null`, or the name
+  of a `const`; it matches a value equal to it (`==`);
 - an **enum value**, such as `Color.Red`;
+- a **type**, with or without a name after it, such as `Circle c` or
+  `Circle`: it matches a value of that type, or of a type derived from it
+  ([Type patterns](#type-patterns));
 - `_`, the **discard**, which matches anything.
 
 A pattern is something the compiler can read without running the program,
@@ -400,7 +403,7 @@ error[E0066]: `limit` cannot be a pattern
 2 | var size = 12 switch { limit => "at the limit", _ => "other" }
   |                        ^^^^^ this is computed while the program runs
   |
-  = help: a pattern is a constant, an enum value such as `Color.Red`, or `_`; compare other values with `if`
+  = help: a pattern is a constant, an enum value such as `Color.Red`, a type such as `Circle c`, or `_`; compare other values with `if`
 ```
 
 A pattern must be able to match the value: `"two"` against an Int is
@@ -410,6 +413,34 @@ The value of the `switch` has one type, taken like the type of a list
 ([chapter 3](03-types.md#how-inference-works)): the type expected where
 the `switch` goes, or else the type of the first arm, which every other
 arm must fit (Ints and Floats mixed make Floats).
+
+An arm may add a **guard**: `when` and a condition after its pattern.
+The arm is taken only when the pattern matches *and* the condition is
+true; otherwise the next arm is tried. The condition is a Bool (E0043),
+and it sees the name the pattern binds:
+
+```bazz
+var size = shape switch {
+  Circle c when c.Radius > 10.0 => "a big circle",
+  Circle c => "a circle",
+  _ => "something else"
+}
+```
+
+The arms are tried in order, so an arm that can only take values an
+earlier arm already takes can never run. That is error E0083. An arm
+with `when` takes only some of its values, so it never hides the arms
+after it:
+
+```text
+error[E0083]: this arm can never run
+ --> main.bazz:3:3
+  |
+3 |   Circle c => "a circle"
+  |   ^^^^^^^^ `Shape s` on line 2 matches every value this arm matches
+  |
+  = help: the arms are tried in order: move this arm above the broader one, or remove it
+```
 
 When no arm matches, the program has no value to go on with, so a `switch`
 that matches nothing at run time throws a `SwitchError`
@@ -475,6 +506,177 @@ every enum of your program is closed.
 
 `switch` binds looser than the prefix operators and tighter than `*`:
 `-x switch { ... }` matches `-x`, and `a + b switch { ... }` matches `b`.
+
+## Type patterns
+
+```bazz
+abstract class Expr { }
+class Num : Expr {
+  public value: Int
+  public new(value: Int) { this.value = value }
+}
+class Add : Expr {
+  public left: Expr
+  public right: Expr
+  public new(left: Expr, right: Expr) { this.left = left; this.right = right }
+}
+
+function Eval(e: Expr) Int {
+  return e switch {
+    Num n => n.value,
+    Add a => Eval(a.left) + Eval(a.right),
+    _ => 0
+  }
+}
+```
+
+Code that walks a structure, like a compiler walking its syntax tree, must
+ask what each piece *is* while the program runs: `e` is an `Expr`, but
+which kind? A **type pattern** asks. `Num n` matches when the value is a
+`Num`, or of a class derived from `Num`, and gives it a name, `n`, whose
+type is `Num`. In the arm, `n.value` is fine: `n` is known to be a Num.
+`Num` alone, with no name, only tests.
+
+A type pattern never matches `null`: `null` is not of any type. To take
+`null`, write an arm for it, `null => ...`, before or after the others.
+That is also why a type pattern has no `?`: `Circle? c` is error E0086,
+and the help says to write `null` in an arm of its own.
+
+### Which types can be tested
+
+A value of type `Expr` may be a `Num` while the program runs, so `Num`
+can be tested. The type you test must be one the value can really have:
+
+- the value's own type, or a class derived from it: on a `Shape`,
+  `Circle`;
+- an interface, or, on an interface, a class you can derive from: a
+  class derived from it could implement the interface;
+- on an `Object` (or an `Object?`), any type at all: a number, a String,
+  a List, a struct, a class, an enum, an Error;
+- a type parameter, `T`: the test uses the type it stands for in that
+  call ([chapter 7](07-generics.md#type-arguments-while-the-program-runs)).
+
+Anything else can never match, and is error E0082. A struct and the
+built-in types, such as `Int` and `String`, have no derived types, so an
+`Int` is never a `Float`: a type pattern tests what the value *is*, and
+does not convert it.
+
+```text
+error[E0082]: a Shape is never a Point
+ --> main.bazz:5:13
+  |
+5 | if shape is Point p {
+  |             ^^^^^^^ this pattern can never match
+  |
+  = help: a type pattern tests what the value may be while the program runs: `Shape` itself, a class derived from it, or an interface
+```
+
+A generic type is tested with its type arguments: `List<Int> xs` matches
+a List of Ints and not a List of Strings, because every List knows its
+element type while the program runs. A generic type without its type
+arguments, `List xs`, is error E0044, as anywhere a type is written.
+
+A bare name such as `Circle` can be a type or a constant, like `MAX`.
+When the name is a type, the pattern is a type pattern; otherwise it is a
+constant. Naming keeps them apart: types are PascalCase and constants
+UPPER_CASE ([chapter 2](02-lexical-structure.md#naming)).
+
+### A switch with type patterns matches every value
+
+```bazz
+var text = shape switch {
+  Circle c => "a circle of {c.Radius}",
+  Square s => "a square of {s.Side}",
+  _ => "another shape"
+}
+```
+
+A `switch` with a type pattern must match every value of its subject:
+otherwise it is error E0084. Why so strict? Any class may get a new
+derived class later, perhaps in another file, and a `switch` that names
+only the classes of today would let it through to a `SwitchError`. Over
+an enum the compiler can list what is missing (W0011); over classes it
+cannot, so it asks for the last arm up front. That arm is `_`, or the
+subject's own type (`Shape other => ...`), which takes every value
+that is not null. When the subject is nullable, `null` needs an arm too,
+or `_`:
+
+```text
+error[E0084]: this switch does not match every Shape
+ --> main.bazz:1:12
+  |
+1 | var text = shape switch {
+  |            ^^^^^ a value no arm matches would throw a SwitchError here
+  |
+  = help: add `_ => ...` as the last arm, or an arm for `Shape` itself
+```
+
+An arm with `when` does not count: its guard may be false.
+
+## is tests a pattern
+
+```bazz
+if shape is Circle c {
+  Console.WriteLine(c.Radius)
+}
+var big = shape is Circle c && c.Radius > 10.0
+```
+
+`value is pattern` is a Bool: true when the value matches the pattern.
+The pattern is any pattern of a `switch` arm except `_`, which would
+always be true, and without `when`; use `&&` for that. A constant works
+too: `count is 0`, `nick is null`.
+
+`is` sits with the comparisons in the [table of operators](#operators),
+so `shape is Circle c && c.Radius > 10.0` tests first and joins with
+`&&` after. Like a comparison, it does not chain.
+
+`is` changes nothing about the variable it tests: after
+`if shape is Circle`, `shape` is still a `Shape`. To use the value as a
+Circle, give it a name: `if shape is Circle c`. What a test does tell is
+about `null` ([chapter 3](03-types.md#checking-for-null)): where
+`nick is String` or `nick is Circle c` is true, `nick` is not null, and
+`nick is null` narrows like `nick == null`. One difference: `null` is a
+pattern, and like every pattern it must be able to match, so on a value
+that is never null, `x is null` is error E0043, where `x == null` is
+simply false.
+
+### Where a pattern's name lives
+
+The name a pattern binds is a new variable. It follows the rules of
+every local name ([chapter 4](04-declarations.md)): it may not repeat a
+name of the same scope (E0018), and hiding a variable from around it is
+warning W0005. Its scope is small on purpose:
+
+- in a `switch`, the arm: its guard and its value. The next arm may bind
+  the same name;
+- for `is`, the statement that holds the test: an `if` or a `while`, with
+  its condition and its blocks, or any other statement. The statements
+  after it do not see the name, so two `if`s in a row may both bind `c`.
+
+Inside its scope, the variable has a value only where the test is true.
+The compiler follows the test through `&&`, `||` and `!`, the way it
+follows assignments ([chapter 4](04-declarations.md)). In
+`if shape is Circle c { ... } else { ... }`, `c` has its value in the
+first block and not in the `else`; after `!(shape is Circle c)` it has
+it in the `else`. Reading it where the test may be false is error
+E0085:
+
+```text
+error[E0085]: `c` is read where `shape is Circle c` may be false
+ --> main.bazz:4:21
+  |
+4 |   Console.WriteLine(c.Radius)
+  |                     ^ `c` has a value only where the test is true
+  |
+  = help: use `c` where the test is true: in the block of `if shape is Circle c { ... }`, or after `&&` in the same condition
+```
+
+Rejected alternative: C#'s wider scope, where the name of
+`if !(shape is Circle c) { return }` lives on after the `if`. It saves a
+level of nesting, but then two tests in a row cannot both call their
+value `c`, and the name outlives the test that gave it its meaning. In
+Bazz, write the code that needs `c` inside the `if`.
 
 ## Lambdas
 
