@@ -55,6 +55,15 @@ structs, anonymous objects and tuples get `Equals` and `HashCode` from
 their fields ([chapter 3](03-types.md#equality)). Every type below has
 these members too.
 
+`HashCode` promises one thing: equal values give the same number. That
+is all a table such as a dictionary needs to sort values into buckets.
+For an object of a class that does not override `HashCode`, the number
+itself is not specified: the same object gives the same number while the
+program runs, but which number it is, and whether a run tomorrow or
+another version of Bazz gives the same one, is not promised. So a
+program should not print it, store it, or depend on its value; a class
+that needs a number it can rely on overrides `HashCode`.
+
 ### Numbers
 
 `Int` (also `Int64`), `Float` (also `Float64`), and the sized numbers

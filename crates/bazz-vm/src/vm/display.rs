@@ -275,7 +275,9 @@ impl<'a> Machine<'a> {
     }
 
     /// `HashCode()`: equal values give equal numbers. A class instance
-    /// hashes its identity, the number of its slot on the heap.
+    /// hashes its identity, the number of its slot on the heap, which is
+    /// why spec chapter 13 leaves the number itself unspecified: it
+    /// depends on what the heap held before.
     pub(crate) fn hash_code(&mut self, value: Value, at: Span) -> Run<i64> {
         // FNV-1a over the text `show` gives: equal values show the same.
         let hash_text = |text: &str| {

@@ -953,7 +953,8 @@ every object has its three members: `ToString()`, which gives its text,
 `Point { x: 3, y: 4 }` by default (the type, then its fields in order;
 `Point {}` for a class with no fields); `Equals(other: Object?)`, which `==`
 calls, true by default only for the same object; and `HashCode()`, a
-number equal objects share. `Console.WriteLine(p)`, an interpolation
+number equal objects share, which by default is not specified any further
+([chapter 13](13-the-bazzulto-namespace.md#object)). `Console.WriteLine(p)`, an interpolation
 `"{p}"` and `String.Format` all use `ToString`.
 
 A class chooses its own behavior by overriding them. Each is an override

@@ -496,6 +496,11 @@ so two with the same data are the same thing. A class instance has an
 identity of its own: two bank accounts with the same balance are still two
 accounts.
 
+Equal values give the same `HashCode()`. For a class instance that does
+not override it, that is the only promise: the number itself is not
+specified, and may differ between runs and between versions of Bazz
+([chapter 13](13-the-bazzulto-namespace.md#object)).
+
 `==` compares two values when one fits the other's type; anything else is
 error E0045, because the two could never be equal. `null` is the
 exception: any value may be compared with it.
