@@ -127,8 +127,13 @@ impl<'a, 'i> Compiler<'a, 'i> {
                 };
                 self.expression(right);
                 match stop {
-                    // `a && b` is `b` once `a` is true.
-                    Some(stop) => self.patch(stop),
+                    // `a && b` is `b` once `a` is true. Which of the two
+                    // ran is known only when it runs, so what comes after
+                    // points at the whole `a && b` (see `join`).
+                    Some(stop) => {
+                        self.patch(stop);
+                        self.join(span);
+                    }
                     None => {
                         self.emit(Op::Binary(*operator, span));
                     }
@@ -248,6 +253,7 @@ impl<'a, 'i> Compiler<'a, 'i> {
                 self.patch(handler);
                 self.emit(Op::TryError(ty));
                 self.patch(end);
+                self.join(span);
             }
             ExpressionKind::TypeName(ty) => {
                 self.emit(Op::TypeValue(self.written(ty.span)));
@@ -290,6 +296,7 @@ impl<'a, 'i> Compiler<'a, 'i> {
                 for end in ends {
                     self.patch(end);
                 }
+                self.join(span);
             }
             ExpressionKind::Error => unreachable!("a program with a syntax error does not run"),
         }

@@ -875,6 +875,25 @@ fn recursion_through_a_nested_call_fills_the_call_stack_cleanly() {
     );
 }
 
+/// After `&&`, `||`, a `try` expression or a `switch`, the next
+/// instruction points at the whole expression, whichever branch ran: here
+/// the List made after `||` is where memory runs out, in both orders.
+#[test]
+fn exhausted_memory_after_a_branch_points_at_the_whole_expression() {
+    for condition in ["i >= 0 || i < 0", "i < 0 || i >= 0"] {
+        let source = format!(
+            "var kept: List<List<Bool>> = []\nfor i in 0..100000 {{\n  kept.Add([{condition}])\n}}\n"
+        );
+        let (_, rendered) = rendered_failure(&source, Heap::limited(2000));
+        assert!(
+            rendered.starts_with(
+                "fatal error: memory is exhausted\n  at the script (main.bazz:3:13)\n"
+            ),
+            "{condition}\n{rendered}"
+        );
+    }
+}
+
 /// A long loop makes garbage at every round; the collector keeps the heap
 /// near the size of what is still reachable.
 #[test]

@@ -28,9 +28,12 @@
 //! Every instruction has a span (`Unit::spans`): the expression being
 //! evaluated when it runs. The compiler keeps it in `Builder::at`, which it
 //! sets when it starts an expression and when a call or a member read
-//! moves it, exactly where the interpreter of step 1 did. A stack trace, a
-//! field read before it is set, and the trace of a fatal error read it, so
-//! they say the same thing they always said.
+//! moves it, where the interpreter of step 1 did. A stack trace, a field
+//! read before it is set, and the trace of a fatal error read it. One
+//! place differs: after `&&`, `||`, a `try` expression or a `switch`, the
+//! interpreter's `at` was wherever the branch that ran left it, which only
+//! the running program knows; the compiler points what follows at the
+//! whole expression instead (`join`).
 
 mod captures;
 mod expressions;
@@ -449,6 +452,15 @@ impl<'a, 'i> Compiler<'a, 'i> {
 
     fn set_at(&mut self, span: Span) {
         self.builder().at = span;
+    }
+
+    /// Where the branches of the expression at `span` meet again. Each
+    /// branch moved `at` as it went, but which branch ran is known only
+    /// when the program runs, so the instructions after the join point at
+    /// the whole expression: a fatal error there names the same place
+    /// whichever branch ran.
+    fn join(&mut self, span: Span) {
+        self.set_at(span);
     }
 
     // ----- Variables -----
