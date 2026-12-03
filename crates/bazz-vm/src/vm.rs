@@ -9,6 +9,8 @@
 //! - this file: the `Machine` itself, its frames, the roots of the garbage
 //!   collector and the buffers that grow;
 //! - `bytecode`: the instructions, and the compiled program;
+//! - `bytecode_file`: the compiled program written as bytes, and read
+//!   back, for `bazz build` (docs/07-executables.md);
 //! - `compiler`: the checked syntax tree to instructions;
 //! - `run`: the loop that runs the instructions, and how an exception
 //!   unwinds the frames;
@@ -49,6 +51,7 @@
 //! when it is done.
 
 mod bytecode;
+mod bytecode_file;
 mod calls;
 mod classes;
 mod compiler;
@@ -77,6 +80,7 @@ use crate::object::Object;
 use crate::value::Value;
 
 use bytecode::Compiled;
+pub use bytecode_file::{compile_to_bytecode, Bytecode, BAZZ_VERSION, FORMAT_VERSION, MAGIC};
 pub(crate) use calls::{After, Call, Prepared, Reply};
 pub(crate) use classes::Index;
 pub(crate) use exceptions::{Code, Thrown};
@@ -187,7 +191,7 @@ pub(crate) struct Machine<'a> {
     /// next call is made from. The loop sets it from the span of every
     /// instruction (`Unit::spans`).
     pub(crate) at: Span,
-    pub(crate) index: Index<'a>,
+    pub(crate) index: Index,
     pub(crate) common: Common,
     pub(crate) code: Rc<Compiled>,
     pub(crate) heap: Heap,
@@ -255,43 +259,53 @@ pub(crate) fn run_keeping_heap(
 ) -> (Result<(), Failure>, Heap) {
     let (index, common) = classes::prepare(program, files);
     let program: &Program = program;
+    on_program_thread(move || {
+        let code = compiler::compile(program, files, &index, &common, options);
+        execute(program, index, common, code, out, heap)
+    })
+    .unwrap_or_else(|| (Err(no_thread()), Heap::new()))
+}
+
+/// Runs `work` on a thread with the stack of a program (`stack.rs`):
+/// running a program, and compiling it too, since the compiler recurses
+/// as deep as the expressions nest. `None` when the system has no memory
+/// for that stack.
+pub(crate) fn on_program_thread<T: Send>(work: impl FnOnce() -> T + Send) -> Option<T> {
     let stack = crate::stack::program_stack();
     std::thread::scope(|scope| {
         let worker = std::thread::Builder::new()
             .name("bazz".into())
             .stack_size(stack.bytes)
-            .spawn_scoped(scope, move || {
-                execute_program(program, files, out, options, heap, index, common)
-            });
-        let Ok(worker) = worker else {
-            // No memory for the thread's stack: the machine cannot start.
-            let failure = Failure::Fatal {
-                message: exceptions::MEMORY_EXHAUSTED.into(),
-                trace: Vec::new(),
-            };
-            return (Err(failure), Heap::new());
-        };
+            .spawn_scoped(scope, work)
+            .ok()?;
         match worker.join() {
-            Ok(finished) => finished,
+            Ok(finished) => Some(finished),
             // A bug in the machine, not in the program: let it go on.
             Err(payload) => std::panic::resume_unwind(payload),
         }
     })
 }
 
-/// The body of the program's thread: compile, then run the script.
-fn execute_program<'a>(
+/// No memory for the program's thread: the machine cannot start.
+pub(crate) fn no_thread() -> Failure {
+    Failure::Fatal {
+        message: exceptions::MEMORY_EXHAUSTED.into(),
+        trace: Vec::new(),
+    }
+}
+
+/// The body of the program's thread: runs the script of compiled code,
+/// whether it was compiled just now or read from a bytecode file.
+pub(crate) fn execute<'a>(
     program: &'a Program,
-    files: &'a [ParsedFile],
-    out: &'a mut (dyn Write + Send),
-    options: Options,
-    heap: Heap,
-    index: Index<'a>,
+    index: Index,
     common: Common,
+    code: Compiled,
+    out: &'a mut (dyn Write + Send),
+    heap: Heap,
 ) -> (Result<(), Failure>, Heap) {
     let base = 0u8;
     let stack_base = std::hint::black_box(&base) as *const u8 as usize;
-    let code = compiler::compile(program, files, &index, &common, options);
     let mut machine = Machine {
         program,
         types: RefCell::new(program.types.clone()),

@@ -35,7 +35,6 @@
 
 use bazz_check::symbols::{FileId, Program, Site, SymbolId};
 use bazz_check::types::{BuiltinError, Type, TypeId};
-use bazz_check::ParsedFile;
 use bazz_syntax::span::Span;
 
 use super::faults::Fault;
@@ -147,8 +146,9 @@ impl Failure {
 
     /// The text `bazz` prints on stderr, in the format of spec chapter
     /// 10: the headline, then one `at` line per call, innermost first.
-    /// `names` is how each file is shown, as diagnostics show it.
-    pub fn render(&self, files: &[ParsedFile], names: &[String]) -> String {
+    /// `sources` holds the text of each file, by `FileId`, and `names` is
+    /// how each file is shown, as diagnostics show it.
+    pub fn render(&self, sources: &[&str], names: &[String]) -> String {
         let headline = match self {
             Failure::Uncaught { class, message, .. } => format!("uncaught {class}: {message}"),
             Failure::Fatal { message, .. } => format!("fatal error: {message}"),
@@ -158,7 +158,7 @@ impl Failure {
             .iter()
             .map(|line| {
                 let (file, span) = line.site;
-                let position = span.start_position(&files[file].source);
+                let position = span.start_position(sources[file]);
                 format!(
                     "  at {} ({}:{}:{})",
                     line.function, names[file], position.line, position.column

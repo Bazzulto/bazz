@@ -70,7 +70,7 @@ impl<'a, 'i> Compiler<'a, 'i> {
             StatementKind::Const(constant) => {
                 self.expression(&constant.value);
                 let symbol = self.symbol_at(constant.name);
-                match symbol.is_some_and(|symbol| self.index.constants.contains_key(&symbol)) {
+                match symbol.is_some_and(|symbol| self.index.constants.contains(&symbol)) {
                     // A constant of the top level is read through
                     // `Op::Constant`, which computes it once.
                     true => {

@@ -34,7 +34,7 @@
 //! of the last step. So a constructor that builds another object of its
 //! class, as a recursive structure does, takes frames, not Rust stack.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use bazz_check::symbols::{FileId, Program, SymbolId, SymbolKind};
 use bazz_check::types::{BuiltinError, Number, Type, TypeId};
@@ -48,44 +48,76 @@ use crate::object::Object;
 use crate::value::Value;
 
 /// A class or a struct, ready to make objects of.
-pub(crate) struct ClassData<'a> {
-    pub(crate) file: FileId,
-    pub(crate) ast: &'a ast::Class,
+#[derive(Debug, Default)]
+pub(crate) struct ClassData {
     /// In source order: the position `Program::constructor_calls` gives.
-    pub(crate) constructors: Vec<&'a ast::Constructor>,
+    pub(crate) constructors: Vec<ConstructorData>,
     /// The symbol stored in each slot, the base class's slots first.
     pub(crate) slots: Vec<SymbolId>,
     pub(crate) slot_of: HashMap<SymbolId, usize>,
     /// The fields `ToString` shows, by name and slot, in layout order.
     pub(crate) shown: Vec<(String, usize)>,
+    /// The fields this class declares itself, not `static`, that have an
+    /// initial value, in source order.
+    pub(crate) initialized: Vec<SymbolId>,
+    /// The first base the class names, as it wrote it: `Box<Int>` or
+    /// `Box<U>`, for the type arguments of `this` (`generics.rs`).
+    pub(crate) written_base: Option<TypeId>,
 }
 
-/// Where everything is declared, by symbol.
-#[derive(Default)]
-pub(crate) struct Index<'a> {
-    pub(crate) functions: HashMap<SymbolId, (FileId, &'a ast::Function)>,
-    pub(crate) classes: HashMap<SymbolId, ClassData<'a>>,
-    pub(crate) fields: HashMap<SymbolId, (FileId, &'a ast::Field)>,
-    pub(crate) properties: HashMap<SymbolId, (FileId, &'a ast::Property)>,
-    pub(crate) indexers: HashMap<SymbolId, (FileId, &'a ast::Indexer)>,
-    pub(crate) constants: HashMap<SymbolId, (FileId, &'a ast::Const)>,
+/// What building an object needs to know about one constructor.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct ConstructorData {
+    pub(crate) takes_nothing: bool,
+    /// Its body calls `base(...)` (`calls_base`).
+    pub(crate) calls_base: bool,
+    /// A last parameter marked `params`: its position, and the List type
+    /// the arguments from there make.
+    pub(crate) params: Option<(usize, TypeId)>,
+}
+
+/// What a function or method is, for the calls that reach it.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct FunctionData {
+    pub(crate) is_static: bool,
+    /// An abstract method, or one of an interface, has no body.
+    pub(crate) has_body: bool,
+    pub(crate) parameters: usize,
+}
+
+/// Where everything is declared, by symbol: the facts about declarations
+/// that the compiler and the running program need, taken out of the
+/// syntax tree once by `prepare`.
+///
+/// Why facts and not the syntax nodes themselves? A program loaded from a
+/// bytecode file has no syntax tree (`bytecode_file.rs`): everything the
+/// machine reads while it runs must be plain data it can write down.
+#[derive(Debug, Default)]
+pub(crate) struct Index {
+    pub(crate) functions: HashMap<SymbolId, FunctionData>,
+    pub(crate) classes: HashMap<SymbolId, ClassData>,
+    /// Fields and properties, and whether each one is `static`.
+    pub(crate) fields: HashMap<SymbolId, bool>,
+    pub(crate) properties: HashMap<SymbolId, bool>,
+    /// Top-level and class constants; a constant declared in a block is a
+    /// variable of that block.
+    pub(crate) constants: HashSet<SymbolId>,
     /// The values of each enum, in order.
     pub(crate) enums: HashMap<SymbolId, Vec<SymbolId>>,
-    pub(crate) enum_values: HashMap<SymbolId, (FileId, &'a ast::EnumValue)>,
     /// The type a declared or library type name stands for, for `typeof`.
     pub(crate) named_types: HashMap<SymbolId, TypeId>,
 }
 
-impl<'a> Index<'a> {
+impl Index {
     /// Does `member` belong to its type rather than to each object?
     pub(crate) fn is_static(&self, program: &Program, member: SymbolId) -> bool {
-        if let Some((_, field)) = self.fields.get(&member) {
-            return field.is_static;
+        if let Some(&is_static) = self.fields.get(&member) {
+            return is_static;
         }
-        if let Some((_, property)) = self.properties.get(&member) {
-            return property.is_static;
+        if let Some(&is_static) = self.properties.get(&member) {
+            return is_static;
         }
-        if let Some((_, function)) = self.functions.get(&member) {
+        if let Some(function) = self.functions.get(&member) {
             return function.is_static;
         }
         matches!(
@@ -137,7 +169,7 @@ impl<'a> Index<'a> {
             false => self
                 .functions
                 .get(symbol)
-                .is_some_and(|(_, function)| function.body.is_some()),
+                .is_some_and(|function| function.has_body),
         };
         let parameters = |symbol: &SymbolId| {
             program
@@ -171,16 +203,21 @@ impl<'a> Index<'a> {
 }
 
 /// Builds the index, and interns every type the machine will name.
-pub(crate) fn prepare<'a>(program: &mut Program, files: &'a [ParsedFile]) -> (Index<'a>, Common) {
+pub(crate) fn prepare(program: &mut Program, files: &[ParsedFile]) -> (Index, Common) {
     let mut index = Index::default();
     let mut classes = Vec::new();
     for (file, parsed) in files.iter().enumerate() {
         let symbol = |span: Span| program.resolutions.get(&(file, span)).copied();
+        let function_data = |function: &ast::Function| FunctionData {
+            is_static: function.is_static,
+            has_body: function.body.is_some(),
+            parameters: function.parameters.len(),
+        };
         for item in &parsed.ast.items {
             match item {
                 Item::Function(function) => {
                     if let Some(id) = symbol(function.name) {
-                        index.functions.insert(id, (file, function));
+                        index.functions.insert(id, function_data(function));
                     }
                 }
                 Item::Class(class) => {
@@ -192,37 +229,32 @@ pub(crate) fn prepare<'a>(program: &mut Program, files: &'a [ParsedFile]) -> (In
                         match member {
                             Member::Method(method) => {
                                 if let Some(m) = symbol(method.name) {
-                                    index.functions.insert(m, (file, method));
+                                    index.functions.insert(m, function_data(method));
                                 }
                             }
                             Member::Field(field) => {
                                 if let Some(f) = symbol(field.name) {
-                                    index.fields.insert(f, (file, field));
+                                    index.fields.insert(f, field.is_static);
                                 }
                             }
                             Member::Property(property) => {
                                 if let Some(p) = symbol(property.name) {
-                                    index.properties.insert(p, (file, property));
-                                }
-                            }
-                            Member::Indexer(indexer) => {
-                                if let Some(i) = symbol(indexer.keyword) {
-                                    index.indexers.insert(i, (file, indexer));
+                                    index.properties.insert(p, property.is_static);
                                 }
                             }
                             Member::Const(constant) => {
                                 if let Some(c) = symbol(constant.name) {
-                                    index.constants.insert(c, (file, constant));
+                                    index.constants.insert(c);
                                 }
                             }
-                            Member::Constructor(_) => {}
+                            Member::Indexer(_) | Member::Constructor(_) => {}
                         }
                     }
                 }
                 Item::Interface(interface) => {
                     for property in &interface.properties {
                         if let Some(p) = symbol(property.name) {
-                            index.properties.insert(p, (file, property));
+                            index.properties.insert(p, property.is_static);
                         }
                     }
                 }
@@ -234,20 +266,19 @@ pub(crate) fn prepare<'a>(program: &mut Program, files: &'a [ParsedFile]) -> (In
                     for value in &declaration.values {
                         if let Some(v) = symbol(value.name) {
                             values.push(v);
-                            index.enum_values.insert(v, (file, value));
                         }
                     }
                     index.enums.insert(id, values);
                     for method in &declaration.methods {
                         if let Some(m) = symbol(method.name) {
-                            index.functions.insert(m, (file, method));
+                            index.functions.insert(m, function_data(method));
                         }
                     }
                 }
                 Item::Statement(statement) => {
                     if let StatementKind::Const(constant) = &statement.kind {
                         if let Some(c) = symbol(constant.name) {
-                            index.constants.insert(c, (file, constant));
+                            index.constants.insert(c);
                         }
                     }
                 }
@@ -265,21 +296,20 @@ pub(crate) fn prepare<'a>(program: &mut Program, files: &'a [ParsedFile]) -> (In
 /// The layout of one class: its base's slots, then its own fields and
 /// auto properties. It is worked out from scratch for each class, which
 /// costs a little at start-up and keeps the code free of ordering rules.
-fn layout<'a>(
+fn layout(
     program: &Program,
-    classes: &[(SymbolId, FileId, &'a ast::Class)],
+    classes: &[(SymbolId, FileId, &ast::Class)],
     id: SymbolId,
     file: FileId,
-    class: &'a ast::Class,
-) -> ClassData<'a> {
+    class: &ast::Class,
+) -> ClassData {
     let base = program.class_info(id).and_then(|info| info.base);
     let mut data = match base.and_then(|base| classes.iter().find(|(c, _, _)| *c == base)) {
         Some(&(base, base_file, base_class)) => {
             let inherited = layout(program, classes, base, base_file, base_class);
             ClassData {
                 constructors: Vec::new(),
-                file,
-                ast: class,
+                initialized: Vec::new(),
                 ..inherited
             }
         }
@@ -296,24 +326,39 @@ fn layout<'a>(
                 slot_of.insert(program.error_class(), 0);
             }
             ClassData {
-                file,
-                ast: class,
-                constructors: Vec::new(),
                 slots,
                 slot_of,
-                shown: Vec::new(),
+                ..ClassData::default()
             }
         }
     };
+    let written = |ty: Option<&ast::Type>| {
+        ty.and_then(|ty| program.written_types.get(&(file, ty.span)).copied())
+    };
+    data.written_base = written(class.bases.first());
     for member in &class.members {
         let symbol = |span: Span| program.resolutions.get(&(file, span)).copied();
         let (slot, shown) = match member {
-            Member::Field(field) if !field.is_static => (symbol(field.name), true),
+            Member::Field(field) if !field.is_static => {
+                if field.value.is_some() {
+                    data.initialized.extend(symbol(field.name));
+                }
+                (symbol(field.name), true)
+            }
             Member::Property(property) if !property.is_static && is_auto(&property.body) => {
                 (symbol(property.name), false)
             }
             Member::Constructor(constructor) => {
-                data.constructors.push(constructor);
+                let last = constructor.parameters.last();
+                let params = last
+                    .filter(|last| last.params.is_some())
+                    .and_then(|last| written(last.ty.as_ref()))
+                    .map(|ty| (constructor.parameters.len() - 1, ty));
+                data.constructors.push(ConstructorData {
+                    takes_nothing: constructor.parameters.is_empty(),
+                    calls_base: calls_base(&constructor.body),
+                    params,
+                });
                 (None, false)
             }
             _ => (None, false),
@@ -560,13 +605,13 @@ impl<'a> Machine<'a> {
             None => data
                 .constructors
                 .iter()
-                .position(|constructor| constructor.parameters.is_empty()),
+                .position(|constructor| constructor.takes_nothing),
         };
         if let Some(position) = chosen {
             let unit = self.code.constructors[&(class, position)];
             steps.push(Step::Body { unit, arguments });
         }
-        if chosen.is_some_and(|position| calls_base(&data.constructors[position].body)) {
+        if chosen.is_some_and(|position| data.constructors[position].calls_base) {
             return;
         }
         self.initial_values(class, steps);
@@ -583,19 +628,12 @@ impl<'a> Machine<'a> {
         let Some(data) = self.index.classes.get(&class) else {
             return;
         };
-        let file = data.file;
-        let fields = data
-            .ast
-            .members
-            .iter()
-            .rev()
-            .filter_map(|member| match member {
-                Member::Field(field) if !field.is_static && field.value.is_some() => {
-                    Some(Step::Initial(self.program.resolutions[&(file, field.name)]))
-                }
-                _ => None,
-            });
-        steps.extend(fields);
+        steps.extend(
+            data.initialized
+                .iter()
+                .rev()
+                .map(|&field| Step::Initial(field)),
+        );
     }
 
     /// The next step of a build: its frame to push, or, when no step is
@@ -628,11 +666,7 @@ impl<'a> Machine<'a> {
         constructor: Option<usize>,
     ) -> Option<(usize, TypeId)> {
         let data = self.index.classes.get(&class)?;
-        let constructor = data.constructors.get(constructor?)?;
-        let last = constructor.parameters.last()?;
-        last.params?;
-        let ty = self.program.written_types[&(data.file, last.ty.as_ref()?.span)];
-        Some((constructor.parameters.len() - 1, ty))
+        data.constructors.get(constructor?)?.params
     }
 
     // ----- Fields -----

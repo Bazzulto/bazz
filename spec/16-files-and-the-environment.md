@@ -41,8 +41,9 @@ crates of the Bazzulto Standard Library (BSL), written the .NET way:
 library calls the BSL. On any other system it calls that system, through
 Rust's standard library. What this chapter describes is the same on both.
 
-Not implemented yet: none of these classes exists in the compiler today,
-and `bazz run` does not yet pass arguments to the program.
+Not implemented yet: none of these classes exists in the compiler today.
+`bazz run` reads its command line as this chapter says, but without
+`Environment` a program cannot see its arguments yet.
 
 ## Paths
 
@@ -319,12 +320,14 @@ is.
 1. Its own flags, `--release` and `--dump-bytecode`, come before the
    program.
 2. The **program** is the first argument that is not a flag: a `.bazz`
-   file, or a folder ([chapter 11](11-namespaces-and-visibility.md)).
-3. After a file, the arguments that end in `.bazz` are more files of the
-   same program, up to the first one that does not.
+   file, a folder ([chapter 11](11-namespaces-and-visibility.md)), or a
+   `.bzc` bytecode file that `bazz build` wrote
+   ([chapter 20](20-building-programs.md)).
+3. After a source file, the arguments that end in `.bazz` are more files
+   of the same program, up to the first one that does not.
 4. Everything after the program is an argument of the program, starting
    at the first argument that does not end in `.bazz`, or right after the
-   folder.
+   folder or the bytecode file.
 5. `--` ends the program early: everything after it is an argument of the
    program, even a word that ends in `.bazz` or starts with `--`. The
    `--` itself is not passed.
@@ -337,16 +340,19 @@ is.
 | `bazz run shapes/ 3` | the folder `shapes/` | `["3"]` |
 | `bazz run lint.bazz -- other.bazz --strict` | `lint.bazz` | `["other.bazz", "--strict"]` |
 | `bazz run greet.bazz Ana --release` | `greet.bazz`, a debug build | `["Ana", "--release"]` |
+| `bazz run greet.bzc Ana` | the bytecode file `greet.bzc` | `["Ana"]` |
 
 Why stop at the first word that is not a `.bazz` file, and not take every
 `.bazz` word as part of the program? So that `bazz run greet.bazz Ana
 notes.bazz` passes `notes.bazz` to the program, as the person who typed it
 meant. `go run` reads its command line the same way.
 
-The program also gets the environment of `bazz run`, unchanged. On
-Bazzulto, a Bazz program started any other way gets its arguments and its
-environment from the system, the same way: `Environment.Args` holds
-`argv` without `argv[0]`.
+The program also gets the environment of `bazz run`, unchanged. An
+executable that `bazz build` wrote gets its arguments and its environment
+from the system, the same way, on Bazzulto and everywhere else:
+`Environment.Args` holds `argv` without `argv[0]`, and every word is
+the program's, since an executable has no flags of its own
+([chapter 20](20-building-programs.md#running-a-built-program)).
 
 ## What can fail, in Environment
 

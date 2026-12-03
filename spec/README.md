@@ -56,6 +56,9 @@ in [tests/golden/](../tests/golden/) show every feature in action.
 19. [Stability](19-stability.md): what Bazz 1.0 promises to every later
     1.x, what needs 2.0, versions, deprecation with `- Deprecated`, and
     why there are no editions.
+20. [Building programs](20-building-programs.md): `bazz build`,
+    executables that run without `bazz`, bytecode files and the versions
+    that read them, and targets.
 
 ## How this reference changes
 

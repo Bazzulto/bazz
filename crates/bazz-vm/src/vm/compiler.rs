@@ -79,7 +79,7 @@ pub(crate) fn compile(
 struct Compiler<'a, 'i> {
     program: &'a Program,
     files: &'a [ParsedFile],
-    index: &'i Index<'a>,
+    index: &'i Index,
     /// The type of an expression the checker wrote no type for.
     object: TypeId,
     release: bool,
