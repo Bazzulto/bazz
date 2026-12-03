@@ -105,6 +105,9 @@ pub const PROGRAM_SOURCES: &[(&str, &str)] = declaration_files![
     "Collections/SnapshotEnumerator",
     "Collections/Stack",
     "Collections/TableEnumerator",
+    "Text/Match",
+    "Text/Regex",
+    "Text/StringBuilder",
 ];
 
 /// Other names of three library types (spec chapter 3, "Sized numbers"):

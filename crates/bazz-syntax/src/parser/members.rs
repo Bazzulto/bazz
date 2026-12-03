@@ -191,7 +191,7 @@ impl<'source> Parser<'source> {
             let auto = get
                 .iter()
                 .chain(set)
-                .find(|accessor| accessor.body.is_none());
+                .find(|accessor| accessor.body.is_none() && !self.library);
             if let Some(accessor) = auto {
                 self.error(
                     Diagnostic::error(

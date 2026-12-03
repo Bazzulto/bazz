@@ -1,0 +1,24 @@
+import Bazzulto.Text
+
+// Build a table row by row, then fix it up in place.
+var table = new StringBuilder()
+for i in 1..4 {
+  table.Append(i).Append(" x 7 = ").AppendLine(i * 7)
+}
+Console.Write(table)
+
+table.Insert(0, "== table ==\n")
+table[0] = '#'
+Console.WriteLine(table.Length)
+Console.Write(table.Remove(0, 12))
+
+var word = new StringBuilder("año")
+word.Append('!').Append(2.5).Append(true).Append(null)
+Console.WriteLine(word)
+Console.WriteLine(word.Clear().Length)
+
+try {
+  word.Remove(1, 1)
+} catch (e: IndexError) {
+  Console.WriteLine(e.Message)
+}

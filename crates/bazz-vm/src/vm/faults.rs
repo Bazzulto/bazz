@@ -188,3 +188,38 @@ pub(crate) fn key_added_twice(key: &str) -> Fault {
         format!("the key {key} is already in the Dictionary"),
     )
 }
+
+/// The indexer or `Insert` of a StringBuilder with a position outside it.
+pub(crate) fn builder_index(index: i64, length: usize) -> Fault {
+    fault(
+        BuiltinError::Index,
+        format!("index {index} is outside the StringBuilder, whose length is {length}"),
+    )
+}
+
+/// `Remove` of a StringBuilder whose characters are not all there.
+pub(crate) fn builder_range(start: i64, end: i64, length: usize) -> Fault {
+    fault(
+        BuiltinError::Index,
+        format!(
+            "the range {start} to {end} is outside the StringBuilder, whose length is {length}"
+        ),
+    )
+}
+
+/// `Remove` of a StringBuilder with a negative count.
+pub(crate) fn negative_count(count: i64) -> Fault {
+    fault(
+        BuiltinError::Argument,
+        format!("the count {count} is negative"),
+    )
+}
+
+/// `new Regex(pattern)` with a pattern that is not one (spec chapter 18).
+/// `pattern` is shown with its quotes; `reason` is the first mistake.
+pub(crate) fn not_a_regex(pattern: &str, reason: &str) -> Fault {
+    fault(
+        BuiltinError::Format,
+        format!("{pattern} is not a Regex: {reason}"),
+    )
+}

@@ -1,0 +1,46 @@
+import Bazzulto.Text
+
+// Captures: a date, taken apart.
+var date = (try new Regex("^([0-9]\{4})-([0-9]\{2})-([0-9]\{2})$")).OrThrow("bad pattern")
+var found = date.Match("2026-12-03")
+if found != null {
+  Console.WriteLine("year {found.Groups[1]}, month {found.Groups[2]}, day {found.Groups[3]}")
+}
+Console.WriteLine(date.IsMatch("2026-12-3"))
+
+// The first branch that works wins; a group that took no part is null.
+var order = (try new Regex("cat|category")).OrThrow("bad pattern")
+var first = order.Match("category")
+if first != null {
+  Console.WriteLine(first.Value)
+}
+var either = (try new Regex("(a)|(b)")).OrThrow("bad pattern")
+var one = either.Match("a")
+if one != null {
+  Console.WriteLine(one.Groups)
+}
+
+// Every match, replace with groups and with a function, split.
+var number = (try new Regex("[0-9]+")).OrThrow("bad pattern")
+for m in number.Matches("3 apples and 12 pears") {
+  Console.WriteLine("{m.Value} at {m.Index}")
+}
+var swap = (try new Regex("([a-z]+)@([a-z]+)")).OrThrow("bad pattern")
+Console.WriteLine(swap.Replace("ana@home, bo@work", "$2:$1"))
+Console.WriteLine(number.Replace("a1b22", m => "<{m.Value}>"))
+var blanks = (try new Regex("\\s+")).OrThrow("bad pattern")
+Console.WriteLine(blanks.Split("one  two \t three"))
+
+// Ignoring case, escaping, and a pattern with a mistake.
+var shout = (try new Regex("hello", true)).OrThrow("bad pattern")
+Console.WriteLine(shout.IsMatch("HeLLo there"))
+var literal = (try new Regex(Regex.Escape("1+1"))).OrThrow("bad pattern")
+Console.WriteLine(literal.IsMatch("1+1=2"))
+var broken, err = try new Regex("(a")
+if err != null {
+  Console.WriteLine(err.Message)
+}
+
+// A pattern that stalls other engines ends at once here.
+var trap = (try new Regex("(a*)*b")).OrThrow("bad pattern")
+Console.WriteLine(trap.IsMatch("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"))
