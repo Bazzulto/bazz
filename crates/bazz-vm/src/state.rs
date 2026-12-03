@@ -58,8 +58,7 @@ impl State {
                 }
             }
             State::Items(items) => found.extend(items.iter().filter_map(|item| item.handle())),
-            State::Text(_) | State::Regex(_) => {}
-            State::Text(_) | State::Zone(_) => {}
+            State::Text(_) | State::Regex(_) | State::Zone(_) => {}
         }
     }
 }
