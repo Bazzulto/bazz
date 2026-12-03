@@ -114,6 +114,14 @@ pub const PROGRAM_SOURCES: &[(&str, &str)] = declaration_files![
     "IO/File",
     "IO/IOError",
     "IO/Path",
+    "Duration",
+    "DayOfWeek",
+    "DateTime",
+    "Date",
+    "Time",
+    "Timezone",
+    "DateTimeLocal",
+    "Stopwatch",
 ];
 
 /// Other names of three library types (spec chapter 3, "Sized numbers"):

@@ -1,0 +1,43 @@
+month: ArgumentError: month 13 is outside 1 to 12
+february: ArgumentError: day 30 is outside 1 to 28
+day of a leap february: ArgumentError: day 30 is outside 1 to 29
+year: ArgumentError: year 0 is outside 1 to 9999
+hour: ArgumentError: hour 24 is outside 0 to 23
+minute: ArgumentError: minute 60 is outside 0 to 59
+second: ArgumentError: second 60 is outside 0 to 59
+nanosecond: ArgumentError: nanosecond 1000000000 is outside 0 to 999999999
+days in month: ArgumentError: month 0 is outside 1 to 12
+leap year: ArgumentError: year 10000 is outside 1 to 9999
+add past the end: OverflowError: the result does not fit in a DateTime
+add before the start: OverflowError: the result does not fit in a DateTime
+add years: OverflowError: the result does not fit in a DateTime
+add months: OverflowError: the result does not fit in a Date
+add days to a date: OverflowError: the result does not fit in a Date
+add years to a date: OverflowError: the result does not fit in a Date
+subtract: OverflowError: the result does not fit in a Duration
+subtract a duration: OverflowError: the result does not fit in a DateTime
+duration days: OverflowError: the result does not fit in a Duration
+duration add: OverflowError: the result does not fit in a Duration
+duration subtract: OverflowError: the result does not fit in a Duration
+duration negate: OverflowError: the result does not fit in a Duration
+local out of range: OverflowError: the result does not fit in a DateTime
+unix seconds: ConversionError: 300000000000 does not fit in a DateTime
+unix milliseconds: ConversionError: -70000000000000 does not fit in a DateTime
+day number: ConversionError: 3652059 does not fit in a Date
+negative day number: ConversionError: -1 does not fit in a Date
+date form: FormatError: "3/12/2026" is not a Date
+date that does not exist: ConversionError: "2026-02-30" does not fit in a Date
+time form: FormatError: "2pm" is not a Time
+time that does not exist: ConversionError: "24:00" does not fit in a Time
+instant form: FormatError: "3/12/2026" is not a DateTime
+instant with spaces: FormatError: " 2026-12-03" is not a DateTime
+instant that does not exist: ConversionError: "2026-02-30" does not fit in a DateTime
+time of day that does not exist: ConversionError: "2026-12-03T24:00:00" does not fit in a DateTime
+offset that moves out of range: ConversionError: "0001-01-01T00:00:00+01:00" does not fit in a DateTime
+directive: FormatError: the pattern has `%q`, which is not a directive
+percent at the end: FormatError: the pattern ends with a `%` that starts no directive
+local directive: FormatError: the pattern has `%E`, which is not a directive
+zone: NotFoundError: no time zone is named "Mars/Base"
+empty zone: NotFoundError: no time zone is named ""
+zone outside the folder: NotFoundError: no time zone is named "../../etc/passwd"
+sleep: the duration -00:00:01 is negative

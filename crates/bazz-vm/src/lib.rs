@@ -41,6 +41,7 @@ pub mod value;
 mod regex;
 mod stack;
 mod state;
+mod time;
 mod vm;
 
 pub use vm::{

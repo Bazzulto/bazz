@@ -1,0 +1,54 @@
+// Time zones: offsets, daylight saving, and the clocks that jump. The
+// zones are POSIX rules, so the output is the same on every machine.
+var newYork = (try Timezone.FindById("EST5EDT,M3.2.0,M11.1.0")).OrElse(Timezone.Utc)
+var madrid = (try Timezone.FindById("CET-1CEST,M3.5.0,M10.5.0/3")).OrElse(Timezone.Utc)
+var tokyo = (try Timezone.FindById("JST-9")).OrElse(Timezone.Utc)
+var sydney = (try Timezone.FindById("AEST-10AEDT,M10.1.0,M4.1.0/3")).OrElse(Timezone.Utc)
+
+var winter = new DateTime(2027, 1, 15, 12, 0, 0)
+var summer = new DateTime(2027, 7, 15, 12, 0, 0)
+for zone in [newYork, madrid, tokyo, sydney] {
+  Console.WriteLine("{zone.OffsetAt(winter)} {zone.AbbreviationAt(winter)} {zone.IsDaylightSavingAt(winter)} | {zone.OffsetAt(summer)} {zone.AbbreviationAt(summer)} {zone.IsDaylightSavingAt(summer)}")
+}
+Console.WriteLine(winter.ToLocal(madrid))
+Console.WriteLine(summer.ToLocal(madrid))
+Console.WriteLine(summer.ToLocal(sydney))
+Console.WriteLine(winter.ToLocal(newYork).Format("%H:%M %Z %z"))
+var late = new DateTime(2026, 12, 3, 20, 0, 0).ToLocal(tokyo)
+Console.WriteLine(late.ToDate())
+Console.WriteLine(late.ToTime())
+Console.WriteLine(late.DayOfWeek)
+Console.WriteLine(late.Utc)
+Console.WriteLine(late.Offset.TotalHours)
+Console.WriteLine(late.Abbreviation)
+Console.WriteLine(late.IsDaylightSaving)
+
+// A DateTimeLocal text reads back as the same instant.
+var back = (try DateTime.Parse(late.ToString())).OrThrow("parse")
+Console.WriteLine(back == late.Utc)
+
+// The clocks jump forward: 02:30 never shows, and moves later by the jump.
+var gap = new DateTimeLocal(new Date(2027, 3, 14), new Time(2, 30, 0), newYork)
+Console.WriteLine(gap)
+Console.WriteLine(gap.Utc)
+// The clocks go back: 01:30 shows twice, and is the earlier time.
+var overlap = new DateTimeLocal(new Date(2027, 11, 7), new Time(1, 30, 0), newYork)
+Console.WriteLine(overlap)
+Console.WriteLine(overlap.Utc)
+// Away from a change, the plain conversion.
+var plain = new DateTimeLocal(new Date(2027, 1, 15), new Time(10, 0, 0), madrid)
+Console.WriteLine(plain)
+Console.WriteLine(plain.Utc)
+Console.WriteLine(plain == new DateTimeLocal(new Date(2027, 1, 15), new Time(10, 0, 0), madrid))
+Console.WriteLine(plain == new DateTimeLocal(new Date(2027, 1, 15), new Time(10, 0, 0), tokyo))
+
+// Arithmetic goes through the instant, and the offset follows it.
+var spring = new DateTime(2027, 3, 14, 6, 0, 0).ToLocal(newYork)
+Console.WriteLine(spring)
+Console.WriteLine(spring.Utc.AddHours(2).ToLocal(newYork))
+
+// UTC is always there.
+Console.WriteLine(Timezone.Utc.OffsetAt(winter))
+Console.WriteLine(Timezone.Utc.AbbreviationAt(winter))
+Console.WriteLine(Timezone.Utc == Timezone.Utc)
+Console.WriteLine(((try Timezone.FindById("UTC")).OrThrow("zone")) == Timezone.Utc)

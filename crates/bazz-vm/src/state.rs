@@ -44,6 +44,8 @@ pub enum State {
     Text(String),
     /// A pattern read by `new Regex(...)`, ready to search with.
     Regex(Arc<Regex>),
+    /// The rules of a time zone (`time/zone.rs`).
+    Zone(crate::time::zone::Zone),
 }
 
 impl State {
@@ -57,6 +59,7 @@ impl State {
             }
             State::Items(items) => found.extend(items.iter().filter_map(|item| item.handle())),
             State::Text(_) | State::Regex(_) => {}
+            State::Text(_) | State::Zone(_) => {}
         }
     }
 }

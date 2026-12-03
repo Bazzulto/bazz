@@ -29,6 +29,7 @@ mod collections;
 mod io;
 mod support;
 mod text;
+mod time;
 
 use super::super::numbers::parse;
 use super::super::{Machine, Reply, Run};
@@ -137,6 +138,7 @@ pub(crate) fn table() -> &'static HashMap<String, Native> {
         collections::bind(&mut bind);
         text::bind(&mut bind);
         io::bind(&mut bind);
+        time::bind(&mut bind);
         bind("Console.WriteLine".into(), console_write);
         bind("Console.Write".into(), console_write);
         bind("Debug.Assert".into(), debug_assert);
