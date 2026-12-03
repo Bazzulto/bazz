@@ -8,7 +8,7 @@
 //! property. The rules come from spec chapter 6.
 
 use super::modifiers::{Allowed, Body, Modifiers};
-use super::Parser;
+use super::{Parser, LIBRARY_BODY};
 use crate::ast::*;
 use crate::diagnostic::Diagnostic;
 use crate::span::Span;
@@ -36,7 +36,7 @@ impl<'source> Parser<'source> {
                 let body = if modifiers.is_abstract.is_some() {
                     Body::Forbidden("an abstract method has no body; derived classes provide it")
                 } else {
-                    Body::Required(
+                    self.method_body(
                         "a method needs a body in `{ }`; mark it `abstract` if derived classes provide it",
                     )
                 };
@@ -388,7 +388,20 @@ impl<'source> Parser<'source> {
         let throws = self
             .eat(TokenKind::Keyword(Keyword::Throws))
             .map(|token| token.span);
-        let body = self.block();
+        // A constructor of the library is a promise, like a method there:
+        // its body is empty, and bazz-vm builds the object.
+        let body = if self.library {
+            if self.at(TokenKind::LeftBrace) {
+                self.expected("end of line", LIBRARY_BODY);
+                self.block();
+            }
+            Block {
+                statements: Vec::new(),
+                span: self.span_from(start),
+            }
+        } else {
+            self.block()
+        };
         Constructor {
             doc,
             visibility: modifiers.visibility,
@@ -404,10 +417,15 @@ impl<'source> Parser<'source> {
     /// constructor that could fail once returned, is E0050 with that fix;
     /// the type is read and dropped, so the body still parses.
     fn constructor_result(&mut self) {
+        let ended = matches!(
+            self.peek_kind(),
+            TokenKind::Semicolon { .. } | TokenKind::RightBrace
+        );
         if matches!(
             self.peek_kind(),
             TokenKind::LeftBrace | TokenKind::Keyword(Keyword::Throws)
-        ) {
+        ) || (self.library && ended)
+        {
             return;
         }
         self.expected(
@@ -415,5 +433,19 @@ impl<'source> Parser<'source> {
             "a constructor has no result; one that can fail is marked `throws` and throws: `new(path: String) throws { ... }`",
         );
         self.ty();
+    }
+}
+
+impl Parser<'_> {
+    /// Whether a method that is not abstract needs a body. In a library
+    /// declaration file none has one: the signature and its doc comment
+    /// are the declaration, and bazz-vm implements it (spec chapter 13,
+    /// "How the library is declared").
+    pub(super) fn method_body(&self, help: &'static str) -> Body {
+        if self.library {
+            Body::Forbidden(LIBRARY_BODY)
+        } else {
+            Body::Required(help)
+        }
     }
 }

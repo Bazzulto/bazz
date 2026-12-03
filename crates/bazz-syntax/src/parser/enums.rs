@@ -17,7 +17,12 @@ impl<'source> Parser<'source> {
     /// The values come first, separated by commas, then the methods, if
     /// any (spec chapter 6, "Enums"). A value may sit on its own line: the
     /// comma after it is what promises the next one.
-    pub(super) fn enum_declaration(&mut self, modifiers: Modifiers, start: Span) -> Enum {
+    pub(super) fn enum_declaration(
+        &mut self,
+        modifiers: Modifiers,
+        start: Span,
+        is_open: bool,
+    ) -> Enum {
         self.check_modifiers(
             &modifiers,
             Allowed {
@@ -34,6 +39,7 @@ impl<'source> Parser<'source> {
             return Enum {
                 doc,
                 visibility: modifiers.visibility,
+                is_open,
                 name,
                 values,
                 methods,
@@ -81,11 +87,8 @@ impl<'source> Parser<'source> {
                         ..Allowed::NOTHING
                     },
                 );
-                methods.push(self.function(
-                    &method_modifiers,
-                    method_start,
-                    Body::Required("a method needs a body in `{ }`"),
-                ));
+                let body = self.method_body("a method needs a body in `{ }`");
+                methods.push(self.function(&method_modifiers, method_start, body));
             } else {
                 self.expected(
                     "a method",
@@ -98,6 +101,7 @@ impl<'source> Parser<'source> {
         Enum {
             doc,
             visibility: modifiers.visibility,
+            is_open,
             name,
             values,
             methods,

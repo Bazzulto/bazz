@@ -303,6 +303,10 @@ pub struct Interface {
 pub struct Enum {
     pub doc: Option<Doc>,
     pub visibility: Option<Visibility>,
+    /// `open enum FileMode`: a later version of the library may add
+    /// values, so a `switch` over it needs a `_` arm (spec chapter 13).
+    /// Only a library declaration file can say it (`parse_library`).
+    pub is_open: bool,
     pub name: Span,
     pub values: Vec<EnumValue>,
     pub methods: Vec<Function>,

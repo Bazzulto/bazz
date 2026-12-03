@@ -520,6 +520,28 @@ Each declaration asks `take_doc` (`parser/docs.rs`) for the doc comment
 that ends on the line above it, and the comments no one takes become
 W0010 at the end of the file.
 
+## Library declaration files
+
+The standard library declares its surface in `.bazz` files, such as
+`library/Bazzulto/String.bazz` (spec chapter 13, "How the library is
+declared"). They are read with `parse_library`, which is `parse` with one
+flag set, `Parser::library`. The flag changes two things, and nothing a
+program of yours can write:
+
+- A method or a constructor has no body. `method_body` gives
+  `Body::Forbidden` instead of `Body::Required`, and a constructor gets an
+  empty `Block`. A `{` there is E0050: the signature is the promise, and
+  bazz-vm keeps it in Rust.
+- An enum can be `open`, the word read just before `enum`
+  (`Enum::is_open`). In a program, `open` is an ordinary name, so `open
+  enum` is E0050.
+
+Why a flag set by whoever loads the file, and not a keyword such as
+`extern`? A keyword would be a word you could write, and then the
+language would have to say what it means in your program. The flag keeps
+the language you write unchanged: only the compiler decides which files
+are the library.
+
 ## The parser's error codes
 
 | Code | Meaning | Example |
