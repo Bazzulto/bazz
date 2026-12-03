@@ -1,0 +1,20 @@
+bazz
+1
+3.0
+false
+true
+tag language at $.tags[0]
+tag compiler at $.tags[1]
+tag unicode: é😀 at $.tags[2]
+name is a single value
+version is an object of 2
+tags is an array of 3
+ratio is a single value
+private is a single value
+homepage is a single value
+$.version.minor is an Int, not a String
+expected a value, found `]` at line 1, column 7
+a number cannot have a leading zero at line 1, column 8
+the string is not closed at line 1, column 6
+the key "a" appears twice at line 1, column 10
+unexpected `2` after the value at line 1, column 5

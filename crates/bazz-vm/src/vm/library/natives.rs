@@ -26,11 +26,14 @@ use bazz_check::types::{Type, TypeId};
 use bazz_syntax::span::Span;
 
 mod collections;
+mod commandline;
 mod console;
 mod io;
+mod json;
 mod math;
 mod process;
 mod support;
+mod terminal;
 mod text;
 mod time;
 
@@ -139,9 +142,12 @@ pub(crate) fn table() -> &'static HashMap<String, Native> {
             bind(format!("Type.{name}"), type_property);
         }
         collections::bind(&mut bind);
+        commandline::bind(&mut bind);
+        json::bind(&mut bind);
         text::bind(&mut bind);
         io::bind(&mut bind);
         time::bind(&mut bind);
+        terminal::bind(&mut bind);
         console::bind(&mut bind);
         math::bind(&mut bind);
         process::bind(&mut bind);

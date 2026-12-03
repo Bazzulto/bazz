@@ -48,6 +48,10 @@ pub enum State {
     Zone(crate::time::zone::Zone),
     /// A program started by `Process.Start` (`child.rs`).
     Child(Box<crate::child::ChildState>),
+    /// What a `Command` defines (`cmdline.rs`).
+    Command(crate::cmdline::Spec),
+    /// A `ParseResult`: the command it was read against and what it found.
+    Parsed(Box<(crate::cmdline::Spec, crate::cmdline::Outcome)>),
 }
 
 impl State {
@@ -60,7 +64,12 @@ impl State {
                 }
             }
             State::Items(items) => found.extend(items.iter().filter_map(|item| item.handle())),
-            State::Text(_) | State::Regex(_) | State::Zone(_) | State::Child(_) => {}
+            State::Text(_)
+            | State::Regex(_)
+            | State::Zone(_)
+            | State::Child(_)
+            | State::Command(_)
+            | State::Parsed(_) => {}
         }
     }
 }

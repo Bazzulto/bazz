@@ -1,0 +1,50 @@
+Copies a folder to another place and keeps the old copies for a while, so a
+mistake can be undone.
+
+Usage: backup [options] <source> [target]
+
+Arguments:
+  <source>               The folder to copy
+  <target>               Where the copy goes; the current folder when missing
+
+Options:
+  -n, --dry-run          Show what would be copied without copying anything
+  -k, --keep <value>     How many old copies to keep before deleting the oldest
+                         one (default: 3)
+      --exclude <value>  Skip files whose name contains this text
+  -h, --help             Show this help
+      --version          Show the version
+-----
+Copies a folder to another place and keeps the old
+copies for a while, so a mistake can be undone.
+
+Usage: backup [options] <source> [target]
+
+Arguments:
+  <source>               The folder to copy
+  <target>               Where the copy goes; the
+                         current folder when
+                         missing
+
+Options:
+  -n, --dry-run          Show what would be copied
+                         without copying anything
+  -k, --keep <value>     How many old copies to
+                         keep before deleting the
+                         oldest one (default: 3)
+      --exclude <value>  Skip files whose name
+                         contains this text
+  -h, --help             Show this help
+      --version          Show the version
+-----
+Usage: tiny [options]
+
+Options:
+  -h, --help  Show this help
+-----
+bad name: ArgumentError: "Loud" is not a valid name: use lowercase letters, digits and -, starting with a letter
+reserved: ArgumentError: the name "help" is reserved
+short: ArgumentError: "ab" is not a valid short name: use one letter
+used: ArgumentError: the name "loud" is already used
+short used: ArgumentError: the short name "l" is already used
+width: ArgumentError: the width 20 is below 40

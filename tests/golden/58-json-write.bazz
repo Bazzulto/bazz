@@ -1,0 +1,43 @@
+// Builds a JSON document in code and writes it, compact and indented,
+// then reads it back.
+import Bazzulto.Text.Json
+
+var report = new JsonObject()
+report.Add("tool", JsonValue.FromString("lint"))
+report.Add("ok", JsonValue.FromBool(false))
+report.Add("elapsed", JsonValue.FromFloat(2.0))
+
+var problems = new JsonArray()
+for n in 1..3 {
+  var problem = new JsonObject()
+  problem.Add("line", JsonValue.FromInt(n * 10))
+  problem.Add("message", JsonValue.FromString("quote \" and tab \t and é"))
+  problems.Add(problem)
+}
+report.Add("problems", problems)
+report.Add("none", new JsonArray())
+report["note"] = JsonValue.Null
+
+Console.WriteLine(report)
+Console.WriteLine(report.ToJson(true))
+
+var back = (try JsonNode.Parse(report.ToJson(true))).OrThrow("bad JSON")
+Console.WriteLine(back.ToString() == report.ToString())
+Console.WriteLine(back.Get("problems").Get(1).Get("message").Path)
+
+// A node is in one place, and cannot hold itself.
+try {
+  problems.Add(report)
+} catch (e: ArgumentError) {
+  Console.WriteLine(e.Message)
+}
+try {
+  report.Add("tool", JsonValue.Null)
+} catch (e: ArgumentError) {
+  Console.WriteLine(e.Message)
+}
+try {
+  JsonValue.FromFloat(1.0 / 0.0)
+} catch (e: ArgumentError) {
+  Console.WriteLine(e.Message)
+}

@@ -1,0 +1,246 @@
+namespace Bazzulto.Text.Json
+
+/// One value of a JSON document: an object, an array, a string, a number,
+/// a Bool or `null`.
+///
+/// Remarks: `JsonNode` is the base of `JsonObject`, `JsonArray` and
+/// `JsonValue`; you never make a bare one, but a variable of this type
+/// holds any node, and `is` and `switch` tell the kinds apart. Read a text
+/// with `Parse`, walk down with `Get`, read a value with the getters and
+/// write it back with `ToString` or `ToJson`. The getters are for a program
+/// that knows what its document holds: one that finds another kind throws a
+/// `ConversionError` that names the place, such as
+/// `$.items[2].name is an Int, not a String`. Two nodes are equal only when
+/// they are the same object.
+///
+/// Example:
+/// ```bazz
+/// import Bazzulto.Text.Json
+///
+/// var doc = (try JsonNode.Parse("[1, \"two\", null]")).OrThrow("bad JSON")
+/// Console.WriteLine(doc.Get(1).GetString())   // two
+/// Console.WriteLine(doc.Get(2).IsNull)        // true
+/// ```
+public abstract class JsonNode {
+  parent: Object?
+
+  /// Reads a JSON text.
+  ///
+  /// - Parameter text: the JSON text: strict RFC 8259, one value with
+  ///   optional blanks around it
+  /// - Returns: the root node of the tree the text describes
+  /// - Throws FormatError: when the text is not JSON; the message says
+  ///   what was wrong and where, such as
+  ///   `expected a `,` or `]`, found `}` at line 1, column 6`
+  ///
+  /// Remarks: A number written without a fraction or an exponent that fits
+  /// an Int is an integer node; any other number is a Float. A repeated key
+  /// is an error, and at most 512 levels of arrays and objects are read.
+  /// The text is read with no recursion, so a deep text cannot overflow the
+  /// stack.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Text.Json
+  ///
+  /// var doc, err = try JsonNode.Parse("[1, 2,]")
+  /// if err != null {
+  ///   Console.WriteLine(err.Message)   // expected a value, found `]` at line 1, column 7
+  /// }
+  /// ```
+  public static function Parse(text: String) JsonNode throws
+
+  /// Where the node is in its document.
+  ///
+  /// Remarks: Written as a program would reach it: `$` for the root,
+  /// `.name` for a plain key, `["any key"]` for another and `[2]` for an
+  /// element, so `$.items[2].name`. It follows the parent of the node, so
+  /// it is always where the node is now; a node that nobody holds is `$`.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Text.Json
+  ///
+  /// var doc = (try JsonNode.Parse("\{\"items\": [10, 20]}")).OrThrow("bad JSON")
+  /// Console.WriteLine(doc.Get("items").Get(1).Path)   // $.items[1]
+  /// ```
+  public Path: String { get; }
+
+  /// Whether the node is the JSON `null`.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Text.Json
+  ///
+  /// Console.WriteLine(JsonValue.Null.IsNull)   // true
+  /// ```
+  public IsNull: Bool { get; }
+
+  /// Whether the node is an integer: a number written without a fraction
+  /// or an exponent, that fits an Int.
+  ///
+  /// Remarks: `7` is an integer node and `7.0` is a Float node, so a
+  /// program can tell what the text said.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Text.Json
+  ///
+  /// var doc = (try JsonNode.Parse("[7, 7.0]")).OrThrow("bad JSON")
+  /// Console.WriteLine(doc.Get(0).IsInt)   // true
+  /// Console.WriteLine(doc.Get(1).IsInt)   // false
+  /// ```
+  public IsInt: Bool { get; }
+
+  /// The text of a string node.
+  ///
+  /// - Returns: the string, with its escapes read
+  /// - Throws ConversionError: when the node is not a string, with the
+  ///   message `<path> is <kind>, not a String`
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Text.Json
+  ///
+  /// Console.WriteLine(JsonValue.FromString("hi").GetString())   // hi
+  /// ```
+  public function GetString() String
+
+  /// The value of an integer node.
+  ///
+  /// - Returns: the integer
+  /// - Throws ConversionError: when the node is not an integer; a Float
+  ///   node is not, even when its value has no fraction
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Text.Json
+  ///
+  /// Console.WriteLine(JsonValue.FromInt(42).GetInt())   // 42
+  /// ```
+  public function GetInt() Int
+
+  /// The value of a number node.
+  ///
+  /// - Returns: the Float; an integer node gives its Float value
+  /// - Throws ConversionError: when the node is not a number
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Text.Json
+  ///
+  /// Console.WriteLine(JsonValue.FromInt(3).GetFloat())   // 3.0
+  /// ```
+  public function GetFloat() Float
+
+  /// The value of a `true` or `false` node.
+  ///
+  /// - Returns: the Bool
+  /// - Throws ConversionError: when the node is not a Bool
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Text.Json
+  ///
+  /// Console.WriteLine(JsonValue.FromBool(true).GetBool())   // true
+  /// ```
+  public function GetBool() Bool
+
+  /// The node, seen as an object.
+  ///
+  /// - Returns: the same node, typed `JsonObject`
+  /// - Throws ConversionError: when the node is not an object
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Text.Json
+  ///
+  /// var doc = (try JsonNode.Parse("\{\"a\": 1}")).OrThrow("bad JSON")
+  /// Console.WriteLine(doc.AsObject().Count)   // 1
+  /// ```
+  public function AsObject() JsonObject
+
+  /// The node, seen as an array.
+  ///
+  /// - Returns: the same node, typed `JsonArray`
+  /// - Throws ConversionError: when the node is not an array
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Text.Json
+  ///
+  /// var doc = (try JsonNode.Parse("[1, 2]")).OrThrow("bad JSON")
+  /// Console.WriteLine(doc.AsArray().Count)   // 2
+  /// ```
+  public function AsArray() JsonArray
+
+  /// The value of a key of an object node.
+  ///
+  /// - Parameter key: the key to look up
+  /// - Returns: the node of that key
+  /// - Throws ConversionError: when this node is not an object
+  /// - Throws KeyNotFoundError: when the key is not there
+  ///
+  /// Remarks: It lets you walk down a document with no cast at each step:
+  /// `doc.Get("items").Get(2).Get("name")`.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Text.Json
+  ///
+  /// var doc = (try JsonNode.Parse("\{\"a\": \{\"b\": 5}}")).OrThrow("bad JSON")
+  /// Console.WriteLine(doc.Get("a").Get("b").GetInt())   // 5
+  /// ```
+  public function Get(key: String) JsonNode
+
+  /// The element of an array node.
+  ///
+  /// - Parameter index: the position, counting from 0
+  /// - Returns: the node at that position
+  /// - Throws ConversionError: when this node is not an array
+  /// - Throws IndexError: when the index is outside the array
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Text.Json
+  ///
+  /// var doc = (try JsonNode.Parse("[\"a\", \"b\"]")).OrThrow("bad JSON")
+  /// Console.WriteLine(doc.Get(1).GetString())   // b
+  /// ```
+  public function Get(index: Int) JsonNode
+
+  /// The compact JSON text of the node.
+  ///
+  /// - Returns: the text, with no blanks between its parts
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Text.Json
+  ///
+  /// var doc = (try JsonNode.Parse("[ 1 , \{ \"a\" : true } ]")).OrThrow("bad JSON")
+  /// Console.WriteLine(doc)   // [1,{"a":true}]
+  /// ```
+  public override function ToString() String
+
+  /// The JSON text of the node, compact or indented.
+  ///
+  /// - Parameter indented: `true` for one element or key per line, two
+  ///   spaces more for each level, `false` for the compact form
+  /// - Returns: the text; the indented form has no line break after its
+  ///   last line
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Text.Json
+  ///
+  /// var doc = (try JsonNode.Parse("[1, [2]]")).OrThrow("bad JSON")
+  /// Console.WriteLine(doc.ToJson(true))
+  /// // [
+  /// //   1,
+  /// //   [
+  /// //     2
+  /// //   ]
+  /// // ]
+  /// ```
+  public function ToJson(indented: Bool) String
+}

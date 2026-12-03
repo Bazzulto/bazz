@@ -131,3 +131,16 @@ fn a_list_of_exactly_the_params_type_is_passed_as_it_is() {
     let source = "var xs = [1, 2]\nvar text = String.Format(\"\\{0}\", xs)\nvar objects: List<Object> = [1, \"a\"]\nvar t = String.Format(\"\\{0} \\{1}\", objects)\n";
     assert_eq!(script_codes(source), Vec::<&str>::new());
 }
+
+#[test]
+fn a_function_that_returns_nothing_fits_a_callback_with_a_free_result() {
+    let run = "function Run<U>(f: () => U) { f() }\n";
+    assert_eq!(
+        script_codes(&format!("{run}Run(() => {{ Console.WriteLine(\"x\") }})\n")),
+        OK
+    );
+    // A callback that gives a value still tells `U`; a call with no
+    // callback at all still cannot infer it.
+    assert_eq!(script_codes(&format!("{run}Run(() => 1)\n")), OK);
+    assert_eq!(script_codes("function Make<U>() { }\nMake()\n"), ["E0046"]);
+}
