@@ -41,10 +41,6 @@ crates of the Bazzulto Standard Library (BSL), written the .NET way:
 library calls the BSL. On any other system it calls that system, through
 Rust's standard library. What this chapter describes is the same on both.
 
-Not implemented yet: `File.GetLastWriteTimeUtc` and
-`Environment.GetVariables`, which need the types of
-[chapter 17](17-time.md) and [chapter 14](14-collections.md).
-
 ## Paths
 
 A **path** is a String that names a file or a directory: `notes.txt`,

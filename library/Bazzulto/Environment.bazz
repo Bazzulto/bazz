@@ -1,5 +1,7 @@
 namespace Bazzulto
 
+import Bazzulto.Collections
+
 /// What the program got from the system when it started, and what it gives back when it ends.
 ///
 /// Remarks: Every member is static. The arguments are the words after the
@@ -41,6 +43,22 @@ public class Environment {
   /// Console.WriteLine(home != null)   // true
   /// ```
   public static function GetVariable(name: String) String?
+
+  /// Every environment variable with its value.
+  ///
+  /// - Returns: a new Dictionary, sorted by name, comparing the characters'
+  ///   codes
+  ///
+  /// Remarks: A Dictionary is in `Bazzulto.Collections`; import it to name
+  /// its type. Changing the Dictionary changes nothing in the environment.
+  ///
+  /// Example:
+  /// ```bazz
+  /// Environment.SetVariable("MODE", "fast")
+  /// var all = Environment.GetVariables()
+  /// Console.WriteLine(all["MODE"])   // fast
+  /// ```
+  public static function GetVariables() Dictionary<String, String>
 
   /// Sets an environment variable for the rest of the program's run.
   ///

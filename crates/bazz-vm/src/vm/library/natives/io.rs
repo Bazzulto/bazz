@@ -33,6 +33,7 @@ pub(super) fn bind(bind: &mut dyn FnMut(String, Native)) {
         "Copy",
         "Move",
         "Delete",
+        "GetLastWriteTimeUtc",
     ] {
         bind(format!("File.{name}"), file);
     }
@@ -60,7 +61,14 @@ pub(super) fn bind(bind: &mut dyn FnMut(String, Native)) {
     ] {
         bind(format!("Path.{name}"), path);
     }
-    for name in ["Args", "GetVariable", "SetVariable", "ExitCode", "Exit"] {
+    for name in [
+        "Args",
+        "GetVariable",
+        "GetVariables",
+        "SetVariable",
+        "ExitCode",
+        "Exit",
+    ] {
         bind(format!("Environment.{name}"), environment);
     }
 }
@@ -200,6 +208,18 @@ fn file(machine: &mut Machine, call: NativeCall) -> Run<Reply> {
     let path = text(machine, call.arguments[0]);
     let value = match call.name {
         "Exists" => Value::Bool(fs::metadata(&path).is_ok_and(|metadata| metadata.is_file())),
+        "GetLastWriteTimeUtc" => {
+            let modified = match fs::metadata(&path) {
+                Ok(metadata) => metadata.modified().ok(),
+                Err(error) => return machine.fail(&error, &path, at),
+            };
+            let nanos =
+                modified.map_or(0, |time| match time.duration_since(std::time::UNIX_EPOCH) {
+                    Ok(after) => after.as_nanos() as i128,
+                    Err(before) => -(before.duration().as_nanos() as i128),
+                });
+            super::time::make_datetime(machine, nanos)
+        }
         "ReadAllText" => {
             let content = read_text(machine, &path, at)?;
             machine.new_string(content)
@@ -501,6 +521,19 @@ fn environment(machine: &mut Machine, call: NativeCall) -> Run<Reply> {
         "Args" => {
             let arguments = machine.arguments.clone();
             machine.make_strings(arguments)
+        }
+        "GetVariables" => {
+            let mut pairs: Vec<(String, String)> = std::env::vars_os()
+                .map(|(name, value)| {
+                    (
+                        name.to_string_lossy().into_owned(),
+                        value.to_string_lossy().into_owned(),
+                    )
+                })
+                .collect();
+            // By the codes of the characters, as the spec says.
+            pairs.sort();
+            collections::string_dictionary(machine, pairs, at)?
         }
         "GetVariable" => {
             let name = text(machine, call.arguments[0]);

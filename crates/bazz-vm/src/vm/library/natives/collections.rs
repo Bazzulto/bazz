@@ -309,6 +309,23 @@ fn put(
     }
 }
 
+/// A new `Dictionary<String, String>` of `pairs`, in their order
+/// (`Environment.GetVariables`).
+pub(super) fn string_dictionary(
+    machine: &mut Machine,
+    pairs: Vec<(String, String)>,
+    at: bazz_syntax::span::Span,
+) -> Run<Value> {
+    let string = machine.common.string;
+    let dictionary = machine.make_object("Dictionary", vec![string, string], vec![Value::Null]);
+    machine.new_state(dictionary, 0, State::Table(Table::default()));
+    for (name, value) in pairs {
+        let (name, value) = (machine.new_string(name), machine.new_string(value));
+        put(machine, dictionary, name, value, at)?;
+    }
+    Ok(dictionary)
+}
+
 fn entries(machine: &mut Machine, this: Value) -> Vec<(Value, Value)> {
     table(machine, this)
         .live()

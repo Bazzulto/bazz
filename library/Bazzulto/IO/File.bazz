@@ -233,4 +233,22 @@ public class File {
   /// if err != null { Console.WriteLine(err.Message) }
   /// ```
   public static function Delete(path: String) throws
+
+  /// When the file was last changed.
+  ///
+  /// - Parameter path: the file to ask about
+  /// - Returns: the instant of its last change, in UTC; a file system that
+  ///   keeps no times gives `1970-01-01T00:00:00Z`
+  /// - Throws NotFoundError: when it does not exist
+  /// - Throws IOError: for the other failures of the file system
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.IO
+  ///
+  /// var err = try File.WriteAllText("note.txt", "hi")
+  /// var when = (try File.GetLastWriteTimeUtc("note.txt")).OrThrow("no time")
+  /// Console.WriteLine(when.Year >= 2026)   // true
+  /// ```
+  public static function GetLastWriteTimeUtc(path: String) DateTime throws
 }

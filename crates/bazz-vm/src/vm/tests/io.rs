@@ -466,3 +466,33 @@ try {
     let (class, message, _, _) = exception_of("import Bazzulto.IO\nthrow new IOError(\"x\")");
     assert_eq!((class.as_str(), message.as_str()), ("IOError", "x"));
 }
+
+#[test]
+fn the_variables_come_as_a_sorted_dictionary_and_a_file_has_a_time() {
+    let folder = scratch("times");
+    fs::write(folder.join("t.txt"), "x").unwrap();
+    let out = io(&format!(
+        r#"
+Environment.SetVariable("BAZZ_TEST_B", "2")
+Environment.SetVariable("BAZZ_TEST_A", "1")
+var all = Environment.GetVariables()
+var names = all.Keys
+Console.WriteLine(all["BAZZ_TEST_A"] + all["BAZZ_TEST_B"])
+var first = ""
+for name in names {{
+  if first == "" && name.Contains("BAZZ_TEST_") {{ first = name }}
+}}
+Console.WriteLine(first)
+var when = (try File.GetLastWriteTimeUtc("{folder}/t.txt")).OrThrow("no time")
+Console.WriteLine(when.Year >= 2026)
+var gone, err = try File.GetLastWriteTimeUtc("{folder}/none.txt")
+if err != null {{ Console.WriteLine(err.Message) }}
+"#,
+        folder = folder.display()
+    ));
+    assert!(out.starts_with("12\nBAZZ_TEST_A\n"), "{out}");
+    assert!(
+        out.contains("true\n") && out.contains("does not exist"),
+        "{out}"
+    );
+}
