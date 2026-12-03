@@ -194,6 +194,21 @@ fn dump_bytecode_prints_the_listing_instead_of_running() {
     );
 }
 
+/// `bazz --version` prints the one version of the language, its library
+/// and the compiler: the workspace's (spec chapter 19, "Versions").
+#[test]
+fn version_prints_the_workspace_version() {
+    let output = Command::new(env!("CARGO_BIN_EXE_bazz"))
+        .arg("--version")
+        .output()
+        .expect("the bazz binary starts");
+    assert!(output.status.success());
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        format!("bazz {}\n", env!("CARGO_PKG_VERSION"))
+    );
+}
+
 /// Every program, run: stdout, stderr and the exit status must be exactly
 /// what its files say. A program whose `.err` expects a diagnostic of a
 /// later checker phase is left out until that phase lands, as in the tests
