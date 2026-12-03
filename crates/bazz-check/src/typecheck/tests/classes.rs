@@ -190,3 +190,11 @@ error[E0065]: `base.Area` calls an abstract method
 "
     );
 }
+
+#[test]
+fn a_method_inherited_through_a_generic_base_implements_an_interface() {
+    let source = "interface IHolder<T> {\n  function Get() T\n}\n\
+        class Box<T> : IHolder<T> {\n  public function Get() T { return this.value }\n  value: T\n  public new(value: T) { this.value = value }\n}\n\
+        class IntBox : Box<Int> {\n  public new() { base(1) }\n}\n";
+    assert_eq!(script_codes(source), Vec::<&str>::new());
+}

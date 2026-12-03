@@ -501,6 +501,9 @@ impl Checker<'_> {
         other: SymbolId,
     ) -> Option<(bool, bool)> {
         let own = self.context.program.signatures.get(&method).cloned()?;
+        // A method inherited through a generic base, `Box<Int>`, is seen
+        // with the base's arguments filled in, as `other` is.
+        let own = self.seen_from(class, method, &own.type_parameters)?;
         let Some(seen) = self.seen_from(class, other, &own.type_parameters) else {
             return Some((false, false));
         };
