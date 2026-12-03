@@ -40,6 +40,7 @@ pub mod value;
 
 mod cmdline;
 mod regex;
+mod signal;
 mod stack;
 mod state;
 mod time;

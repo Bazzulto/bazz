@@ -1,0 +1,121 @@
+namespace Bazzulto
+
+/// The terminal the program runs in: whether each standard stream is one,
+/// how big it is, and whether to write colors.
+///
+/// Remarks: Every member is static, and none throws: a stream that is
+/// closed, or a system with no terminals, answers `false` or `null`. A
+/// person reads a terminal and wants colors; a file or a pipe wants plain
+/// text, so a good tool asks first. Each property looks again each time
+/// you read it.
+///
+/// Example:
+/// ```bazz
+/// if Terminal.IsOutputTerminal {
+///   Console.WriteLine("a person is reading")
+/// } else {
+///   Console.WriteLine("a file or a pipe is reading")
+/// }
+/// ```
+public class Terminal {
+  /// Whether the standard input is a terminal.
+  ///
+  /// Remarks: When it is a pipe or a file, a program that asks a question
+  /// would wait for nobody.
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine(Terminal.IsInputTerminal)   // true at a prompt, false in a pipe
+  /// ```
+  public static IsInputTerminal: Bool { get; }
+
+  /// Whether the standard output is a terminal.
+  ///
+  /// Remarks: When it is a file or a pipe, write plain text, with no
+  /// progress bars and no colors.
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine(Terminal.IsOutputTerminal)   // true at a prompt, false in a pipe
+  /// ```
+  public static IsOutputTerminal: Bool { get; }
+
+  /// Whether the standard error is a terminal.
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine(Terminal.IsErrorTerminal)   // true at a prompt, false in a file
+  /// ```
+  public static IsErrorTerminal: Bool { get; }
+
+  /// The number of columns of the terminal, or `null` when it is not known.
+  ///
+  /// Remarks: The standard output is asked first, then the standard error,
+  /// then the standard input. When none is a terminal, or the terminal
+  /// says zero, the width is `null`. `COLUMNS` is not read.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var width = Terminal.Width
+  /// if width == null {
+  ///   width = 80
+  /// }
+  /// Console.WriteLine(width > 0)   // true
+  /// ```
+  public static Width: Int? { get; }
+
+  /// The number of rows of the terminal, or `null` when it is not known.
+  ///
+  /// Remarks: It is found as `Width` is.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var height = Terminal.Height
+  /// Console.WriteLine(height == null || height > 0)   // true
+  /// ```
+  public static Height: Int? { get; }
+
+  /// Whether the program should write colors on its standard output.
+  ///
+  /// Remarks: It follows the convention of no-color.org: `true` when the
+  /// standard output is a terminal, the variable `NO_COLOR` is not set or
+  /// is empty, and `TERM` is not `dumb` (a `TERM` that is not set does
+  /// not count against colors).
+  ///
+  /// Example:
+  /// ```bazz
+  /// Environment.SetVariable("NO_COLOR", "1")
+  /// Console.WriteLine(Terminal.ColorEnabled)   // false
+  /// ```
+  public static ColorEnabled: Bool { get; }
+
+  /// Wraps a text in the ANSI codes of a color.
+  ///
+  /// - Parameter text: the text to color
+  /// - Parameter color: the color
+  /// - Returns: the text between the codes `ESC[3Nm` and `ESC[0m` when
+  ///   `ColorEnabled` is true, and the text itself when it is not
+  ///
+  /// Remarks: `ColorEnabled` answers for the standard output only; a
+  /// program that colors its standard error asks `IsErrorTerminal` itself.
+  ///
+  /// Example:
+  /// ```bazz
+  /// Environment.SetVariable("NO_COLOR", "1")
+  /// Console.WriteLine(Terminal.Colorize("error", TerminalColor.Red))   // error
+  /// ```
+  public static function Colorize(text: String, color: TerminalColor) String
+
+  /// Wraps a text in the ANSI codes of bold.
+  ///
+  /// - Parameter text: the text to make bold
+  /// - Returns: the text between `ESC[1m` and `ESC[0m` when `ColorEnabled`
+  ///   is true, and the text itself when it is not
+  ///
+  /// Example:
+  /// ```bazz
+  /// Environment.SetVariable("NO_COLOR", "1")
+  /// Console.WriteLine(Terminal.Bold("title"))   // title
+  /// ```
+  public static function Bold(text: String) String
+}

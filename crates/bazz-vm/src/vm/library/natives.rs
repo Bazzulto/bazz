@@ -32,6 +32,7 @@ mod io;
 mod json;
 mod math;
 mod support;
+mod terminal;
 mod text;
 mod time;
 
@@ -145,6 +146,7 @@ pub(crate) fn table() -> &'static HashMap<String, Native> {
         text::bind(&mut bind);
         io::bind(&mut bind);
         time::bind(&mut bind);
+        terminal::bind(&mut bind);
         console::bind(&mut bind);
         math::bind(&mut bind);
         bind("Console.WriteLine".into(), console_write);
