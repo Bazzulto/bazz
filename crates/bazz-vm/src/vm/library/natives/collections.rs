@@ -7,7 +7,6 @@
 use std::collections::VecDeque;
 
 use super::{Native, NativeCall};
-use crate::object::Object;
 use crate::state::State;
 use crate::value::Value;
 use crate::vm::faults;
@@ -32,20 +31,6 @@ pub(super) fn bind(bind: &mut dyn FnMut(String, Native)) {
     }
     bind("SnapshotEnumerator.MoveNext".into(), snapshot_move);
     bind("SnapshotEnumerator.Current".into(), snapshot_current);
-}
-
-/// `new KeyNotFoundError(message)` and the other classes of the library
-/// that derive from `Error` and are not built in: the message goes in the
-/// first slot, as `base(message)` does for a class of yours.
-pub(super) fn library_error(machine: &mut Machine, call: NativeCall) -> Run<Reply> {
-    let message = machine.string(call.arguments[0]).to_string();
-    let error = machine.allocate(Object::Error {
-        class: None,
-        message,
-        inner: Value::Null,
-    });
-    machine.set_slot(call.receiver, 0, error);
-    Ok(Value::Null.into())
 }
 
 fn items<'m>(machine: &'m mut Machine<'_>, object: Value) -> &'m mut VecDeque<Value> {
