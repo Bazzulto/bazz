@@ -99,6 +99,8 @@ pub const SOURCES: &[(&str, &str)] = declaration_files![
 /// do for yours. `check` adds them to every program.
 #[rustfmt::skip]
 pub const PROGRAM_SOURCES: &[(&str, &str)] = declaration_files![
+    "CommandLine/Command",
+    "CommandLine/ParseResult",
     "Collections/Dictionary",
     "Collections/KeyNotFoundError",
     "Collections/Queue",

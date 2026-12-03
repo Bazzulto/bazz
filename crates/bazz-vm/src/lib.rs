@@ -38,6 +38,7 @@ pub mod heap;
 pub mod object;
 pub mod value;
 
+mod cmdline;
 mod regex;
 mod stack;
 mod state;

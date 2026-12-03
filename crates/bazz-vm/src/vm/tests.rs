@@ -8,6 +8,7 @@ use bazz_check::{check, CheckResult, SourceFile, MAIN};
 
 use super::{run_keeping_heap, Failure, Options};
 
+mod commandline;
 mod io;
 use crate::heap::Heap;
 
