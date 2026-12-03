@@ -46,6 +46,10 @@ pub enum State {
     Regex(Arc<Regex>),
     /// The rules of a time zone (`time/zone.rs`).
     Zone(crate::time::zone::Zone),
+    /// What a `Command` defines (`cmdline.rs`).
+    Command(crate::cmdline::Spec),
+    /// A `ParseResult`: the command it was read against and what it found.
+    Parsed(Box<(crate::cmdline::Spec, crate::cmdline::Outcome)>),
 }
 
 impl State {
@@ -58,7 +62,11 @@ impl State {
                 }
             }
             State::Items(items) => found.extend(items.iter().filter_map(|item| item.handle())),
-            State::Text(_) | State::Regex(_) | State::Zone(_) => {}
+            State::Text(_)
+            | State::Regex(_)
+            | State::Zone(_)
+            | State::Command(_)
+            | State::Parsed(_) => {}
         }
     }
 }

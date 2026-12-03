@@ -1,0 +1,39 @@
+// A small tool defined with Bazzulto.CommandLine, read against several
+// argument lines. A real program would pass Environment.Args.
+import Bazzulto.CommandLine
+
+var command = new Command("wc", "Counts lines in files.")
+command.Version = "0.3"
+command.AddFlag("verbose", "v", "Say what is happening")
+command.AddFlag("all", "a", "Count blank lines too")
+command.AddOption("limit", "l", "Stop after this many lines", "100")
+command.AddRepeatableOption("skip", "s", "A word that makes a line not count")
+command.AddPositional("file", "The file to read", true)
+command.AddVariadic("more", "More files")
+
+function Show(line: List<String>) {
+  var result = command.Parse(line)
+  if result.HasError {
+    Console.WriteLine("error: {result.ErrorMessage}")
+    return
+  }
+  if result.HelpRequested || result.VersionRequested {
+    Console.WriteLine("help {result.HelpRequested}, version {result.VersionRequested}")
+    return
+  }
+  Console.WriteLine("verbose={result.GetFlag("verbose")} all={result.GetFlag("all")} limit={result.GetInt("limit")} skip={result.GetValues("skip")} file={result.GetPositional("file")} more={result.GetValues("more")}")
+}
+
+Show(["notes.txt"])
+Show(["-v", "--limit", "5", "notes.txt"])
+Show(["-va", "-l7", "-s", "TODO", "--skip=FIXME", "a.txt", "b.txt", "c.txt"])
+Show(["--limit=-1", "--", "-weird-name"])
+Show(["-5", "x"])
+Show(["x", "-v", "--help", "--bogus"])
+Show(["--version"])
+Show([])
+Show(["--nope", "x"])
+Show(["-x"])
+Show(["--limit"])
+Show(["--verbose=yes", "x"])
+Show(["-l1", "-l2", "x"])

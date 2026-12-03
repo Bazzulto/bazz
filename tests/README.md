@@ -123,6 +123,10 @@ moved to one failure model (spec chapter 9).
   `Split`, and `StringBuilder` (spec chapter 18).
 - `43-readline` reads its standard input from `43-readline.in`
   (spec chapter 13, `Console.ReadLine`).
+- `59-command-line` and `60-command-help` run and print: a tool defined
+  with `Bazzulto.CommandLine`, read against many argument lines, its help
+  text at two widths, and the mistakes of defining a command
+  (spec chapter 27).
 
 Diagnostics are printed in source order, errors and warnings mixed, with a
 blank line between two diagnostics. The `.err` files of `08` to `11`,

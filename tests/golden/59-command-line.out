@@ -1,0 +1,13 @@
+verbose=false all=false limit=100 skip=[] file=notes.txt more=[]
+verbose=true all=false limit=5 skip=[] file=notes.txt more=[]
+verbose=true all=true limit=7 skip=["TODO", "FIXME"] file=a.txt more=["b.txt", "c.txt"]
+verbose=false all=false limit=-1 skip=[] file=-weird-name more=[]
+verbose=false all=false limit=100 skip=[] file=-5 more=["x"]
+help true, version false
+help false, version true
+error: missing the required argument <file>
+error: unknown option --nope
+error: unknown option -x
+error: --limit needs a value
+error: --verbose takes no value
+error: --limit was given twice
