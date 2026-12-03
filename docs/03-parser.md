@@ -483,7 +483,29 @@ a flag.
 takes a block of arms, not one operand. `binary` checks for it right after
 each operand, so it binds looser than `-x` and tighter than `*`, as in C#.
 A pattern is read by hand, not as an expression, because `x => ...` would
-otherwise read as a lambda.
+otherwise read as a lambda:
+
+```text
+arm     = pattern [ "when" expression ] "=>" expression
+pattern = "_" | [ "-" ] literal | type [ name ]
+```
+
+A pattern that starts with a name is read as a type, the longest thing it
+can be: `Circle c`, `List<Int>` and `Circle?` can only be types. A bare
+path, `Circle` or `Color.Red`, stays a value in the tree
+(`Pattern::Value`), because the parser cannot tell the type `Circle` from
+the constant `MAX`; the checker looks it up and decides.
+
+The guard after `when` ends at the arm's `=>`. That `=>` would make the
+name before it a lambda (`ready => 1`), so while a guard is read
+`Parser::in_guard` is set and a name followed by `=>` stays a name. Inside
+brackets a lambda is a lambda again: `comma_list` clears the flag, so
+`when xs.Any(x => x > 0) => ...` reads as it looks.
+
+`is` and `when` are contextual keywords: names everywhere else. `binary`
+reads `value is pattern` on the level of the comparisons, so
+`shape is Circle c && c.Radius > 1.0` tests first and joins with `&&`
+after.
 
 ## Exceptions: throw, try and throws
 
