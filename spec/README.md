@@ -53,6 +53,8 @@ in [tests/golden/](../tests/golden/) show every feature in action.
     `Time`, time zones and `DateTimeLocal`, and `Stopwatch`.
 18. [Text](18-text.md): `StringBuilder`, and `Regex` with its pattern
     language.
+19. [Stability](19-stability.md): what Bazz 1.0 promises to every later
+    1.x, what needs 2.0, versions, and why there are no editions.
 
 ## How this reference changes
 

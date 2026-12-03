@@ -450,9 +450,11 @@ ahead of time, which kind it is:
   `_` arm, even when it names every value there is now; without one, it is
   error E0077
   ([chapter 5](05-statements-and-expressions.md#open-enums-need-a-_)).
-  Adding a value to an open enum is a minor change of the library: no
+  Adding a value to an open enum is a minor change of the library
+  ([chapter 19](19-stability.md#what-a-minor-version-may-add)): no
   program that compiled before stops compiling, and the new value goes to
-  the `_` arm.
+  the `_` arm. Adding a value to a closed enum, or changing the kind of
+  an enum, waits for Bazz 2.0.
 
 An enum is open when its set can plausibly grow: kinds of things, error
 categories, and sets that depend on the platform. It is closed only when
