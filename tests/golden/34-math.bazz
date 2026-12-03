@@ -1,0 +1,62 @@
+Console.WriteLine(Math.Abs(-3))
+Console.WriteLine(Math.Abs(-3.5))
+Console.WriteLine(Math.Sign(-8))
+Console.WriteLine(Math.Sign(0.0))
+Console.WriteLine(Math.Sign(2.5))
+Console.WriteLine(Math.Min(3, 9))
+Console.WriteLine(Math.Max(3, 9))
+Console.WriteLine(Math.Min(2.5, 1))
+Console.WriteLine(Math.Max(-0.0, 0.0))
+Console.WriteLine(Math.Clamp(15, 0, 10))
+Console.WriteLine(Math.Clamp(-2.5, 0.0, 1.0))
+Console.WriteLine(Math.Floor(-2.5))
+Console.WriteLine(Math.Ceiling(2.1))
+Console.WriteLine(Math.Truncate(-2.7))
+Console.WriteLine(Math.Round(2.5))
+Console.WriteLine(Math.Round(-2.5))
+Console.WriteLine(Math.Pow(2, 10))
+Console.WriteLine(Math.Pow(2.0, 0.5))
+Console.WriteLine(Math.Pow(7, 0))
+Console.WriteLine(Math.Sqrt(16))
+Console.WriteLine(Math.Sqrt(-1))
+Console.WriteLine(Math.Log(0))
+Console.WriteLine(Math.Log10(1000))
+Console.WriteLine(Math.Log2(8))
+Console.WriteLine(Math.Exp(0))
+Console.WriteLine(Math.Sin(0))
+Console.WriteLine(Math.Cos(0))
+Console.WriteLine(Math.Atan2(0, -1) == Math.PI)
+Console.WriteLine(Math.Asin(2))
+Console.WriteLine(Math.PI)
+Console.WriteLine(Math.E)
+
+try {
+  Math.Abs(-9223372036854775807 - 1)
+} catch (e: OverflowError) {
+  Console.WriteLine(e.Message)
+}
+try {
+  Math.Pow(2, 64)
+} catch (e: OverflowError) {
+  Console.WriteLine(e.Message)
+}
+try {
+  Math.Pow(2, -1)
+} catch (e: ArgumentError) {
+  Console.WriteLine(e.Message)
+}
+try {
+  Math.Sign(Math.Sqrt(-1))
+} catch (e: ArgumentError) {
+  Console.WriteLine(e.Message)
+}
+try {
+  Math.Clamp(1, 5, 2)
+} catch (e: ArgumentError) {
+  Console.WriteLine(e.Message)
+}
+try {
+  Math.Clamp(1.0, 5.5, 2.0)
+} catch (e: ArgumentError) {
+  Console.WriteLine(e.Message)
+}

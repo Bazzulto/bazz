@@ -122,6 +122,8 @@ pub const PROGRAM_SOURCES: &[(&str, &str)] = declaration_files![
     "Timezone",
     "DateTimeLocal",
     "Stopwatch",
+    "Math",
+    "Random",
 ];
 
 /// Other names of three library types (spec chapter 3, "Sized numbers"):

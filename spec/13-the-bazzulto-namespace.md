@@ -84,9 +84,8 @@ The tables below list the surface of v1. The declaration files hold every
 member the compiler implements, each with its full documentation, and a
 member gets its file the day it is implemented.
 
-Not implemented yet: `Console.ReadLine`, `Console.WriteErrorLine`,
-`Console.WriteError` and `ArgumentError`, below, and the types of chapters
-14 to 18. They have no declaration file yet.
+Not implemented yet: the types of chapters 14 to 18 that have no
+declaration file yet.
 
 ## What it declares
 

@@ -16,6 +16,7 @@ Each test in `golden/` is a group of files with the same name:
 | `NN-name.bazz` | yes | the program |
 | `NN-name.out` | yes | the exact stdout; empty if the program prints nothing |
 | `NN-name.err` | no | the exact stderr; its presence means the program must fail |
+| `NN-name.in` | no | the standard input of the program; without it, the program reads nothing |
 
 `NN` is a two-digit number, so the tests run in a stable order.
 

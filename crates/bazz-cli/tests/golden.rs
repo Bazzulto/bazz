@@ -54,12 +54,15 @@ fn bazz(command: &str, program: &Path) -> std::process::Output {
     // running the same program never meet in it.
     let scratch =
         Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("golden-{command}-{file_name}"));
-    Command::new(env!("CARGO_BIN_EXE_bazz"))
-        .env("BAZZ_SCRATCH", scratch)
+    let mut bazz = Command::new(env!("CARGO_BIN_EXE_bazz"));
+    bazz.env("BAZZ_SCRATCH", scratch)
         .args([command, file_name])
-        .current_dir(golden_directory())
-        .output()
-        .expect("the bazz binary starts")
+        .current_dir(golden_directory());
+    // A program that reads its standard input gets `NN-name.in`, if any.
+    if let Ok(input) = fs::File::open(program.with_extension("in")) {
+        bazz.stdin(input);
+    }
+    bazz.output().expect("the bazz binary starts")
 }
 
 /// The diagnostics of a stderr text, one block each. Diagnostics are

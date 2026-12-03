@@ -300,3 +300,33 @@ pub(crate) fn no_time_zone(id: &str) -> Fault {
         format!("no time zone is named {id}"),
     )
 }
+
+/// `Math.Pow` of Ints with a negative exponent (spec chapter 15).
+pub(crate) fn negative_exponent(exponent: i64) -> Fault {
+    fault(
+        BuiltinError::Argument,
+        format!("the exponent {exponent} is negative"),
+    )
+}
+
+/// `Math.Sign` of a `NaN`.
+pub(crate) fn nan_has_no_sign() -> Fault {
+    fault(BuiltinError::Argument, "NaN has no sign")
+}
+
+/// `Math.Clamp` or `Random.Next(min, max)` with the minimum above the
+/// maximum; both are shown as a Float or an Int shows.
+pub(crate) fn minimum_above_maximum(minimum: &str, maximum: &str) -> Fault {
+    fault(
+        BuiltinError::Argument,
+        format!("the minimum {minimum} is greater than the maximum {maximum}"),
+    )
+}
+
+/// `Random.Next(max)` with a negative maximum.
+pub(crate) fn negative_maximum(maximum: i64) -> Fault {
+    fault(
+        BuiltinError::Argument,
+        format!("the maximum {maximum} is negative"),
+    )
+}
