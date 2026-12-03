@@ -123,6 +123,8 @@ pub const PROGRAM_SOURCES: &[(&str, &str)] = declaration_files![
     "DateTimeLocal",
     "Stopwatch",
     "Math",
+    "Terminal",
+    "TerminalColor",
     "Random",
 ];
 

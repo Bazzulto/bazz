@@ -315,10 +315,17 @@ impl Checker<'_> {
         let mistaken = checked.iter().any(
             |argument| matches!(argument, Argument::Checked(ty) if self.get(*ty) == Type::Unknown),
         );
+        // A function that returns nothing fits a `() => U`: nothing is the
+        // answer `U` waits for, as for `ForEach<U>` of a List, so it is not
+        // a type that cannot be inferred.
+        let gives_nothing = checked.iter().any(|argument| {
+            matches!(argument, Argument::Checked(ty)
+                if matches!(self.get(*ty), Type::Function { result, .. } if self.get(result) == Type::Nothing))
+        });
         for &variable in &variables {
             if let std::collections::hash_map::Entry::Vacant(open) = bindings.entry(variable) {
                 open.insert(self.common.unknown);
-                if !mistaken {
+                if !mistaken && !gives_nothing {
                     self.cannot_infer(callee, variable, span);
                 }
             }
