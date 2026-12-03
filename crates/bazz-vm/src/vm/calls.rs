@@ -1,20 +1,40 @@
-//! Calls: entering and leaving frames, virtual dispatch, and the calls
-//! Rust code makes into Bazz code.
+//! Calls: entering and leaving frames, what happens when a frame returns,
+//! virtual dispatch, and the calls Rust code makes into Bazz code.
 //!
 //! Entry points: `Machine::enter` and `Machine::finish`, the two ends of
-//! every frame; `Machine::run_unit`, which runs a unit and waits for it;
+//! every frame; `Machine::resume`, what a frame's `After` does with its
+//! result; `Machine::wait`, which runs Bazz code and waits for it;
 //! `Machine::invoke`, which runs a `Prepared` call; `Machine::dispatch`,
 //! virtual dispatch.
 //!
-//! # Two ways in
+//! # One loop for every call
 //!
 //! The `Call` instruction of Bazz code calling Bazz code pushes a frame and
 //! goes on in the same loop (`run.rs`): no Rust function calls another, so
 //! a deep recursion in Bazz is a long `Vec` of frames, not a deep Rust
-//! stack. Rust code calls Bazz code too: `Map` calls its lambda, reading a
-//! property runs its getter, `new` runs the constructors. That code calls
-//! `run_unit`, which pushes an *entry* frame and runs a loop of its own
-//! until that frame returns.
+//! stack.
+//!
+//! Much Bazz code runs without a `Call` instruction: reading a property
+//! runs its `get`, `new` runs constructors and initial values, `Map` calls
+//! its lambda back, `"{node}"` runs an override of `ToString`. The Rust
+//! code behind those instructions does not run that code itself. It gives
+//! back a `Reply`: a value at once, or a `Call` for the loop to push. A
+//! frame pushed that way says, in its `After`, what happens when it
+//! returns: the result is handed on (`Give`), dropped (`Nothing`, a
+//! `set`), or it is one step of a longer piece of work, which then goes on
+//! (`Build`, the steps of building an object, in `classes.rs`; `Walk`, a
+//! List method going over its elements, in `library.rs`). So a recursion
+//! through a constructor, a getter or a `Map` is as deep as plain
+//! recursion: frames in the `Vec`, and nothing on the Rust stack.
+//!
+//! A few places must have the result in Rust before they can go on: the
+//! deferred calls of a frame, a `for` over an enumerator of the program,
+//! the first read of a static or a constant, and showing, comparing or
+//! hashing a value that holds an object with an override (inside a List,
+//! say). They call `wait`, which pushes an *entry* frame and runs the loop
+//! inside it until that frame returns. That nests the Rust stack, which
+//! the machine checks (`check_stack`), so a recursion through them ends
+//! with the fatal error of a full call stack too, only sooner.
 //!
 //! # Prepared calls
 //!
@@ -39,7 +59,9 @@ use bazz_check::types::{Type, TypeId};
 use bazz_syntax::span::Span;
 
 use super::bytecode::CallInfo;
+use super::classes::Build;
 use super::exceptions::{Exception, STACK_FULL};
+use super::library::Walk;
 use super::{Frame, Machine, Run, Stop, Thrown};
 use crate::heap::Handle;
 use crate::object::Object;
@@ -80,6 +102,13 @@ pub(crate) enum Target {
     },
 }
 
+/// What is left of a frame when it ends: what `resume` needs.
+pub(crate) struct Ended {
+    pub(crate) entry: bool,
+    pub(crate) after: After,
+    pub(crate) return_height: usize,
+}
+
 /// What a function value runs.
 pub(crate) enum Callee {
     /// Compiled code: a function, a lambda, a method bound to its object.
@@ -98,6 +127,81 @@ pub(crate) enum Callee {
     },
 }
 
+/// Bazz code to run as a call: what `enter` needs to push its frame.
+pub(crate) struct Call {
+    pub(crate) unit: usize,
+    pub(crate) this: Option<Value>,
+    pub(crate) arguments: Vec<Value>,
+    pub(crate) types: Vec<(SymbolId, TypeId)>,
+    pub(crate) closure: Option<Handle>,
+    pub(crate) after: After,
+}
+
+impl Call {
+    /// A call of code that belongs to an object, or to no one, and takes
+    /// no type arguments of its own: a constructor, an accessor, an
+    /// initial value, a method the machine calls by itself.
+    pub(crate) fn of(
+        unit: usize,
+        this: Option<Value>,
+        arguments: Vec<Value>,
+        after: After,
+    ) -> Reply {
+        Reply::Call(Call {
+            unit,
+            this,
+            arguments,
+            types: Vec::new(),
+            closure: None,
+            after,
+        })
+    }
+}
+
+/// What Rust code that may run Bazz code gives back (see the top of this
+/// file).
+pub(crate) enum Reply {
+    /// The value, at once.
+    Value(Value),
+    /// Bazz code to run first. Its frame's `After` says what the value is
+    /// in the end.
+    Call(Call),
+}
+
+impl From<Value> for Reply {
+    fn from(value: Value) -> Reply {
+        Reply::Value(value)
+    }
+}
+
+/// What happens when a frame returns, besides ending it.
+pub(crate) enum After {
+    /// Its result is the result of the call.
+    Give,
+    /// The call gives nothing: a `set`, which an assignment runs.
+    Nothing,
+    /// Its result, a Bool, is the result, the other way round when
+    /// `negate`: an override of `Equals` that `==` or `!=` runs.
+    Truth { negate: bool },
+    /// It was one step of building an object; the next one runs.
+    Build(Box<Build>),
+    /// It was a List method's function, called for one element; the
+    /// method goes on.
+    Walk(Box<Walk>),
+}
+
+impl After {
+    /// The handles the work waiting for this frame holds, for the
+    /// collector.
+    pub(crate) fn trace(&self, found: &mut Vec<Handle>) {
+        match self {
+            After::Build(build) => build.trace(found),
+            After::Walk(walk) => walk.trace(found),
+            After::Give | After::Nothing | After::Truth { .. } => {}
+        }
+    }
+}
+
 impl Prepared {
     /// The handles a waiting deferred call holds, for the collector.
     pub(crate) fn trace(&self, found: &mut Vec<Handle>) {
@@ -114,25 +218,22 @@ impl Prepared {
 impl<'a> Machine<'a> {
     // ----- Frames -----
 
-    /// Starts running `unit_id` as a call: a new frame, whose slots start
-    /// above the arguments, with each parameter stored in its slot. The
-    /// caller is calling from `self.at`, which its frame keeps for a stack
-    /// trace.
+    /// Starts running `call`: a new frame, whose slots start above the
+    /// arguments, with each parameter stored in its slot. The caller is
+    /// calling from `self.at`, which its frame keeps for a stack trace.
     ///
-    /// `entry` says whether Rust code waits for the frame (`run_unit`).
+    /// `entry` says whether Rust code waits for the frame (`wait`).
     /// `return_height` is where the value stack is cut back to when the
     /// frame ends.
-    #[allow(clippy::too_many_arguments)]
-    pub(crate) fn enter(
-        &mut self,
-        unit_id: usize,
-        this: Option<Value>,
-        arguments: Vec<Value>,
-        mut types: Vec<(SymbolId, TypeId)>,
-        closure: Option<Handle>,
-        entry: bool,
-        return_height: usize,
-    ) {
+    pub(crate) fn enter(&mut self, call: Call, entry: bool, return_height: usize) {
+        let Call {
+            unit: unit_id,
+            this,
+            arguments,
+            mut types,
+            closure,
+            after,
+        } = call;
         let caller_at = self.at;
         if let Some(caller) = self.frames.last_mut() {
             caller.site = caller_at;
@@ -172,6 +273,7 @@ impl<'a> Machine<'a> {
             closure,
             types,
             entry,
+            after,
             handlers: self.handlers.len(),
             caught: self.caught.len(),
             in_flight: self.in_flight.len(),
@@ -200,11 +302,12 @@ impl<'a> Machine<'a> {
     /// deferred call that throws replaces the exception going on, and the
     /// other deferred calls still run.
     ///
-    /// Gives back the outcome, and whether Rust code was waiting for it.
+    /// Gives back the outcome, and how the frame ended: whether Rust code
+    /// was waiting for it and what happens next (`resume`).
     pub(crate) fn finish(
         &mut self,
         mut outcome: Result<Value, Box<Thrown>>,
-    ) -> (Result<Value, Box<Thrown>>, bool) {
+    ) -> (Result<Value, Box<Thrown>>, Ended) {
         let frame = self.frame();
         let coerces = self.code.units[frame.unit].coerces_result;
         if let (Ok(value), Some(result), true) = (&mut outcome, frame.result, coerces) {
@@ -242,25 +345,65 @@ impl<'a> Machine<'a> {
                 (Ok(_), None, carried) => Err(Box::new(carried.expect("the exception going on"))),
             };
         }
-        let frame = self.frames.pop().expect("a frame to finish");
-        self.stack.truncate(frame.return_height);
-        self.at = frame.caller_at;
-        (outcome, frame.entry)
+        let Frame {
+            return_height,
+            caller_at,
+            entry,
+            after,
+            ..
+        } = self.frames.pop().expect("a frame to finish");
+        self.stack.truncate(return_height);
+        self.at = caller_at;
+        let ended = Ended {
+            entry,
+            after,
+            return_height,
+        };
+        (outcome, ended)
     }
 
-    /// Runs `unit` as a call and waits for its result: how Rust code calls
-    /// Bazz code. The result, or the Error thrown, is rooted, like any
-    /// value Rust code holds.
-    pub(crate) fn run_unit(
+    /// What happens after a frame that ended with `after` returned
+    /// `value` (see `After`). Gives the value of the whole call, or `None`
+    /// when there is none yet, because the next step's frame is running
+    /// now, or none at all, because the loop's call gives nothing (a
+    /// `set`). The next step's frame takes over `entry` and
+    /// `return_height` from the one that ended.
+    pub(crate) fn resume(
         &mut self,
-        unit: usize,
-        this: Option<Value>,
-        arguments: Vec<Value>,
-        types: Vec<(SymbolId, TypeId)>,
-        closure: Option<Handle>,
-    ) -> Run<Value> {
+        after: After,
+        value: Value,
+        entry: bool,
+        return_height: usize,
+    ) -> Run<Option<Value>> {
+        let reply = match after {
+            After::Give => Reply::Value(value),
+            After::Nothing => return Ok(entry.then_some(Value::Null)),
+            After::Truth { negate } => {
+                Reply::Value(Value::Bool(matches!(value, Value::Bool(true)) != negate))
+            }
+            After::Build(build) => self.built(*build, value),
+            After::Walk(walk) => self.walk(walk, Some(value))?,
+        };
+        Ok(match reply {
+            Reply::Value(value) => Some(value),
+            Reply::Call(call) => {
+                self.enter(call, entry, return_height);
+                None
+            }
+        })
+    }
+
+    /// Runs what a `Reply` asks for and waits for its value: how Rust code
+    /// that cannot go on without it calls Bazz code (see the top of this
+    /// file). The result, or the Error thrown, is rooted, like any value
+    /// Rust code holds.
+    pub(crate) fn wait(&mut self, reply: Reply) -> Run<Value> {
+        let call = match reply {
+            Reply::Value(value) => return Ok(value),
+            Reply::Call(call) => call,
+        };
         let height = self.stack.len();
-        self.enter(unit, this, arguments, types, closure, true, height);
+        self.enter(call, true, height);
         match self.execute() {
             Ok(value) => Ok(self.root(value)),
             Err(Stop::Throw(thrown)) => {
@@ -272,6 +415,16 @@ impl<'a> Machine<'a> {
         }
     }
 
+    /// Runs `unit` as a call and waits for its result.
+    pub(crate) fn run_unit(
+        &mut self,
+        unit: usize,
+        this: Option<Value>,
+        arguments: Vec<Value>,
+    ) -> Run<Value> {
+        self.wait(Call::of(unit, this, arguments, After::Give))
+    }
+
     /// The compiled code of a function or method.
     pub(crate) fn function_unit(&self, symbol: SymbolId) -> usize {
         *self
@@ -281,14 +434,22 @@ impl<'a> Machine<'a> {
             .expect("dispatch never picks a method without a body")
     }
 
-    // ----- Calls from Rust -----
+    // ----- Running a prepared call -----
 
-    /// Runs a prepared call and waits for it: a deferred call, or a call of
-    /// the library or of `base(...)`.
-    pub(crate) fn invoke(&mut self, prepared: Prepared) -> Run<Value> {
-        let mut roots = Vec::new();
-        prepared.trace(&mut roots);
-        self.stack.extend(roots.into_iter().map(Value::Object));
+    /// What a prepared call runs: Bazz code to push, or the value of a
+    /// call of the library, run now. The `Call` instruction hands it to
+    /// the loop (`run.rs`, `begin`); a deferred call waits for it
+    /// (`invoke`).
+    pub(crate) fn reply_of(&mut self, prepared: Prepared) -> Run<Reply> {
+        // Everything the call holds stays rooted while the library
+        // allocates; the loop cuts the stack back when the call is done.
+        // A function of the program allocates nothing before `enter` has
+        // its arguments on the stack.
+        if !matches!(prepared.target, Target::Function { .. }) {
+            let mut roots = Vec::new();
+            prepared.trace(&mut roots);
+            self.stack.extend(roots.into_iter().map(Value::Object));
+        }
         let Prepared {
             target,
             arguments,
@@ -300,8 +461,15 @@ impl<'a> Machine<'a> {
                 symbol,
                 this,
                 types,
-            } => self.call_function(symbol, this, arguments, types),
-            Target::Value(callee) => self.call_value(callee, arguments),
+            } => Ok(Reply::Call(Call {
+                unit: self.function_unit(symbol),
+                this,
+                arguments,
+                types,
+                closure: None,
+                after: After::Give,
+            })),
+            Target::Value(callee) => self.value_reply(callee, arguments),
             Target::Native {
                 owner,
                 receiver,
@@ -312,32 +480,14 @@ impl<'a> Machine<'a> {
                 class,
                 constructor,
                 this,
-            } => {
-                // `base(message)` of a class derived from `Error` or one of
-                // its built-in classes: the Error part gets its message.
-                if !self.index.classes.contains_key(&class) {
-                    let message = self.string(arguments[0]).to_string();
-                    let error = self.allocate(Object::Error {
-                        class: None,
-                        message,
-                        inner: Value::Null,
-                    });
-                    self.set_field(this, self.program.error_class(), error);
-                    if let Some(derived) = self.frame().class {
-                        self.initialize_fields(derived, this)?;
-                    }
-                    return Ok(Value::Null);
-                }
-                // The base class is built completely, then the fields of
-                // the class whose constructor called `base(...)` get their
-                // initial values (spec chapter 6).
-                self.run_constructor(class, constructor, this, arguments)?;
-                if let Some(derived) = self.frame().class {
-                    self.initialize_fields(derived, this)?;
-                }
-                Ok(Value::Null)
-            }
+            } => Ok(self.base_call(class, constructor, this, arguments)),
         }
+    }
+
+    /// Runs a prepared call and waits for it: a deferred call.
+    pub(crate) fn invoke(&mut self, prepared: Prepared) -> Run<Value> {
+        let reply = self.reply_of(prepared)?;
+        self.wait(reply)
     }
 
     /// Calls a function or method of the program and waits for it.
@@ -346,22 +496,29 @@ impl<'a> Machine<'a> {
         symbol: SymbolId,
         this: Option<Value>,
         arguments: Vec<Value>,
-        types: Vec<(SymbolId, TypeId)>,
     ) -> Run<Value> {
         let unit = self.function_unit(symbol);
-        self.run_unit(unit, this, arguments, types, None)
+        self.run_unit(unit, this, arguments)
     }
 
-    /// Calls a function value and waits for it: a closure, a function, a
-    /// bound method, or a function of the library.
-    pub(crate) fn call_value(&mut self, callee: Value, arguments: Vec<Value>) -> Run<Value> {
+    /// What calling a function value runs: its code, to push, or a
+    /// function of the library, run now. An exception points at
+    /// `self.at`.
+    pub(crate) fn value_reply(&mut self, callee: Value, arguments: Vec<Value>) -> Run<Reply> {
         match self.callee(callee) {
             Callee::Unit {
                 unit,
                 this,
                 types,
                 closure,
-            } => self.run_unit(unit, this, arguments, types, closure),
+            } => Ok(Reply::Call(Call {
+                unit,
+                this,
+                arguments,
+                types,
+                closure,
+                after: After::Give,
+            })),
             Callee::Native {
                 owner,
                 receiver,

@@ -6,14 +6,16 @@
 //! `Machine::index_value`, `Machine::store`, `Machine::new_object`,
 //! `Machine::iteration_start` and `Machine::iteration_next`. Each is the
 //! body of one instruction of `bytecode.rs`; `run.rs` calls them with the
-//! operands it took from the stack.
+//! operands it took from the stack. The ones that may run Bazz code (a
+//! `get`, a `set`, a constructor) give a `Reply`, so that code runs in the
+//! loop (`calls.rs`).
 
 use bazz_check::symbols::{SymbolId, SymbolKind};
 use bazz_check::types::{Type, TypeId};
 use bazz_syntax::span::Span;
 
 use super::bytecode::{MemberInfo, NewInfo, Owner, StoreAs};
-use super::{Machine, Run};
+use super::{Machine, Reply, Run};
 use crate::object::Object;
 use crate::value::Value;
 
@@ -23,7 +25,7 @@ impl<'a> Machine<'a> {
     /// `receiver.name`, not called (`Op::Member`). The checker resolved
     /// the member, but a library member and a field of an anonymous object
     /// have no symbol, so what it means is settled by the value.
-    pub(crate) fn member(&mut self, receiver: Value, info: &MemberInfo) -> Run<Value> {
+    pub(crate) fn member(&mut self, receiver: Value, info: &MemberInfo) -> Run<Reply> {
         if let Some(member) = info.member {
             if matches!(
                 self.program.symbol(member).kind,
@@ -37,26 +39,29 @@ impl<'a> Machine<'a> {
             }
         }
         if let Some(value) = self.anonymous_field(receiver, &info.name) {
-            return Ok(value);
+            return Ok(value.into());
         }
         // A method of the library taken as a value: `xs.Add`.
         if let Type::Function { result, .. } = self.type_of(self.concrete(info.ty)) {
-            return Ok(self.allocate(Object::Native {
-                owner: None,
-                receiver: Some(receiver),
-                name: info.name.to_string(),
-                result,
-            }));
+            return Ok(self
+                .allocate(Object::Native {
+                    owner: None,
+                    receiver: Some(receiver),
+                    name: info.name.to_string(),
+                    result,
+                })
+                .into());
         }
         self.library_property(receiver, &info.name)
+            .map(Reply::Value)
     }
 
     /// `base.name`: the base class's own member, never an override.
-    pub(crate) fn base_member(&mut self, info: &MemberInfo) -> Run<Value> {
+    pub(crate) fn base_member(&mut self, info: &MemberInfo) -> Run<Reply> {
         let this = self.this();
         let Some(member) = info.member else {
             // `base.Message`: a member of `Error`, from the library.
-            return self.library_property(this, &info.name);
+            return self.library_property(this, &info.name).map(Reply::Value);
         };
         match self.program.symbol(member).kind {
             SymbolKind::Property => self.get_property(Some(this), member),
@@ -68,7 +73,7 @@ impl<'a> Machine<'a> {
     /// (`Op::StaticMember`). `info.called` says that it is called, as in
     /// `Type.name(...)`, where a member that is not a method is read as
     /// any member, and the library's function gives the type of the call.
-    pub(crate) fn static_member(&mut self, info: &MemberInfo, owner: Owner) -> Run<Value> {
+    pub(crate) fn static_member(&mut self, info: &MemberInfo, owner: Owner) -> Run<Reply> {
         let called = info.called;
         let owner = self.owner(owner);
         let member = info.member.and_then(|member| self.static_of(owner, member));
@@ -80,19 +85,21 @@ impl<'a> Machine<'a> {
                 (false, Type::Function { result, .. }) => result,
                 _ => unreachable!("a static member of the library is a function"),
             };
-            return Ok(self.allocate(Object::Native {
-                owner: Some(owner),
-                receiver: None,
-                name: info.name.to_string(),
-                result,
-            }));
+            return Ok(self
+                .allocate(Object::Native {
+                    owner: Some(owner),
+                    receiver: None,
+                    name: info.name.to_string(),
+                    result,
+                })
+                .into());
         };
         if called {
             return self.read_member(Value::Null, member);
         }
         match self.program.symbol(member).kind {
             SymbolKind::Property => self.get_property(None, member),
-            SymbolKind::Function | SymbolKind::Method => Ok(Value::Function(member)),
+            SymbolKind::Function | SymbolKind::Method => Ok(Value::Function(member).into()),
             _ => self.read_member(Value::Null, member),
         }
     }
@@ -171,10 +178,10 @@ impl<'a> Machine<'a> {
 
     /// `object[index]`: an element of a List, a Char of a String, or an
     /// object's indexer.
-    pub(crate) fn index_value(&mut self, object: Value, index: Value, span: Span) -> Run<Value> {
+    pub(crate) fn index_value(&mut self, object: Value, index: Value, span: Span) -> Run<Reply> {
         if self.class_of(object).is_some() {
             self.at = span;
-            return self.get_indexer(object, index);
+            return Ok(self.get_indexer(object, index));
         }
         let Value::Int(position) = index else {
             unreachable!("a List or a String is indexed by an Int (E0043)")
@@ -184,7 +191,7 @@ impl<'a> Machine<'a> {
                 .ok()
                 .and_then(|position| items.get(position))
             {
-                Some(&item) => Ok(item),
+                Some(&item) => Ok(item.into()),
                 None => {
                     let length = items.len();
                     self.throw_fault(super::faults::list_index(position, length), span)
@@ -194,7 +201,7 @@ impl<'a> Machine<'a> {
                 .ok()
                 .and_then(|position| text.chars().nth(position))
             {
-                Some(character) => Ok(Value::Char(character)),
+                Some(character) => Ok(Value::Char(character).into()),
                 None => {
                     let length = text.chars().count();
                     self.throw_fault(super::faults::string_index(position, length), span)
@@ -210,10 +217,10 @@ impl<'a> Machine<'a> {
         index: Value,
         value: Value,
         span: Span,
-    ) -> Run<()> {
+    ) -> Run<Reply> {
         if self.class_of(object).is_some() {
             self.at = span;
-            return self.set_indexer(object, index, value);
+            return Ok(self.set_indexer(object, index, value));
         }
         let Value::Int(position) = index else {
             unreachable!("a List is indexed by an Int (E0043)")
@@ -233,7 +240,7 @@ impl<'a> Machine<'a> {
                 if let Object::List { items, .. } = self.heap.get_mut(handle) {
                     items[position] = value;
                 }
-                Ok(())
+                Ok(Value::Null.into())
             }
             None => self.throw_fault(super::faults::list_index(position, length), span),
         }
@@ -312,9 +319,10 @@ impl<'a> Machine<'a> {
 
     // ----- Making objects -----
 
-    /// `new C(arguments)`: the object. A constructor that can fail throws
-    /// (spec chapter 6).
-    pub(crate) fn new_object(&mut self, info: &NewInfo, values: Vec<Value>) -> Run<Value> {
+    /// `new C(arguments)`: the object, or the first step of building it
+    /// (`classes.rs`). A constructor that can fail throws (spec chapter
+    /// 6).
+    pub(crate) fn new_object(&mut self, info: &NewInfo, values: Vec<Value>) -> Reply {
         let ty = self.concrete(info.ty);
         let Type::Class { symbol, .. } = self.type_of(ty) else {
             // `new Error(message)`, or one of its built-in classes, such as
@@ -325,11 +333,13 @@ impl<'a> Machine<'a> {
                 _ => None,
             };
             let message = self.string(values[0]).to_string();
-            return Ok(self.allocate(Object::Error {
-                class,
-                message,
-                inner: Value::Null,
-            }));
+            return self
+                .allocate(Object::Error {
+                    class,
+                    message,
+                    inner: Value::Null,
+                })
+                .into();
         };
         let values = match self.constructor_params(symbol, info.constructor) {
             Some((fixed, list)) => self.collect_rest(fixed, list, info.last_argument, values),
@@ -356,7 +366,7 @@ impl<'a> Machine<'a> {
                 .expect("an IEnumerable");
             let get = self.dispatch(iterable, get);
             self.at = span;
-            let walker = self.call_function(get, Some(iterable), Vec::new(), Vec::new())?;
+            let walker = self.call_function(get, Some(iterable), Vec::new())?;
             return Ok((walker, Value::Int(0)));
         }
         Ok((iterable, Value::Int(0)))
@@ -383,16 +393,15 @@ impl<'a> Machine<'a> {
             let next = self.dispatch(walker, next);
             let current = self.find_member(class, "Current").expect("Current");
             self.at = span;
-            let Value::Bool(more) =
-                self.call_function(next, Some(walker), Vec::new(), Vec::new())?
-            else {
+            let Value::Bool(more) = self.call_function(next, Some(walker), Vec::new())? else {
                 unreachable!("MoveNext gives a Bool")
             };
             if !more {
                 return Ok(None);
             }
             self.at = span;
-            return self.read_member(walker, current).map(Some);
+            let reply = self.read_member(walker, current)?;
+            return self.wait(reply).map(Some);
         }
         let position = position as usize;
         Ok(

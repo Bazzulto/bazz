@@ -12,8 +12,8 @@
 //! - `compiler`: the checked syntax tree to instructions;
 //! - `run`: the loop that runs the instructions, and how an exception
 //!   unwinds the frames;
-//! - `calls`: entering and leaving frames, virtual dispatch, and the calls
-//!   Rust code makes (the library calling a lambda back);
+//! - `calls`: entering and leaving frames, what happens when a frame
+//!   returns (`After`), virtual dispatch, and the calls Rust code makes;
 //! - `exceptions`: stack traces, the `Failure` of a program, the `try`
 //!   expression and the fatal errors of the machine (spec chapter 10);
 //! - `classes`: the index of declarations, object layouts, fields,
@@ -77,7 +77,7 @@ use crate::object::Object;
 use crate::value::Value;
 
 use bytecode::Compiled;
-pub(crate) use calls::Prepared;
+pub(crate) use calls::{After, Call, Prepared, Reply};
 pub(crate) use classes::Index;
 pub(crate) use exceptions::{Code, Thrown};
 pub use exceptions::{Failure, TraceLine};
@@ -134,9 +134,13 @@ pub(crate) struct Frame {
     pub(crate) closure: Option<Handle>,
     /// The type arguments of a generic call (`generics.rs`).
     pub(crate) types: Vec<(SymbolId, TypeId)>,
-    /// Rust code called this frame and waits for its result (`run_unit`):
+    /// Rust code called this frame and waits for its result (`wait`):
     /// the loop returns to it when the frame ends.
     pub(crate) entry: bool,
+    /// What happens to the result when the frame returns: handed on, or
+    /// one more step of the work that called it, such as building an
+    /// object or a `Map` (`calls.rs`, `After`).
+    pub(crate) after: After,
     /// How many handlers, caught exceptions and exceptions in flight there
     /// were when the frame started: an exception that leaves it drops the
     /// ones it added.
@@ -329,7 +333,7 @@ impl<'a> Machine<'a> {
         let Some(script) = self.code.script else {
             return Ok(());
         };
-        self.run_unit(script, None, Vec::new(), Vec::new(), None)?;
+        self.run_unit(script, None, Vec::new())?;
         Ok(())
     }
 
@@ -381,9 +385,10 @@ impl<'a> Machine<'a> {
     }
 
     /// The roots: the value stack, what every frame holds (`this`, its
-    /// closure, its deferred calls), the script's variables, the statics,
-    /// the exceptions in flight or caught, and whatever the object about to
-    /// be allocated already points at.
+    /// closure, its deferred calls, the work waiting for its result), the
+    /// script's variables, the statics, the exceptions in flight or
+    /// caught, and whatever the object about to be allocated already
+    /// points at.
     fn collect(&mut self, incoming: &Object) {
         let mut roots: Vec<Handle> = Vec::new();
         let values = self.stack.iter().chain(&self.globals);
@@ -401,6 +406,7 @@ impl<'a> Machine<'a> {
             for deferred in &frame.defers {
                 deferred.trace(&mut roots);
             }
+            frame.after.trace(&mut roots);
         }
         incoming.trace(&mut roots);
         self.heap.collect(roots);

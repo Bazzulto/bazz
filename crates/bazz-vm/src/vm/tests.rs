@@ -722,6 +722,159 @@ Console.WriteLine(Down(10000))
     assert_eq!(out, format!("{expected}\n"));
 }
 
+/// Code that runs without a `Call` instruction runs in the loop too: a
+/// constructor, an initial value, a `get`, a `set`, an indexer, a function
+/// a List method calls back, and an override of `ToString` or `Equals`
+/// that `"{x}"` or `==` runs. So a recursion through any of them is as
+/// deep as plain recursion: thousands of levels, with no Rust stack under
+/// them (docs/06-vm.md, "Calls that run in the loop").
+const RECURSION_THROUGH_THE_LOOP: &str = r#"
+var deepest = -1
+var remaining = 0
+class Chain {
+  public depth: Int
+  public new(n: Int) {
+    if n == 0 {
+      depth = 0
+    } else {
+      depth = new Chain(n - 1).depth + 1
+    }
+  }
+}
+class Counter {
+  n: Int
+  public new(n: Int) { this.n = n }
+  public Depth: Int {
+    get {
+      if n == 0 { return 0 }
+      return new Counter(n - 1).Depth + 1
+    }
+  }
+}
+class Pusher {
+  public Level: Int {
+    set {
+      if value == 0 {
+        deepest = 0
+      } else {
+        new Pusher().Level = value - 1
+      }
+    }
+  }
+}
+class Grid {
+  public this[i: Int]: Int {
+    get {
+      if i == 0 { return 0 }
+      return new Grid()[i - 1] + 1
+    }
+  }
+}
+class Link {
+  public below: Link? = Next()
+}
+function Next() Link? {
+  if remaining == 0 { return null }
+  remaining -= 1
+  return new Link()
+}
+function Nest(n: Int) Int {
+  if n == 0 { return 0 }
+  return [n].Map(x => Nest(x - 1))[0] + 1
+}
+class Node {
+  public value: Int
+  public next: Node?
+  public new(value: Int, next: Node?) {
+    this.value = value
+    this.next = next
+  }
+  public override function ToString() String {
+    var rest = next
+    if rest == null { return "{value}" }
+    return "{value} {rest}"
+  }
+  public override function Equals(other: Object?) Bool {
+    var rest = next
+    if rest == null { return true }
+    return rest == rest
+  }
+}
+function Run(levels: Int) {
+  Console.WriteLine(new Chain(levels).depth)
+  Console.WriteLine(new Counter(levels).Depth)
+  new Pusher().Level = levels
+  Console.WriteLine(deepest)
+  Console.WriteLine(new Grid()[levels])
+  remaining = levels / 2
+  var top = new Link()
+  Console.WriteLine(remaining)
+  Console.WriteLine(Nest(levels / 2))
+  var list = new Node(0, null)
+  for i in 1..levels {
+    list = new Node(i, list)
+  }
+  Console.WriteLine("{list}".Split(" ").Length)
+  Console.WriteLine(list == list)
+}
+Run(LEVELS)
+"#;
+
+#[test]
+fn recursion_through_constructors_accessors_and_callbacks_runs_in_the_loop() {
+    // Every level is one frame (two for `Link` and `Nest`), far deeper
+    // than the Rust stack allows nested loops.
+    let source = RECURSION_THROUGH_THE_LOOP.replace("LEVELS", "10000");
+    assert_eq!(
+        run(&source),
+        "10000\n10000\n0\n10000\n0\n5000\n10000\ntrue\n"
+    );
+    // A collection before every allocation, a little less deep: an object
+    // half built and a `Map` half done are roots while their frames run.
+    let shallow = RECURSION_THROUGH_THE_LOOP.replace("LEVELS", "300");
+    let (out, failure, _) = run_files(&[(MAIN, &shallow)], Options::default(), Heap::stressed());
+    assert_eq!(failure, None);
+    assert_eq!(out, "300\n300\n0\n300\n0\n150\n300\ntrue\n");
+}
+
+#[test]
+fn recursion_without_end_through_the_loop_fills_the_call_stack() {
+    let cases = [
+        (
+            "class Loop {\n  public new() {\n    var again = new Loop()\n  }\n}\nvar first = new Loop()\n",
+            "  at Loop.new (main.bazz:3:17)",
+        ),
+        (
+            "class Loop {\n  public Forever: Int {\n    get { return Forever + 1 }\n  }\n}\nConsole.WriteLine(new Loop().Forever)\n",
+            "  at Loop.Forever.get (main.bazz:3:18)",
+        ),
+        (
+            "function Spin(n: Int) Int {\n  return [n].Map(x => Spin(x))[0]\n}\nSpin(0)\n",
+            "  at Spin (main.bazz:2:14)",
+        ),
+    ];
+    for (source, innermost) in cases {
+        let (_, rendered) = rendered_failure(source, Heap::new());
+        let lines: Vec<&str> = rendered.lines().collect();
+        assert_eq!(lines[0], "fatal error: the call stack is full", "{source}");
+        assert_eq!(lines[1], innermost, "{source}");
+        assert!(lines.len() > 20, "{rendered}");
+    }
+}
+
+/// The few calls that still nest the Rust stack (an override run while a
+/// List is shown, here) stop sooner, but with the same fatal error, never
+/// a crash of the Rust stack.
+#[test]
+fn recursion_through_a_nested_call_fills_the_call_stack_cleanly() {
+    let source = "class Node {\n  public next: Node?\n  public new(next: Node?) { this.next = next }\n  public override function ToString() String {\n    var rest = next\n    if rest == null { return \"end\" }\n    return \"{[rest]}\"\n  }\n}\nvar list: Node? = null\nfor i in 0..200000 {\n  list = new Node(list)\n}\nConsole.WriteLine(\"{list}\".Length)\n";
+    let (_, rendered) = rendered_failure(source, Heap::new());
+    assert!(
+        rendered.starts_with("fatal error: the call stack is full\n  at Node.ToString"),
+        "{rendered}"
+    );
+}
+
 /// A long loop makes garbage at every round; the collector keeps the heap
 /// near the size of what is still reachable.
 #[test]
