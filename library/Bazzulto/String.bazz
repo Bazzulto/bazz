@@ -58,7 +58,7 @@ public class String : IEnumerable<Char> {
   /// Example:
   /// ```bazz
   /// var fields = "ana,30,,lima".Split(",")
-  /// Console.WriteLine(fields)   // [ana, 30, , lima]
+  /// Console.WriteLine(fields)   // ["ana", "30", "", "lima"]
   /// ```
   public function Split(separator: String) List<String>
 

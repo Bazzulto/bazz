@@ -189,7 +189,7 @@ public struct UInt32 : IParsable<UInt32> {
   /// Example:
   /// ```bazz
   /// var n: UInt32 = 100
-  /// Console.WriteLine(n.ToFloat64())   // 100
+  /// Console.WriteLine(n.ToFloat64())   // 100.0
   /// ```
   public function ToFloat64() Float
 }

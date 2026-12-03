@@ -37,15 +37,17 @@ public class Object {
   /// - Parameter other: the value to compare with; it may be `null`
   /// - Returns: `true` when the two values are equal
   ///
-  /// Remarks: For numbers, Strings and Lists, equal means the same
-  /// contents. For an object of a class that does not override it, equal
-  /// means the same object. Override `Equals` and `HashCode` together:
-  /// equal values must give the same hash code.
+  /// Remarks: Numbers, Bools, Chars and Strings are equal when their
+  /// values are. Structs, anonymous objects and tuples are equal when their
+  /// fields are, one by one. An object of a class compares by identity:
+  /// it is equal only to itself, unless its class overrides `Equals`.
+  /// Override `Equals` and `HashCode` together: equal values must give the
+  /// same hash code.
   ///
   /// Example:
   /// ```bazz
   /// Console.WriteLine("abc".Equals("abc"))   // true
-  /// Console.WriteLine([1, 2] == [1, 2])     // true
+  /// Console.WriteLine((1, "a") == (1, "a"))  // true
   /// ```
   public function Equals(other: Object?) Bool
 

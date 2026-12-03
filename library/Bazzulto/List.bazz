@@ -184,7 +184,7 @@ public class List<T> : IEnumerable<T> {
   /// ```bazz
   /// var names = ["Ana"]
   /// names.Add("Luis")
-  /// Console.WriteLine(names)   // [Ana, Luis]
+  /// Console.WriteLine(names)   // ["Ana", "Luis"]
   /// ```
   public function Add(x: T)
 

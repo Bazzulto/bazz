@@ -185,7 +185,7 @@ public struct Int8 : IParsable<Int8> {
   /// Example:
   /// ```bazz
   /// var n: Int8 = 100
-  /// Console.WriteLine(n.ToFloat64())   // 100
+  /// Console.WriteLine(n.ToFloat64())   // 100.0
   /// ```
   public function ToFloat64() Float
 }

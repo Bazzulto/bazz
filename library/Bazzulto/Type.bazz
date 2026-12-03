@@ -10,7 +10,7 @@ namespace Bazzulto
 /// Example:
 /// ```bazz
 /// var point = new { x = 1, y = 2 }
-/// Console.WriteLine(typeof(point).Fields)   // [x, y]
+/// Console.WriteLine(typeof(point).Fields)   // ["x", "y"]
 /// ```
 public class Type {
   /// The name of the type, as you write it: `Int`, `List<String>`.
@@ -28,7 +28,7 @@ public class Type {
   /// Example:
   /// ```bazz
   /// var point = new { x = 1, y = 2 }
-  /// Console.WriteLine(typeof(point).Fields)   // [x, y]
+  /// Console.WriteLine(typeof(point).Fields)   // ["x", "y"]
   /// ```
   public Fields: List<String> { get; }
 

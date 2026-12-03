@@ -211,7 +211,7 @@ public struct Float32 : IParsable<Float32> {
   /// Example:
   /// ```bazz
   /// var n: Float32 = 100
-  /// Console.WriteLine(n.ToFloat64())   // 100
+  /// Console.WriteLine(n.ToFloat64())   // 100.0
   /// ```
   public function ToFloat64() Float
 }

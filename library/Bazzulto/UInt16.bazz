@@ -181,7 +181,7 @@ public struct UInt16 : IParsable<UInt16> {
   /// Example:
   /// ```bazz
   /// var n: UInt16 = 100
-  /// Console.WriteLine(n.ToFloat64())   // 100
+  /// Console.WriteLine(n.ToFloat64())   // 100.0
   /// ```
   public function ToFloat64() Float
 }

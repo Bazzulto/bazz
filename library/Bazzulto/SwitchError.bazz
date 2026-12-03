@@ -11,7 +11,7 @@ namespace Bazzulto
 /// ```bazz
 /// try {
 ///   var n = 3
-///   var name = switch n { 1 => "one", 2 => "two" }
+///   var name = n switch { 1 => "one", 2 => "two" }
 ///   Console.WriteLine(name)
 /// } catch (e: SwitchError) {
 ///   Console.WriteLine(e.Message)   // no arm of the switch matches 3

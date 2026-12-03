@@ -176,7 +176,7 @@ public struct Byte : IParsable<Byte> {
   /// Example:
   /// ```bazz
   /// var n: Byte = 100
-  /// Console.WriteLine(n.ToFloat64())   // 100
+  /// Console.WriteLine(n.ToFloat64())   // 100.0
   /// ```
   public function ToFloat64() Float
 }
