@@ -100,6 +100,8 @@ pub const SOURCES: &[(&str, &str)] = declaration_files![
 pub const PROGRAM_SOURCES: &[(&str, &str)] = declaration_files![
     "Collections/SnapshotEnumerator",
     "Collections/Stack",
+    "Text/Match",
+    "Text/Regex",
     "Text/StringBuilder",
 ];
 

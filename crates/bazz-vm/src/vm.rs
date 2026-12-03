@@ -476,6 +476,14 @@ impl<'a> Machine<'a> {
         self.allocate(Object::String(text))
     }
 
+    /// The text of a value when it is a String, `None` for any other value.
+    pub(crate) fn heap_string(&self, value: Value) -> Option<String> {
+        match value.handle().map(|handle| self.heap.get(handle)) {
+            Some(Object::String(text)) => Some(text.clone()),
+            _ => None,
+        }
+    }
+
     /// The text of a String value.
     pub(crate) fn string(&self, value: Value) -> &str {
         match value.handle().map(|handle| self.heap.get(handle)) {

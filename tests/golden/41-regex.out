@@ -1,0 +1,13 @@
+year 2026, month 12, day 03
+false
+cat
+["a", "a", null]
+3 at 0
+12 at 13
+home:ana, work:bo
+a<1>b<22>
+["one", "two", "three"]
+true
+true
+"(a" is not a Regex: a ( is not closed
+false

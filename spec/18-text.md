@@ -3,7 +3,7 @@
 ```bazz
 import Bazzulto.Text
 
-var date = try new Regex("^([0-9]{4})-([0-9]{2})-([0-9]{2})$")
+var date = try new Regex("^([0-9]\{4})-([0-9]\{2})-([0-9]\{2})$")
 var found = date.OrThrow("the pattern is wrong").Match("2026-12-03")
 if found != null {
   Console.WriteLine("year {found.Groups[1]}")   // year 2026
@@ -28,8 +28,6 @@ tools for that, which you `import`:
 The namespace takes its name from the Text module of the Bazzulto
 Standard Library, planned for BSL 1.1, which takes over the regular
 expression engine that `grep` and `sed` use today.
-
-Not implemented yet: neither class exists in the compiler today.
 
 ## StringBuilder
 

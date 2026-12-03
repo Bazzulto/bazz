@@ -27,7 +27,10 @@
 
 use std::collections::{HashMap, VecDeque};
 
+use std::sync::Arc;
+
 use crate::heap::Handle;
+use crate::regex::Regex;
 use crate::value::Value;
 
 pub enum State {
@@ -39,6 +42,8 @@ pub enum State {
     Items(VecDeque<Value>),
     /// The characters of a StringBuilder.
     Text(String),
+    /// A pattern read by `new Regex(...)`, ready to search with.
+    Regex(Arc<Regex>),
 }
 
 impl State {
@@ -51,7 +56,7 @@ impl State {
                 }
             }
             State::Items(items) => found.extend(items.iter().filter_map(|item| item.handle())),
-            State::Text(_) => {}
+            State::Text(_) | State::Regex(_) => {}
         }
     }
 }

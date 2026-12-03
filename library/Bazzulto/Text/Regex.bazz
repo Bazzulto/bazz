@@ -1,0 +1,221 @@
+namespace Bazzulto.Text
+
+/// A pattern, read once, ready to search texts with.
+///
+/// Remarks: In a String literal, a `{` starts an interpolation, so a pattern
+/// with a count is written `"[0-9]\{4}"`.
+///
+/// A **regular expression** is a small pattern language:
+/// `[0-9]+` means "one or more digits", `colou?r` means "color or colour".
+/// The pieces of a pattern are:
+///
+/// - a character matches itself, except `.` `^` `$` `|` `(` `)` `[` `]`
+///   `{` `}` `*` `+` `?` `\`, which mean something; a `\` before one of
+///   them matches it, and `\n`, `\t`, `\r` are a line break, a tab and a
+///   carriage return;
+/// - `.` is any character but `"\n"`; `\d`, `\w`, `\s` are a digit, a word
+///   character (a letter, a digit or `_`) and a blank, and `\D`, `\W`,
+///   `\S` any other character;
+/// - `[abc]`, `[a-z]`, `[^abc]` and `[[:alpha:]]` (also `digit`, `alnum`,
+///   `upper`, `lower`, `space`) are a set of one character;
+/// - `^` and `$` are the start and the end of the whole text, `\b` and `\B`
+///   a place at the edge of a word, and any other place;
+/// - `(r)` remembers what `r` matched as a numbered group (at most 9),
+///   `r|s` is `r` or `s`, and `r*`, `r+`, `r?`, `r{n}`, `r{n,}`, `r{n,m}`
+///   repeat `r` (the counts go up to 255).
+///
+/// A search takes the leftmost match, and at that position the first way
+/// that works in a fixed order: a repetition is greedy, and `r|s` tries `r`
+/// first, so `cat|category` matches `cat` in `"category"`. It never takes
+/// much longer than the length of the pattern times the length of the text,
+/// whatever the pattern. Groups that do not capture, named groups, lazy
+/// repetitions, looking ahead or behind and back-references are not in the
+/// language: each is a mistake in a pattern. Once a Regex is built, none of
+/// its members can fail; only the constructor is marked `throws`.
+///
+/// Example:
+/// ```bazz
+/// import Bazzulto.Text
+///
+/// var number = (try new Regex("[0-9]+")).OrThrow("bad pattern")
+/// for m in number.Matches("3 apples and 12 pears") {
+///   Console.WriteLine(m.Value)   // 3, then 12
+/// }
+/// ```
+public class Regex {
+  engine: Object?
+  pattern: String
+
+  /// Reads a pattern.
+  ///
+  /// - Parameter pattern: the pattern
+  /// - Throws FormatError: when it is not a pattern, with the message
+  ///   `<pattern> is not a Regex: <reason>`, where `<pattern>` is shown
+  ///   with its quotes and `<reason>` is the first mistake from the left,
+  ///   such as `a ( is not closed`, `a ) closes no group`, `a [ is not
+  ///   closed`, ``a `*` has nothing to repeat``, `a { is not a
+  ///   repetition`, `{5,2} has its larger number first`, `{300} repeats
+  ///   more than 255 times`, `the range z-a goes backwards`, `[:word:] is
+  ///   not a class`, `\q is not an escape`, `a \ ends the pattern` or `it
+  ///   has more than 9 groups`
+  ///
+  /// Remarks: A pattern you write yourself is checked when the program
+  /// runs: take what the constructor throws with `.OrThrow(...)`.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Text
+  ///
+  /// var bad, err = try new Regex("(a")
+  /// if err != null {
+  ///   Console.WriteLine(err.Message)   // "(a" is not a Regex: a ( is not closed
+  /// }
+  /// ```
+  public new(pattern: String) throws
+
+  /// Reads a pattern, optionally ignoring the case of letters.
+  ///
+  /// - Parameter pattern: the pattern
+  /// - Parameter ignoreCase: with `true`, a letter of the pattern matches a
+  ///   letter of the text when the two are equal or their `ToLower()` are;
+  ///   a range in brackets matches a character when the character, its
+  ///   `ToLower()` or its `ToUpper()` is in the range
+  /// - Throws FormatError: as the constructor with one argument does
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Text
+  ///
+  /// var hello = (try new Regex("hello", true)).OrThrow("bad pattern")
+  /// Console.WriteLine(hello.IsMatch("Say HELLO"))   // true
+  /// ```
+  public new(pattern: String, ignoreCase: Bool) throws
+
+  /// The pattern, as it was given.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Text
+  ///
+  /// var regex = (try new Regex("a+")).OrThrow("bad pattern")
+  /// Console.WriteLine(regex.Pattern)   // a+
+  /// ```
+  public Pattern: String { get; }
+
+  /// Whether the pattern matches somewhere in a text.
+  ///
+  /// - Parameter text: the text to search
+  /// - Returns: `true` when there is a match
+  ///
+  /// Remarks: To match a whole text, write `^` at the start of the pattern
+  /// and `$` at the end.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Text
+  ///
+  /// var digits = (try new Regex("^[0-9]+$")).OrThrow("bad pattern")
+  /// Console.WriteLine(digits.IsMatch("2026"))   // true
+  /// Console.WriteLine(digits.IsMatch("20x6"))   // false
+  /// ```
+  public function IsMatch(text: String) Bool
+
+  /// The leftmost match in a text.
+  ///
+  /// - Parameter text: the text to search
+  /// - Returns: the match, or `null` when there is none
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Text
+  ///
+  /// var date = (try new Regex("([0-9]\{4})-([0-9]\{2})")).OrThrow("bad pattern")
+  /// var found = date.Match("on 2026-12-03")
+  /// if found != null {
+  ///   Console.WriteLine(found.Groups[1])   // 2026
+  /// }
+  /// ```
+  public function Match(text: String) Match?
+
+  /// Every match in a text, from left to right, none overlapping.
+  ///
+  /// - Parameter text: the text to search
+  /// - Returns: a new List of the matches
+  ///
+  /// Remarks: The search goes on from the end of each match. After an empty
+  /// match, such as the one `a*` finds before a `b`, it goes on one
+  /// character later, so it always ends.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Text
+  ///
+  /// var word = (try new Regex("[a-z]+")).OrThrow("bad pattern")
+  /// Console.WriteLine(word.Matches("one two").Count())   // 2
+  /// ```
+  public function Matches(text: String) List<Match>
+
+  /// The text with every match replaced.
+  ///
+  /// - Parameter text: the text to search
+  /// - Parameter replacement: what takes the place of each match; `$0` is
+  ///   the whole match, `$1` to `$9` are its groups (`""` when a group took
+  ///   no part, or does not exist), and `$$` is one `$`; a `$` followed by
+  ///   anything else is itself
+  /// - Returns: the new text
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Text
+  ///
+  /// var pair = (try new Regex("([a-z]+)=([a-z]+)")).OrThrow("bad pattern")
+  /// Console.WriteLine(pair.Replace("a=b", "$2=$1"))   // b=a
+  /// ```
+  public function Replace(text: String, replacement: String) String
+
+  /// The text with every match replaced by what a function gives.
+  ///
+  /// - Parameter text: the text to search
+  /// - Parameter f: gives the replacement for each match
+  /// - Returns: the new text
+  /// - Throws Error: whatever `f` throws, when it can
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Text
+  ///
+  /// var number = (try new Regex("[0-9]+")).OrThrow("bad pattern")
+  /// Console.WriteLine(number.Replace("a1b22", m => "<{m.Value}>"))   // a<1>b<22>
+  /// ```
+  public function Replace(text: String, f: (Match) throws => String) String
+
+  /// The pieces of a text between the matches.
+  ///
+  /// - Parameter text: the text to split
+  /// - Returns: a new List: the text before the first match, the text
+  ///   between each match and the next, and the text after the last, one
+  ///   piece more than there are matches; `[text]` when nothing matches
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Text
+  ///
+  /// var blanks = (try new Regex("\\s+")).OrThrow("bad pattern")
+  /// Console.WriteLine(blanks.Split("a  b \t c"))   // ["a", "b", "c"]
+  /// ```
+  public function Split(text: String) List<String>
+
+  /// The text with a `\` before every character that means something in a
+  /// pattern.
+  ///
+  /// - Parameter text: the text to escape
+  /// - Returns: a pattern that matches exactly `text`
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Text
+  ///
+  /// Console.WriteLine(Regex.Escape("1+1=2?"))   // 1\+1=2\?
+  /// ```
+  public static function Escape(text: String) String
+}

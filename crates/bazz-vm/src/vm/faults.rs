@@ -205,3 +205,12 @@ pub(crate) fn negative_count(count: i64) -> Fault {
         format!("the count {count} is negative"),
     )
 }
+
+/// `new Regex(pattern)` with a pattern that is not one (spec chapter 18).
+/// `pattern` is shown with its quotes; `reason` is the first mistake.
+pub(crate) fn not_a_regex(pattern: &str, reason: &str) -> Fault {
+    fault(
+        BuiltinError::Format,
+        format!("{pattern} is not a Regex: {reason}"),
+    )
+}
