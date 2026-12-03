@@ -425,7 +425,7 @@ A class with only static functions: checks for the program's author.
 
 Every build is a debug build, unless it is a release build:
 `bazz run --release`, `bazz build --release`
-([chapter 19](19-building-programs.md)) and `bazz check --release`. In a
+([chapter 20](20-building-programs.md)) and `bazz check --release`. In a
 release build,
 `Debug.Assert` does nothing, and its arguments are not evaluated, so a
 check that is slow, or that has an effect, costs nothing there.

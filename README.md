@@ -146,7 +146,7 @@ cargo run -- run hello.bazz    # checks hello.bazz and runs it
 To give a program to someone, build it once. `bazz build` checks it and
 writes an executable, a copy of `bazz` that carries the compiled program
 and runs it, with no `bazz` and no source needed
-([spec chapter 19](spec/19-building-programs.md)):
+([spec chapter 20](spec/20-building-programs.md)):
 
 ```bash
 cargo run -- build hello.bazz -o hello   # writes the executable hello

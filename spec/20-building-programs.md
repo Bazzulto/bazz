@@ -1,4 +1,4 @@
-# 19. Building programs
+# 20. Building programs
 
 ```text
 $ bazz build greet.bazz

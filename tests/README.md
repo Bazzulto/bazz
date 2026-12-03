@@ -129,7 +129,7 @@ The harness runs four tests:
 `crates/bazz-cli/tests/build.rs` builds every program that runs and
 whose `.err` holds no diagnostic with `bazz build`, both to a `.bzc`
 bytecode file and to an executable, and checks that each prints exactly
-its `.out` and `.err` and ends as expected (spec chapter 19).
+its `.out` and `.err` and ends as expected (spec chapter 20).
 
 `crates/bazz-vm` also runs every program that does not fail to compile
 with a heap that collects before every allocation, to catch a value the

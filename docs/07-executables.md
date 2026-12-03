@@ -15,7 +15,7 @@ $ bazz run hello.bzc
 Hello from Bazzulto!
 ```
 
-Spec [chapter 19](../spec/19-building-programs.md) says what is
+Spec [chapter 20](../spec/20-building-programs.md) says what is
 guaranteed. The code is in `crates/bazz-vm/src/vm/bytecode_file.rs` (the
 file format) and `crates/bazz-cli/src/executable.rs` (the executable).
 

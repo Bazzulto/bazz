@@ -83,7 +83,7 @@ The implementation grows in this order:
 2. Bytecode and a virtual machine with a garbage collector. Done: `bazz
    run` compiles to bytecode and runs it, and `bazz build` writes the
    bytecode into an executable that runs without `bazz`
-   ([chapter 19](19-building-programs.md)).
+   ([chapter 20](20-building-programs.md)).
 3. A native AArch64 backend.
 4. Self-hosting: Bazz compiled by a compiler written in Bazz, once the
    language is stable. A compiler walks trees of nodes of many kinds;
@@ -96,7 +96,7 @@ examples compile ([chapter 2](02-lexical-structure.md#pages-from-doc-comments)).
 
 `bazz build --target` comes with the runtime for Bazzulto OS on AArch64:
 the same bytecode, in a copy of a runtime built for Bazzulto, which calls
-the Bazzulto Standard Library ([chapter 19](19-building-programs.md#targets)).
+the Bazzulto Standard Library ([chapter 20](20-building-programs.md#targets)).
 Native code (step 3) changes what an executable holds, not how you build
 it.
 
