@@ -49,8 +49,8 @@ in [tests/golden/](../tests/golden/) show every feature in action.
 16. [Files and the environment](16-files-and-the-environment.md): `File`,
     `Directory`, `Path` and `IOError`; `Environment`, the arguments a
     program gets from `bazz run`, and exit codes.
-17. [Time](17-time.md): `Duration`, `DateTime` in UTC, time zones and
-    `DateTimeLocal`, and `Stopwatch`.
+17. [Time](17-time.md): `Duration`, `DateTime` in UTC, `Date` and
+    `Time`, time zones and `DateTimeLocal`, and `Stopwatch`.
 18. [Text](18-text.md): `StringBuilder`, and `Regex` with its pattern
     language.
 

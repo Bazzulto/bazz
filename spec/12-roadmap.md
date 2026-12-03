@@ -59,8 +59,6 @@ come later, each when what it needs exists:
 - **`IComparable<T>` in the library**, implemented by `Duration` and
   `DateTime`, whose `CompareTo` exists already
   ([chapter 17](17-time.md)).
-- **A DateTimeLocal made from a local date and time**, which must say what
-  to do with the hour that daylight saving time skips or repeats.
 - **Cultures**: names of months and days in other languages, and numbers
   written the way a country writes them. Until then, the library has one
   culture, the invariant one: English names, and `.` before decimals.

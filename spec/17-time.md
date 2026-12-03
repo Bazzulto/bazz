@@ -33,13 +33,16 @@ These types live in `Bazzulto`, so you use them without an `import`:
 | `Duration` | a length of time, such as 90 seconds |
 | `DateTime` | an instant, in UTC: `2026-12-03T14:05:09Z` |
 | `DayOfWeek` | Sunday to Saturday |
+| `Date` | a day on the calendar, with no time: `2026-12-03` |
+| `Time` | a time of day, with no date: `14:05:09` |
 | `Timezone` | the rules of a place's clock: its offset from UTC, and its daylight saving time |
 | `DateTimeLocal` | an instant as the clocks of one time zone show it |
 | `Stopwatch` | measures how long something takes |
 
 The names and the shape follow the `Bazzulto.System` crate of the Bazzulto
 Standard Library (BSL): its `Duration`, `DateTime`, `DateTimeLocal`,
-`Timezone` and `Stopwatch`, written the .NET way.
+`Timezone` and `Stopwatch`, written the .NET way. `Date` and `Time` are
+.NET's `DateOnly` and `TimeOnly`, with shorter names.
 
 Not implemented yet: none of these types exists in the compiler today.
 
@@ -133,6 +136,7 @@ It is a struct: two DateTimes are equal when they are the same instant.
 |--------|-----------|--------------|
 | constructor | `new DateTime(year: Int, month: Int, day: Int)` | midnight UTC at the start of that day |
 | constructor | `new DateTime(year: Int, month: Int, day: Int, hour: Int, minute: Int, second: Int)` | that instant, UTC; throws an `ArgumentError` when a field is outside its range, such as month `13` or February `30` |
+| constructor | `new DateTime(date: Date, time: Time)` | that day and time of day, UTC ([below](#putting-a-date-and-a-time-together)) |
 | `DateTime.UtcNow` | `static UtcNow DateTime` | the current instant, from the wall clock |
 | `DateTime.UnixEpoch` | `static UnixEpoch DateTime` | `1970-01-01T00:00:00Z`, where Unix time starts |
 | `DateTime.FromUnixSeconds` | `static FromUnixSeconds(seconds: Int) DateTime` | the instant that many seconds after the Unix epoch, or before it when negative |
@@ -161,6 +165,8 @@ It is a struct: two DateTimes are equal when they are the same instant.
 | `ToUnixMilliseconds` | `ToUnixMilliseconds() Int` | the whole milliseconds since the Unix epoch, rounded down |
 | `ToLocal` | `ToLocal() DateTimeLocal` | this instant in the local time zone, `Timezone.Local` |
 | `ToLocal` | `ToLocal(zone: Timezone) DateTimeLocal` | this instant in `zone` |
+| `ToDate` | `ToDate() Date` | the day of this instant, in UTC |
+| `ToTime` | `ToTime() Time` | the time of day of this instant, in UTC |
 | `Format` | `Format(pattern: String) String` | the instant written with a pattern ([below](#patterns)) |
 
 `AddMonths(1)` on January 31 gives February 28, or 29 in a leap year:
@@ -253,6 +259,111 @@ A `%` followed by any other character, or at the very end of the pattern,
 is a mistake in the pattern, and throws a `FormatError`, as a template
 with a wrong brace does ([chapter 5](05-statements-and-expressions.md#formatting)).
 
+## Date
+
+```bazz
+var start = new Date(2026, 12, 3)
+var due = start.AddDays(30)
+Console.WriteLine(due)                               // 2027-01-02
+Console.WriteLine(due.DayNumber - start.DayNumber)   // 30
+```
+
+A day on the calendar, with no time of day and no place: a birthday, a
+due date, a holiday. It is a struct: two Dates are equal when they are
+the same day. It follows the same calendar as a DateTime
+([above](#the-calendar)), from `0001-01-01` to `9999-12-31`.
+
+Why not a DateTime at midnight? Because a DateTime is an instant, and
+midnight UTC on December 3 is still December 2 in New York: a birthday
+kept that way shows the wrong day there. A Date is the same day
+everywhere.
+
+| Member | Signature | What it does |
+|--------|-----------|--------------|
+| constructor | `new Date(year: Int, month: Int, day: Int)` | that day; throws an `ArgumentError` when a field is outside its range, such as February `30` |
+| `Date.FromDayNumber` | `static FromDayNumber(dayNumber: Int) Date` | the day that many days after `0001-01-01` |
+| `Date.Parse` | `static Parse(text: String) Date throws` | reads a Date from text ([below](#reading-and-writing-a-date-or-a-time)) |
+| `Year` | `Year Int` | `1` to `9999` |
+| `Month` | `Month Int` | `1` (January) to `12` |
+| `Day` | `Day Int` | `1` to `31` |
+| `DayOfWeek` | `DayOfWeek DayOfWeek` | the day of the week |
+| `DayOfYear` | `DayOfYear Int` | `1` to `366` |
+| `DayNumber` | `DayNumber Int` | the days since `0001-01-01`, which is day `0` |
+| `AddDays` | `AddDays(days: Int) Date` | the day that many days later, or earlier when negative |
+| `AddMonths` | `AddMonths(months: Int) Date` | the same day that many months later; a day the month does not have becomes its last day, as for a DateTime |
+| `AddYears` | `AddYears(years: Int) Date` | `AddMonths(years * 12)` |
+| `CompareTo` | `CompareTo(other: Date) Int` | below `0` when this day is earlier, `0` when it is the same day, above `0` when it is later |
+
+The number of days between two Dates is the difference of their
+`DayNumber`s. A DateTime's `ToDate()` gives its day in UTC, and a
+DateTimeLocal's `ToDate()` gives its day in its own place
+([below](#putting-a-date-and-a-time-together)).
+
+A Date is an `IParsable<Date>`.
+
+## Time
+
+```bazz
+var opening = new Time(9, 30, 0)
+var closing = opening.Add(Duration.FromHours(16))
+Console.WriteLine(closing)   // 01:30:00: past midnight, it wraps around
+```
+
+A time of day, with no date and no place: when a shop opens, when an
+alarm rings. It goes from `00:00:00` to `23:59:59.999999999`, to the
+nanosecond, and it is a struct: two Times are equal when they are the
+same time of day. The BSL's `Time` is a set of clock functions; in Bazz,
+`Time` is a time of day, as .NET's `TimeOnly` is.
+
+| Member | Signature | What it does |
+|--------|-----------|--------------|
+| constructor | `new Time(hour: Int, minute: Int, second: Int)` | that time of day; throws an `ArgumentError` when a field is outside its range |
+| constructor | `new Time(hour: Int, minute: Int, second: Int, nanosecond: Int)` | the same, with the billionths of the second |
+| `Time.Midnight` | `static Midnight Time` | `00:00:00`, the start of a day |
+| `Time.Parse` | `static Parse(text: String) Time throws` | reads a Time from text ([below](#reading-and-writing-a-date-or-a-time)) |
+| `Hour` | `Hour Int` | `0` to `23` |
+| `Minute` | `Minute Int` | `0` to `59` |
+| `Second` | `Second Int` | `0` to `59` |
+| `Millisecond` | `Millisecond Int` | `0` to `999` |
+| `Nanosecond` | `Nanosecond Int` | `0` to `999999999` |
+| `SinceMidnight` | `SinceMidnight Duration` | the time since `00:00:00` |
+| `Add` | `Add(duration: Duration) Time` | the time of day that much later, or earlier when negative, wrapping around midnight |
+| `Subtract` | `Subtract(other: Time) Duration` | the time from `other` to this one, on the same day: negative when `other` is later |
+| `CompareTo` | `CompareTo(other: Time) Int` | below `0` when this time is earlier in the day, `0` when they are equal, above `0` when it is later |
+
+### Adding wraps around midnight
+
+`Add` works like a clock on the wall: `22:00:00` plus four hours is
+`02:00:00`, and `00:30:00` minus one hour is `23:30:00`. Exactly, the
+result is `SinceMidnight` plus the Duration, taken modulo 24 hours, as
+a number never below zero. So `Add` never fails: a time of day has no day
+to carry into, and any Duration lands somewhere on the clock. .NET's
+`TimeOnly.Add` does the same.
+
+When you need to know that midnight went by, the time belongs to a day:
+put it together with a Date into a DateTime, and add to that.
+
+`Subtract` does not wrap: it compares two times of the same day, so
+`new Time(1, 0, 0).Subtract(new Time(23, 0, 0))` is `-22:00:00`, never
+`02:00:00`. Its result is always shorter than 24 hours.
+
+A Time is an `IParsable<Time>`.
+
+### Reading and writing a Date or a Time
+
+Shown as text, a Date is `2026-12-03`, and a Time is `14:05:09`, with the
+fraction of a second after it when there is one, its zeros at the end
+left out: `14:05:09.25`. These are the two halves of a DateTime's text.
+
+`Date.Parse` reads exactly that form, four digits, two and two. `Time.Parse`
+reads `14:05`, `14:05:09` or `14:05:09.25`, with one to nine digits of
+fraction, and two digits for each other number. Nothing else is read:
+no zone, no spaces, no `T`. As for a DateTime, a text of another form
+throws a `FormatError`, `"3/12/2026" is not a Date`, and a text of the
+right form for a day or a time that does not exist throws a
+`ConversionError`, `"2026-02-30" does not fit in a Date` or `"24:00" does
+not fit in a Time`. `ToString` and `Parse` agree.
+
 ## Time zones
 
 ```bazz
@@ -317,6 +428,7 @@ place shows. A DateTime's `ToLocal` makes one.
 
 | Member | Signature | What it does |
 |--------|-----------|--------------|
+| constructor | `new DateTimeLocal(date: Date, time: Time, zone: Timezone)` | the instant when the clocks of `zone` show that day and time ([below](#putting-a-date-and-a-time-together)) |
 | `DateTimeLocal.Now` | `static Now DateTimeLocal` | the current instant in `Timezone.Local` |
 | `Utc` | `Utc DateTime` | the instant itself |
 | `Zone` | `Zone Timezone` | the time zone |
@@ -324,6 +436,8 @@ place shows. A DateTime's `ToLocal` makes one.
 | `Abbreviation` | `Abbreviation String` | the zone's abbreviation at this instant, such as `"CET"` |
 | `IsDaylightSaving` | `IsDaylightSaving Bool` | whether daylight saving time is in effect at this instant |
 | `Year` ... `Nanosecond`, `DayOfWeek`, `DayOfYear` | as on a DateTime | the calendar and the clock of the place |
+| `ToDate` | `ToDate() Date` | the day the place's calendar shows |
+| `ToTime` | `ToTime() Time` | the time of day the place's clocks show |
 | `Format` | `Format(pattern: String) String` | as on a DateTime, with the place's clock; `%Z` and `%z` write its abbreviation and offset |
 
 Shown as text, a DateTimeLocal is the local date and time, then the
@@ -334,6 +448,59 @@ It is a struct: two DateTimeLocals are equal when their instants are
 equal and their zones are the same `Timezone` object. To do arithmetic, take the `Utc` instant, add to
 it, and make a new DateTimeLocal with `ToLocal(zone)`: the place's offset
 may be different at the new instant.
+
+## Putting a date and a time together
+
+```bazz
+var madrid = (try Timezone.FindById("Europe/Madrid")).OrElse(Timezone.Utc)
+var call = new DateTimeLocal(new Date(2027, 1, 15), new Time(10, 0, 0), madrid)
+Console.WriteLine(call)       // 2027-01-15T10:00:00+01:00
+Console.WriteLine(call.Utc)   // 2027-01-15T09:00:00Z
+```
+
+A Date and a Time are a day and a time of day, but no instant: 10:00 on
+January 15 happens at a different moment in Madrid and in Tokyo. To get
+an instant, say where:
+
+```mermaid
+flowchart LR
+    D["Date"] --> L["new DateTimeLocal(date, time, zone)"]
+    T["Time"] --> L
+    Z["Timezone"] --> L
+    D --> U["new DateTime(date, time)"]
+    T --> U
+    L -->|".Utc"| DT["DateTime"]
+    U --> DT
+    DT -->|".ToLocal(zone)"| DL["DateTimeLocal"]
+    DT -->|".ToDate(), .ToTime()"| P["Date and Time in UTC"]
+    DL -->|".ToDate(), .ToTime()"| Q["Date and Time of the place"]
+```
+
+- `new DateTime(date, time)` is that day and time in UTC. It never fails:
+  a Date and a Time always make an instant in the range of a DateTime.
+- `new DateTimeLocal(date, time, zone)` is the instant when the clocks of
+  `zone` show that day and time.
+- `ToDate()` and `ToTime()` take them apart again: on a DateTime, the day
+  and time of day in UTC; on a DateTimeLocal, in its place.
+
+### When the clocks jump
+
+Twice a year, a place with daylight saving time moves its clocks. In
+spring they jump forward, say from 02:00 to 03:00, so 02:30 never shows
+on them that night. In autumn they go back, from 03:00 to 02:00, so 02:30
+shows twice. `new DateTimeLocal(date, time, zone)` still gives one
+instant in both cases, by these rules:
+
+- a time the clocks **skip** is moved later by the length of the jump:
+  02:30 gives the instant the clocks show as 03:30;
+- a time the clocks **show twice** gives the earlier of the two instants,
+  with the offset the place had before the change.
+
+These are the rules of Java's `ZonedDateTime`. Why not throw instead? A
+program that sets an alarm for 02:30 every day would then fail once a
+year, on a night nobody tests. The skipped time and the repeated time
+are rare, and the rules give the answer a person would expect from a
+clock.
 
 ## Stopwatch
 
@@ -370,13 +537,18 @@ A DateTime or a Duration outside its range, a field outside its range,
 and a mistake in a pattern are mistakes the program makes, like an index
 outside a List: they are not marked `throws`. Reading a DateTime from
 text and finding a time zone depend on data from outside the program, so
-`DateTime.Parse` and `Timezone.FindById` are marked `throws`
+`DateTime.Parse`, `Date.Parse`, `Time.Parse` and `Timezone.FindById` are
+marked `throws`
 ([chapter 10](10-exceptions.md#who-must-handle-what-can-throw)).
 
 | Member | Class | Message |
 |--------|-------|---------|
-| `new DateTime(...)`, `DaysInMonth`, `IsLeapYear`, with a field outside its range | `ArgumentError` | `<field> <n> is outside <low> to <high>`, such as `month 13 is outside 1 to 12` or `day 30 is outside 1 to 28` |
-| `Add` and the other arithmetic of a DateTime, outside its range | `OverflowError` | `the result does not fit in a DateTime` |
+| `new DateTime(...)`, `new Date(...)`, `new Time(...)`, `DaysInMonth`, `IsLeapYear`, with a field outside its range | `ArgumentError` | `<field> <n> is outside <low> to <high>`, such as `month 13 is outside 1 to 12` or `day 30 is outside 1 to 28` |
+| `Add` and the other arithmetic of a DateTime, or `new DateTimeLocal(date, time, zone)` whose instant falls outside the range of a DateTime | `OverflowError` | `the result does not fit in a DateTime` |
+| `AddDays`, `AddMonths`, `AddYears` of a Date, outside its range | `OverflowError` | `the result does not fit in a Date` |
+| `Date.FromDayNumber` outside the range of a Date | `ConversionError` | `<value> does not fit in a Date` |
+| `Date.Parse`, `Time.Parse` of a text of another form | `FormatError` | `<text> is not a Date`, `<text> is not a Time` |
+| `Date.Parse`, `Time.Parse` of a day or a time that does not exist | `ConversionError` | `<text> does not fit in a Date`, `<text> does not fit in a Time` |
 | a `From` function, `Add`, `Subtract` or `Negate` of a Duration, or `Subtract` of two DateTimes, outside the range of a Duration | `OverflowError` | `the result does not fit in a Duration` |
 | `FromUnixSeconds`, `FromUnixMilliseconds`, outside the range of a DateTime | `ConversionError` | `<value> does not fit in a DateTime` |
 | `DateTime.Parse` of a text of another form | `FormatError` | `<text> is not a DateTime` |
@@ -385,6 +557,6 @@ text and finding a time zone depend on data from outside the program, so
 | `Format` with a `%` at the end of the pattern | `FormatError` | ``the pattern ends with a `%` that starts no directive`` |
 | `Timezone.FindById` of a zone that does not exist, or whose file cannot be read | `NotFoundError` | `no time zone is named <id>` |
 
-`<field>` is one of `year`, `month`, `day`, `hour`, `minute` and
-`second`, and `<low>` and `<high>` are its range: the range of `day`
+`<field>` is one of `year`, `month`, `day`, `hour`, `minute`, `second`
+and `nanosecond`, and `<low>` and `<high>` are its range: the range of `day`
 depends on the month and the year. `<id>` is shown with its quotes.

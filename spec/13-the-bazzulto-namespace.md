@@ -49,7 +49,7 @@ the library, in the same form:
   `Path` and `IOError`, in `Bazzulto.IO`, and `Environment`, in
   `Bazzulto`;
 - [chapter 17](17-time.md): `Duration`, `DateTime`, `DayOfWeek`,
-  `Timezone`, `DateTimeLocal` and `Stopwatch`, in `Bazzulto`;
+  `Date`, `Time`, `Timezone`, `DateTimeLocal` and `Stopwatch`, in `Bazzulto`;
 - [chapter 18](18-text.md): `StringBuilder`, `Regex` and `Match`, in
   `Bazzulto.Text`.
 
@@ -258,7 +258,7 @@ throws. Each one has the members of `Error`, and the constructor
 | `FormatError` | a text that is not written the way it must be: a template read while the program runs, with a mistake, a text given to `Parse`, a pattern of `DateTime.Format` or `Regex`, a file that is not UTF-8 |
 | `IndexError` | an index outside a List, a String or a StringBuilder |
 | `NotFoundError` | something looked for that is not there: `First()` that finds no element, an empty Queue or Stack, a path that does not exist, a time zone with no rules |
-| `OverflowError` | an arithmetic result outside its type, a Duration or a DateTime included |
+| `OverflowError` | an arithmetic result outside its type, a Duration, a DateTime or a Date included |
 | `SwitchError` | a `switch` where no arm matches |
 | `UnsetFieldError` | a field read before its object gives it a value |
 
