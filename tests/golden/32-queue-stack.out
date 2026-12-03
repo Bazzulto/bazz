@@ -1,0 +1,12 @@
+Ana
+Bo
+["Bo", "Cy"]
+type c
+type b
+["type b", "type a"]
+undo type b
+undo type a
+[1, 2, 11, 12]
+null
+Dequeue() on an empty Queue
+Pop() on an empty Stack

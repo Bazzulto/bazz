@@ -1,0 +1,14 @@
+pears: 4
+apples: 5
+{"apples": 5, "pears": 1}
+["apples", "pears"]
+[5, 1]
+{"the": 2, "cat": 1, "and": 1, "hat": 1}
+null
+true
+the key "dog" is not in the Dictionary
+the key "cat" is already in the Dictionary
+1 10
+3 33
+4 40
+{}

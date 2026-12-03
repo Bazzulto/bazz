@@ -1,0 +1,37 @@
+import Bazzulto.Collections
+
+var line = new Queue<String>()
+line.Enqueue("Ana")
+line.Enqueue("Bo")
+line.Enqueue("Cy")
+Console.WriteLine(line.Dequeue())
+Console.WriteLine(line.Peek())
+Console.WriteLine(line)
+
+var undo = new Stack<String>(["type a", "type b", "type c"])
+Console.WriteLine(undo.Pop())
+Console.WriteLine(undo.Peek())
+Console.WriteLine(undo.ToList())
+for step in undo {
+  Console.WriteLine("undo {step}")
+}
+
+// A loop goes over a copy: adding inside it still ends.
+var work = new Queue<Int>([1, 2])
+for n in work {
+  work.Enqueue(n + 10)
+}
+Console.WriteLine(work)
+
+var empty = new Queue<Int>()
+Console.WriteLine(empty.DequeueOrNull())
+try {
+  empty.Dequeue()
+} catch (e: NotFoundError) {
+  Console.WriteLine(e.Message)
+}
+try {
+  new Stack<Int>().Pop()
+} catch (e: NotFoundError) {
+  Console.WriteLine(e.Message)
+}

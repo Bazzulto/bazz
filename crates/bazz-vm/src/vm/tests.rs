@@ -1242,3 +1242,5 @@ fn an_exception_in_a_guard_points_at_the_guard() {
     let (class, _, line, column) = exception_of(source);
     assert_eq!((class.as_str(), line, column), ("DivideByZeroError", 4, 14));
 }
+
+mod collections;

@@ -1,0 +1,49 @@
+import Bazzulto.Collections
+
+// Insertion order: a replaced key keeps its place, a removed one goes last.
+var stock = new Dictionary<String, Int>()
+stock["pears"] = 3
+stock["apples"] = 5
+stock["pears"] = 4
+for fruit, count in stock {
+  Console.WriteLine("{fruit}: {count}")
+}
+stock.Remove("pears")
+stock["pears"] = 1
+Console.WriteLine(stock)
+Console.WriteLine(stock.Keys)
+Console.WriteLine(stock.Values)
+
+// Counting words.
+var counts = new Dictionary<String, Int>()
+for word in "the cat and the hat".Split(" ") {
+  counts[word] = counts.GetOrDefault(word, 0) + 1
+}
+Console.WriteLine(counts)
+Console.WriteLine(counts.GetOrNull("dog"))
+Console.WriteLine(counts.ContainsKey("cat"))
+
+// What can fail.
+try {
+  Console.WriteLine(counts["dog"])
+} catch (e: KeyNotFoundError) {
+  Console.WriteLine(e.Message)
+}
+try {
+  counts.Add("cat", 9)
+} catch (e: ArgumentError) {
+  Console.WriteLine(e.Message)
+}
+
+// A loop sees the dictionary as it is at each step.
+var live = new Dictionary<Int, Int>()
+for i in 1..4 { live[i] = i * 10 }
+for key, value in live {
+  if key == 1 {
+    live.Remove(2)
+    live[4] = 40
+    live[3] = 33
+  }
+  Console.WriteLine("{key} {value}")
+}
+Console.WriteLine(new Dictionary<Int, Int>())

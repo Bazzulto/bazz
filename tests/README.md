@@ -104,6 +104,9 @@ moved to one failure model (spec chapter 9).
   `null` in an arm of its own.
 - `22-pattern-checks` is broken on purpose: one mistake for each
   diagnostic of type patterns, E0082 to E0086.
+- `30-dictionary`, `31-set` and `32-queue-stack` run and print: the
+  collections of `Bazzulto.Collections` (spec chapter 14), their insertion
+  order, loops over a collection that changes, and their errors.
 
 Diagnostics are printed in source order, errors and warnings mixed, with a
 blank line between two diagnostics. The `.err` files of `08` to `11`,
