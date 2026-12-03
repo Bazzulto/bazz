@@ -1,0 +1,36 @@
+Counts the lines and words of the files a pattern names.
+
+Usage: wordcount [options] <folder>
+
+Arguments:
+  <folder>               The folder that holds the files
+
+Options:
+  -s, --stdin            Count the standard input too
+  -c, --compact          Write the JSON on one line
+  -p, --pattern <value>  Which files to read, a glob
+                         (default: *.txt)
+  -h, --help             Show this help
+      --version          Show the version
+exit 0
+exit 2
+{
+  "files": {
+    "a.txt": {
+      "lines": 2,
+      "words": 3
+    },
+    "b.txt": {
+      "lines": 3,
+      "words": 4
+    }
+  },
+  "stdin": {
+    "lines": 4,
+    "words": 6
+  }
+}
+exit 0
+{"files":{"notes.md":{"lines":1,"words":2}}}
+exit 0
+worst 2
