@@ -1,0 +1,55 @@
+import Bazzulto.Diagnostics
+
+function Say(error: Error?) {
+  if error != null { Console.WriteLine(error.Message) }
+}
+
+// Run: the one-liner, with no shell, so a space and a `;` are plain text.
+var echoed = (try Process.Run("printf", ["%s|", "two words", "a; echo no"])).OrThrow("printf")
+Console.WriteLine(echoed.Output)
+Console.WriteLine(echoed.ExitCode)
+
+// An exit code other than 0 is a result, not an error; stderr is captured too.
+var failed = (try Process.Run("sh", ["-c", "echo out; echo oops >&2; exit 3"])).OrThrow("sh")
+Console.WriteLine("{failed.ExitCode} {failed.Output.Length} {failed.Error.Length}")
+Console.WriteLine(failed.Error)
+
+// ProcessStartInfo: working directory, environment, inherited streams.
+var info = new ProcessStartInfo("sh", ["-c", "echo $GREETING from $(basename $PWD)"])
+info.Environment["GREETING"] = "hello"
+info.WorkingDirectory = "/"
+info.RedirectStandardOutput = true
+Console.WriteLine((try Process.Run(info)).OrThrow("sh").Output)
+
+// A signal gives 128 plus its number.
+var killed = (try Process.Run("sh", ["-c", "kill -9 $$"])).OrThrow("sh")
+Console.WriteLine(killed.ExitCode)
+
+// Timeout: the program is killed and an IOError says so.
+var slow = new ProcessStartInfo("sleep", ["5"])
+slow.Timeout = Duration.FromMilliseconds(100)
+var r0, e0 = try Process.Run(slow)
+Say(e0)
+
+// The failures, with their messages.
+var r1, e1 = try Process.Run("no-such-program-zz", [])
+Say(e1)
+var cwd = new ProcessStartInfo("pwd")
+cwd.WorkingDirectory = "/no/such/folder"
+var r2, e2 = try Process.Run(cwd)
+Say(e2)
+cwd.WorkingDirectory = "/etc/hosts"
+var r3, e3 = try Process.Run(cwd)
+Say(e3)
+var r4, e4 = try Process.Run("/etc/hosts", [])
+Say(e4)
+try {
+  Process.Run("", [])
+} catch (e: ArgumentError) {
+  Console.WriteLine(e.Message)
+}
+try {
+  Process.Run("echo", ["a{Char.FromCode(0)}b"])
+} catch (e: ArgumentError) {
+  Console.WriteLine(e.Message)
+}
