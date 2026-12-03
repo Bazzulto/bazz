@@ -23,7 +23,9 @@
 //! - `numbers`: arithmetic, comparisons and conversions;
 //! - `faults`: the class and text of every exception the library throws,
 //!   as spec chapter 10 lists them;
-//! - `generics`: the type arguments of a running generic call.
+//! - `generics`: the type arguments of a running generic call;
+//! - `disassemble`: the instructions as text, for `bazz run
+//!   --dump-bytecode`.
 //!
 //! # The checker did the thinking
 //!
@@ -50,6 +52,7 @@ mod bytecode;
 mod calls;
 mod classes;
 mod compiler;
+mod disassemble;
 mod display;
 mod exceptions;
 mod faults;
@@ -220,6 +223,14 @@ pub fn run(
     options: Options,
 ) -> Result<(), Failure> {
     run_keeping_heap(program, files, out, options, Heap::new()).0
+}
+
+/// The instructions the compiler makes for a checked program, as text: what
+/// `bazz run --dump-bytecode` prints (docs/06-vm.md, "Reading bytecode").
+pub fn disassemble(program: &mut Program, files: &[ParsedFile], options: Options) -> String {
+    let (index, common) = classes::prepare(program, files);
+    let compiled = compiler::compile(program, files, &index, &common, options);
+    disassemble::listing(&compiled, program, files)
 }
 
 /// `run`, also giving back the heap as the program left it, so the tests

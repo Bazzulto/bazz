@@ -369,9 +369,12 @@ impl<'a, 'i> Compiler<'a, 'i> {
             let (slot, boxed) = self.new_slot(symbol);
             let ty = self.program.symbol_types.get(&symbol).copied();
             let store = self.stores(ty).then_some(ty);
-            self.builder()
-                .parameters
-                .push(Parameter { slot, boxed, store });
+            self.builder().parameters.push(Parameter {
+                symbol,
+                slot,
+                boxed,
+                store,
+            });
         }
         match body {
             Body::Block(block) => {

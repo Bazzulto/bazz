@@ -362,6 +362,7 @@ pub(crate) enum Capture {
 
 #[derive(Clone, Debug)]
 pub(crate) struct Parameter {
+    pub(crate) symbol: SymbolId,
     pub(crate) slot: usize,
     /// A lambda captures it: it lives in a cell.
     pub(crate) boxed: bool,

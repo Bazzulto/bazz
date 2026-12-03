@@ -38,4 +38,4 @@ pub mod value;
 mod stack;
 mod vm;
 
-pub use vm::{run, Failure, Options, TraceLine};
+pub use vm::{disassemble, run, Failure, Options, TraceLine};

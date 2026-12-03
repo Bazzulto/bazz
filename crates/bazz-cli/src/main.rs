@@ -27,6 +27,13 @@
 //! checker reports depends on it, so `bazz check --release` prints what
 //! `bazz check` prints; the flag is accepted there so that one command line
 //! works for both.
+//!
+//! # Seeing the bytecode
+//!
+//! `bazz run` compiles the checked program to bytecode and runs it on the
+//! virtual machine of `bazz-vm`. With `--dump-bytecode`, it prints the
+//! instructions instead of running them (`bazz_vm::disassemble`), so you
+//! can see what the compiler made of your code (docs/06-vm.md).
 
 use std::env;
 use std::fs;
@@ -38,7 +45,7 @@ use bazz_check::{check, CheckResult, SourceFile, MAIN};
 use bazz_vm::Options;
 
 const USAGE: &str = "\
-usage: bazz <command> [--release] [arguments]
+usage: bazz <command> [--release] [--dump-bytecode] [arguments]
 
 commands:
   check <program>   check a program and print what is wrong with it
@@ -46,15 +53,17 @@ commands:
   help              show this message
 
 a program is one .bazz file, a folder of .bazz files, or several files;
---release makes a release build, where Debug.Assert does nothing";
+--release makes a release build, where Debug.Assert does nothing;
+--dump-bytecode makes `run` print the bytecode instead of running it";
 
 fn main() -> ExitCode {
     let arguments: Vec<String> = env::args().skip(1).collect();
-    let release = arguments.iter().any(|argument| argument == "--release");
+    let flag = |name: &str| arguments.iter().any(|argument| argument == name);
+    let (release, dump) = (flag("--release"), flag("--dump-bytecode"));
     let arguments: Vec<&str> = arguments
         .iter()
         .map(String::as_str)
-        .filter(|&argument| argument != "--release")
+        .filter(|&argument| argument != "--release" && argument != "--dump-bytecode")
         .collect();
     match arguments.as_slice() {
         ["check", program @ ..] if !program.is_empty() => match check_program(program) {
@@ -64,6 +73,14 @@ fn main() -> ExitCode {
         },
         ["run", program @ ..] if !program.is_empty() => match check_program(program) {
             Ok((result, _)) if result.has_errors() => ExitCode::FAILURE,
+            Ok((mut result, _)) if dump => {
+                let options = Options { release };
+                print!(
+                    "{}",
+                    bazz_vm::disassemble(&mut result.program, &result.files, options)
+                );
+                ExitCode::SUCCESS
+            }
             Ok((mut result, names)) => run_program(&mut result, &names, Options { release }),
             Err(message) => fail(&message),
         },

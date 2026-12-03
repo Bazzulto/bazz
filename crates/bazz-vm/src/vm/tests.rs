@@ -836,3 +836,85 @@ Console.WriteLine("{fs.Map(f => f())} {first()} {second()}")
     assert_eq!(failure, None);
     assert_eq!(out, "[\"0a\", \"1b\", \"0+5\", \"10+5\"] 300 300\n");
 }
+
+/// The listing `bazz run --dump-bytecode` prints, for a program that has
+/// a lambda capturing a variable, a loop, a `try` with `finally` and a
+/// call. If the compiler changes what it makes, this listing shows how.
+#[test]
+fn the_bytecode_listing_of_a_small_program() {
+    let source = r#"function Count(limit: Int) () => Int {
+  var n = 0
+  return () => {
+    n += limit
+    return n
+  }
+}
+var next = Count(2)
+for i in 0..2 {
+  try {
+    Console.WriteLine("{i}: {next()}")
+  } finally {
+    Console.WriteLine("done")
+  }
+}
+"#;
+    let mut result = checked(&[(MAIN, source)]);
+    let listing = super::disassemble(&mut result.program, &result.files, Options::default());
+    let expected = r#"unit 0: a lambda (main.bazz)
+  slots: 0
+  captures: slot 0, slot 1
+     0  4:10    GetCapture 0
+     1  4:5     GetCapture 1
+     2  4:5     Swap
+     3  4:5     Binary Add
+     4  4:5     SetCapture 1
+     5  5:12    GetCapture 1
+     6  5:12    Return
+     7  5:12    Push null
+     8  5:12    Return
+
+unit 1: Count (main.bazz)
+  parameters: limit in slot 0, in a cell
+  slots: 2
+     0  2:11    Push 0
+     1  2:11    NewCell 1
+     2  3:10    Closure unit 0 as () => Int
+     3  3:10    Return
+     4  3:10    Push null
+     5  3:10    Return
+
+unit 2: the script (main.bazz)
+  slots: 3
+     0  8:18    Push 2
+     1  8:12    Call function Count with 1 arguments
+     2  8:12    SetGlobal 0
+     3  9:10    Push 0
+     4  9:13    Push 2
+     5  9:13    Binary Range
+     6  9:13    IterStart slots 0-1
+     7  9:13    IterNext slots 0-1, exit 28
+     8  9:13    SetLocal 2
+     9  9:13    PushHandler 23
+    10  11:25   GetLocal 2
+    11  11:25   ToText
+    12  11:30   GetGlobal 0
+    13  11:30   Call value with 0 arguments
+    14  11:30   ToText
+    15  11:30   Concat _ ": " _
+    16  11:13   Call library Console.WriteLine with 1 arguments
+    17  11:13   Pop
+    18  11:13   PopHandler
+    19  13:23   Concat "done"
+    20  13:13   Call library Console.WriteLine with 1 arguments
+    21  13:13   Pop
+    22  13:13   Jump 27
+    23  13:23   Concat "done"
+    24  13:13   Call library Console.WriteLine with 1 arguments
+    25  13:13   Pop
+    26  13:13   Rethrow
+    27  13:13   Jump 7
+    28  13:13   Push null
+    29  13:13   Return
+"#;
+    assert_eq!(listing, expected);
+}
