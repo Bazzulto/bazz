@@ -60,9 +60,10 @@ a position and a hint.
 **Doc comment.** A `///` comment right before a declaration: its
 documentation, in Markdown, kept by the compiler with the declaration.
 
-**Entry frame.** A frame that Rust code started and waits for, such as the
-lambda `Map` calls: when it returns, the loop gives its result back to
-that Rust code.
+**Entry frame.** A frame that Rust code started and waits for, such as a
+deferred call: when it returns, the loop gives its result back to that
+Rust code. Most Bazz code that Rust code needs, such as the lambda `Map`
+calls, runs in the main loop instead, as a frame with an `After`.
 
 **Enum.** A type with a fixed list of named values, such as
 `enum Color { Red, Green, Blue }`, each backed by an Int.
@@ -100,7 +101,8 @@ always runs last, whether the block ended, returned or threw.
 
 **Frame.** The record of one running call: what runs, the next
 instruction, where its slots start on the value stack, its `this`, its
-deferred calls.
+deferred calls, and its `After`: what happens to its result, such as the
+next step of building an object.
 
 **Front end.** The lexer, parser and checker: the part that understands the
 program.

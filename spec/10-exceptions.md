@@ -386,11 +386,23 @@ How deep calls may nest is not a fixed number of calls. It follows the
 stack limit of the process, which `ulimit -s` shows and raises. The
 calls of the program, with their variables, may take seven eighths of
 that size; a call that would take more fills the call stack. A call with
-more variables leaves room for fewer. The program also runs on a native
-stack of that size, which the library uses when it calls your code back,
-such as `Map` calling its lambda, and when it shows or compares a value
-that nests deep: that stack is full when less than an eighth of it is
-free.
+more variables leaves room for fewer. Every call counts the same way:
+of a function, a method or a lambda, of a constructor, of the initial
+value of a field, of a `get` or a `set`, of a function that a library
+method such as `Map` calls back, and of an override of `ToString` or
+`Equals` that an interpolation or `==` runs. With the usual limit of
+8 MiB, a function with a few variables can recurse about 25 000 calls
+deep.
+
+The program also runs on a native stack of that size, which the machine
+uses for a few calls it makes in the middle of other work: a deferred
+call, the methods of an enumerator that a `for` calls, the first read of
+a static field or a constant, and an override of `ToString`, `Equals` or
+`HashCode` that runs while a value that holds the object is shown,
+compared or hashed (inside a List, say, or in `Console.WriteLine`).
+Showing or comparing a value that nests deep uses it too. That stack is
+full when less than an eighth of it is free, so a recursion through those
+calls fills the call stack sooner.
 
 ## The built-in exceptions
 

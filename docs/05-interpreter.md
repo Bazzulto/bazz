@@ -402,8 +402,11 @@ comparing a value checks before every nested element, since a List can
 hold itself. The depth this allowed depended on the stack and on how much
 a call took: with the usual limit of 8 MiB, about 250 calls of a simple
 recursive function in a debug build of `bazz` and about 1350 in a release
-build. The VM checks the same limit where Rust code calls Bazz code, and
-holds its own frames to the same seven eighths, which allows about 25 000.
+build. The VM holds its own frames to the same seven eighths, which
+allows about 25 000 calls, through constructors, accessors and the
+callbacks of the library as much as through plain calls. It checks the
+Rust stack where Rust code still waits for Bazz code ([Calls that still
+wait in Rust](06-vm.md#calls-that-still-wait-in-rust)).
 
 **Memory is exhausted.** `allocate` asks the heap whether it has room
 (`Heap::has_room`): a free slot, or a slot table that can grow, which

@@ -10,15 +10,66 @@
 //! member has no symbol of its own, so a call arrives here with its name
 //! and the value before the dot, and the value says which type's member it
 //! is: `Contains` on a String and `Contains` on a List are two functions.
+//!
+//! # Calling a function back from the loop
+//!
+//! `Map`, `Filter`, `Reduce`, `Count`, `First`, `FirstOrNull`, `ForEach`
+//! and a result's `MapError` take a function and call it back. They do not
+//! call it from Rust: each is a `Walk`, which knows what is done so far
+//! and which element is next. `walk` gives the loop the function's next
+//! call, and the frame of that call carries the walk (`After::Walk`); when
+//! the frame returns, `walk` takes its result and gives the call after it,
+//! or, at the end, the method's result. A lambda that recurses through
+//! `Map` is then as deep as any recursion (`calls.rs`, "One loop for every
+//! call").
 
 use bazz_check::symbols::{SymbolId, SymbolKind};
 use bazz_check::types::{Type, TypeId};
 use bazz_syntax::span::Span;
 
+use super::calls::Callee;
 use super::numbers::{convert, parse};
-use super::{Machine, Run};
+use super::{After, Call, Machine, Reply, Run};
+use crate::heap::Handle;
 use crate::object::Object;
 use crate::value::Value;
+
+/// A library method calling its function back, between two calls (see the
+/// top of this file).
+pub(crate) struct Walk {
+    method: Method,
+    function: Value,
+    /// The elements it goes over, and the position of the next one.
+    items: Vec<Value>,
+    next: usize,
+    /// What it has so far: the List `Map` or `Filter` builds, the total of
+    /// `Reduce`, the number `Count` counts; for `MapError`, the result
+    /// whose Error is replaced.
+    total: Value,
+    /// Where an exception of the method points: the call's name.
+    at: Span,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Method {
+    Map,
+    Filter,
+    Reduce,
+    Count,
+    First,
+    FirstOrNull,
+    ForEach,
+    MapError,
+}
+
+impl Walk {
+    pub(crate) fn trace(&self, found: &mut Vec<Handle>) {
+        let values = [self.function, self.total]
+            .into_iter()
+            .chain(self.items.iter().copied());
+        found.extend(values.filter_map(Value::handle));
+    }
+}
 
 impl<'a> Machine<'a> {
     /// A call of the library: `Console.WriteLine(x)` (with `owner`) or
@@ -32,9 +83,11 @@ impl<'a> Machine<'a> {
         at: Span,
         ty: TypeId,
         arguments: Vec<Value>,
-    ) -> Run<Value> {
+    ) -> Run<Reply> {
         match (owner, receiver) {
-            (Some(owner), _) => self.static_native(owner, name, at, arguments),
+            (Some(owner), _) => self
+                .static_native(owner, name, at, arguments)
+                .map(Reply::Value),
             (None, Some(receiver)) => self.method_native(receiver, name, at, ty, arguments),
             (None, None) => unreachable!("a library call has a type or a value before the dot"),
         }
@@ -119,44 +172,45 @@ impl<'a> Machine<'a> {
         at: Span,
         ty: TypeId,
         arguments: Vec<Value>,
-    ) -> Run<Value> {
-        if let Some(value) = self.result_method(receiver, name, at, ty, &arguments)? {
-            return Ok(value);
+    ) -> Run<Reply> {
+        if let Some(reply) = self.result_method(receiver, name, at, ty, &arguments)? {
+            return Ok(reply);
         }
-        match name {
+        let value = match name {
             "ToString" => {
                 let text = self.text_of(receiver, at)?;
-                return Ok(self.new_string(text));
+                self.new_string(text)
             }
-            "Equals" => return Ok(Value::Bool(self.equals(receiver, arguments[0], at)?)),
-            "HashCode" => return Ok(Value::Int(self.hash_code(receiver, at)?)),
-            _ => {}
-        }
-        match receiver {
-            Value::Enum(value) if name == "ToInt" => {
-                return Ok(Value::Int(self.enum_number(value)?))
-            }
-            Value::Int(_) | Value::Float(_) | Value::Float32(_) | Value::Sized(..) => {
-                return self.number_method(receiver, name, at, &arguments)
-            }
-            Value::Char(character) => return Ok(char_method(character, name)),
-            Value::Range(start, end) => {
-                let Value::Int(number) = arguments[0] else {
-                    unreachable!("Contains takes an Int")
-                };
-                return Ok(Value::Bool((start..end).contains(&number)));
-            }
-            _ => {}
-        }
-        let handle = receiver.handle().expect("a library method of an object");
-        match self.heap.get(handle) {
-            Object::String(text) => {
-                let text = text.clone();
-                self.string_method(&text, name, at, &arguments)
-            }
-            Object::List { .. } => self.list_method(receiver, name, at, ty, arguments),
-            _ => unreachable!("the checker knows every method of the library"),
-        }
+            "Equals" => Value::Bool(self.equals(receiver, arguments[0], at)?),
+            "HashCode" => Value::Int(self.hash_code(receiver, at)?),
+            _ => match receiver {
+                Value::Enum(value) if name == "ToInt" => Value::Int(self.enum_number(value)?),
+                Value::Int(_) | Value::Float(_) | Value::Float32(_) | Value::Sized(..) => {
+                    self.number_method(receiver, name, at, &arguments)?
+                }
+                Value::Char(character) => char_method(character, name),
+                Value::Range(start, end) => {
+                    let Value::Int(number) = arguments[0] else {
+                        unreachable!("Contains takes an Int")
+                    };
+                    Value::Bool((start..end).contains(&number))
+                }
+                _ => {
+                    let handle = receiver.handle().expect("a library method of an object");
+                    match self.heap.get(handle) {
+                        Object::String(text) => {
+                            let text = text.clone();
+                            self.string_method(&text, name, at, &arguments)?
+                        }
+                        Object::List { .. } => {
+                            return self.list_method(receiver, name, at, ty, arguments)
+                        }
+                        _ => unreachable!("the checker knows every method of the library"),
+                    }
+                }
+            },
+        };
+        Ok(value.into())
     }
 
     /// `.OrElse(...)`, `.OrThrow(...)` and `.MapError(...)` on a result,
@@ -169,7 +223,7 @@ impl<'a> Machine<'a> {
         at: Span,
         ty: TypeId,
         arguments: &[Value],
-    ) -> Run<Option<Value>> {
+    ) -> Run<Option<Reply>> {
         if !matches!(name, "OrElse" | "OrThrow" | "MapError") {
             return Ok(None);
         }
@@ -196,35 +250,38 @@ impl<'a> Machine<'a> {
                 items: values.clone(),
             }),
         };
-        Ok(Some(match name {
-            "OrElse" if failed => arguments[0],
-            "OrElse" => value(self),
-            // An Error that wraps the one of the result: what was being
-            // done, and why it failed, with the original as `Inner`.
-            "OrThrow" if failed => {
-                let message = self.string(arguments[0]).to_string();
-                let reason = self.text_of(error, at)?;
-                let wrapped = self.allocate(Object::Error {
-                    class: None,
-                    message: super::faults::or_throw(&message, &reason),
-                    inner: error,
-                });
-                return self.throw_value(wrapped, at);
+        Ok(Some(
+            match name {
+                "OrElse" if failed => arguments[0],
+                "OrElse" => value(self),
+                // An Error that wraps the one of the result: what was being
+                // done, and why it failed, with the original as `Inner`.
+                "OrThrow" if failed => {
+                    let message = self.string(arguments[0]).to_string();
+                    let reason = self.text_of(error, at)?;
+                    let wrapped = self.allocate(Object::Error {
+                        class: None,
+                        message: super::faults::or_throw(&message, &reason),
+                        inner: error,
+                    });
+                    return self.throw_value(wrapped, at);
+                }
+                "OrThrow" => value(self),
+                _ if failed => {
+                    let walk = Walk {
+                        method: Method::MapError,
+                        function: arguments[0],
+                        items: vec![error],
+                        next: 0,
+                        total: receiver,
+                        at,
+                    };
+                    return self.walk(Box::new(walk), None).map(Some);
+                }
+                _ => receiver,
             }
-            "OrThrow" => value(self),
-            _ if failed => {
-                let replaced = self.call_value(arguments[0], vec![error])?;
-                let Object::Tuple { ty, items } =
-                    self.heap.get(receiver.handle().expect("a result"))
-                else {
-                    unreachable!("MapError applies to a result with values")
-                };
-                let (ty, mut items) = (*ty, items.clone());
-                *items.last_mut().expect("a result has an Error") = replaced;
-                self.allocate(Object::Tuple { ty, items })
-            }
-            _ => receiver,
-        }))
+            .into(),
+        ))
     }
 
     fn number_method(
@@ -292,7 +349,7 @@ impl<'a> Machine<'a> {
     }
 
     /// The methods of `List<T>` (spec chapter 5, "Lists"). The ones that
-    /// take a function call it back with `call_value`.
+    /// take a function start a `Walk`.
     fn list_method(
         &mut self,
         list: Value,
@@ -300,7 +357,7 @@ impl<'a> Machine<'a> {
         at: Span,
         ty: TypeId,
         arguments: Vec<Value>,
-    ) -> Run<Value> {
+    ) -> Run<Reply> {
         // The methods that go over the List go over a copy, so a callback
         // that changes the List does not change what they go over. `Add`
         // goes over nothing, and copying would make each `Add` as slow as
@@ -317,47 +374,51 @@ impl<'a> Machine<'a> {
             Type::List(element) => element,
             _ => self.common.object,
         };
-        let test = |machine: &mut Self, item: Value| -> Run<bool> {
-            match arguments.first() {
-                None => Ok(true),
-                Some(&test) => Ok(matches!(
-                    machine.call_value(test, vec![item])?,
-                    Value::Bool(true)
-                )),
-            }
+        let method = match (name, arguments.is_empty()) {
+            ("Map", _) => Some(Method::Map),
+            ("Filter", _) => Some(Method::Filter),
+            ("Reduce", _) => Some(Method::Reduce),
+            ("ForEach", _) => Some(Method::ForEach),
+            // Without a function, these three test nothing.
+            ("Count", false) => Some(Method::Count),
+            ("First", false) => Some(Method::First),
+            ("FirstOrNull", false) => Some(Method::FirstOrNull),
+            _ => None,
         };
-        Ok(match name {
-            "Map" => {
-                let result = self.allocate(Object::List {
-                    ty,
-                    items: Vec::new(),
-                });
-                for item in items {
-                    let mapped = self.call_value(arguments[0], vec![item])?;
-                    self.push_item(result, mapped);
+        if let Some(method) = method {
+            let (function, total) = match method {
+                Method::Map => (
+                    arguments[0],
+                    self.allocate(Object::List {
+                        ty,
+                        items: Vec::new(),
+                    }),
+                ),
+                Method::Filter => {
+                    let ty = list_type;
+                    (
+                        arguments[0],
+                        self.allocate(Object::List {
+                            ty,
+                            items: Vec::new(),
+                        }),
+                    )
                 }
-                result
-            }
-            "Filter" => {
-                let result = self.allocate(Object::List {
-                    ty: list_type,
-                    items: Vec::new(),
-                });
-                for item in items {
-                    if test(self, item)? {
-                        self.push_item(result, item);
-                    }
-                }
-                result
-            }
-            "Reduce" => {
-                let mut total = arguments[0];
-                for item in items {
-                    self.root(total);
-                    total = self.call_value(arguments[1], vec![total, item])?;
-                }
-                total
-            }
+                Method::Reduce => (arguments[1], arguments[0]),
+                Method::Count => (arguments[0], Value::Int(0)),
+                _ => (arguments[0], Value::Null),
+            };
+            let walk = Walk {
+                method,
+                function,
+                items,
+                next: 0,
+                total,
+                at,
+            };
+            return self.walk(Box::new(walk), None);
+        }
+        let value = match name {
             "Sum" => {
                 let mut total = match self.type_of(element) {
                     Type::Float => Value::Float(0.0),
@@ -375,33 +436,12 @@ impl<'a> Machine<'a> {
                 }
                 total
             }
-            "Count" => {
-                let mut count = 0;
-                for item in items {
-                    if test(self, item)? {
-                        count += 1;
-                    }
-                }
-                Value::Int(count)
-            }
-            "First" | "FirstOrNull" => {
-                for item in items {
-                    if test(self, item)? {
-                        return Ok(item);
-                    }
-                }
-                match (name, arguments.is_empty()) {
-                    ("FirstOrNull", _) => Value::Null,
-                    (_, true) => return self.throw_fault(super::faults::first_of_empty(), at),
-                    _ => return self.throw_fault(super::faults::first_no_match(), at),
-                }
-            }
-            "ForEach" => {
-                for item in items {
-                    self.call_value(arguments[0], vec![item])?;
-                }
-                Value::Null
-            }
+            "Count" => Value::Int(items.len() as i64),
+            "First" | "FirstOrNull" => match (items.first(), name) {
+                (Some(&item), _) => item,
+                (None, "FirstOrNull") => Value::Null,
+                (None, _) => return self.throw_fault(super::faults::first_of_empty(), at),
+            },
             "Add" => {
                 let item = self.store(arguments[0], Some(element));
                 self.push_item(list, item);
@@ -417,15 +457,100 @@ impl<'a> Machine<'a> {
                 self.new_string(joined)
             }
             "Contains" => {
+                let mut found = false;
                 for item in items {
                     if self.equals(item, arguments[0], at)? {
-                        return Ok(Value::Bool(true));
+                        found = true;
+                        break;
                     }
                 }
-                Value::Bool(false)
+                Value::Bool(found)
             }
             _ => unreachable!("the checker knows every method of List"),
-        })
+        };
+        Ok(value.into())
+    }
+
+    /// One turn of a `Walk`: takes `answer`, what the function gave for
+    /// the element before, and gives the function's next call, or the
+    /// method's result when it is done. A function of the library, such as
+    /// `Console.WriteLine` passed to `ForEach`, runs here at once.
+    pub(crate) fn walk(&mut self, mut walk: Box<Walk>, mut answer: Option<Value>) -> Run<Reply> {
+        loop {
+            if let Some(answer) = answer.take() {
+                let item = walk.items[walk.next - 1];
+                let yes = matches!(answer, Value::Bool(true));
+                match walk.method {
+                    Method::Map => self.push_item(walk.total, answer),
+                    Method::Filter if yes => self.push_item(walk.total, item),
+                    Method::Reduce => walk.total = answer,
+                    Method::Count if yes => {
+                        if let Value::Int(count) = walk.total {
+                            walk.total = Value::Int(count + 1);
+                        }
+                    }
+                    Method::First | Method::FirstOrNull if yes => return Ok(item.into()),
+                    Method::MapError => {
+                        let Object::Tuple { ty, items } =
+                            self.heap.get(walk.total.handle().expect("a result"))
+                        else {
+                            unreachable!("MapError applies to a result with values")
+                        };
+                        let (ty, mut items) = (*ty, items.clone());
+                        *items.last_mut().expect("a result has an Error") = answer;
+                        return Ok(self.allocate(Object::Tuple { ty, items }).into());
+                    }
+                    _ => {}
+                }
+            }
+            let Some(&item) = walk.items.get(walk.next) else {
+                return match walk.method {
+                    Method::First => self.throw_fault(super::faults::first_no_match(), walk.at),
+                    Method::FirstOrNull | Method::ForEach => Ok(Value::Null.into()),
+                    _ => Ok(walk.total.into()),
+                };
+            };
+            walk.next += 1;
+            let arguments = match walk.method {
+                Method::Reduce => vec![walk.total, item],
+                _ => vec![item],
+            };
+            self.at = walk.at;
+            match self.callee(walk.function) {
+                Callee::Unit {
+                    unit,
+                    this,
+                    types,
+                    closure,
+                } => {
+                    return Ok(Reply::Call(Call {
+                        unit,
+                        this,
+                        arguments,
+                        types,
+                        closure,
+                        after: After::Walk(walk),
+                    }))
+                }
+                Callee::Native {
+                    owner,
+                    receiver,
+                    name,
+                    result,
+                } => {
+                    // The walk is held by Rust while the library runs:
+                    // its values go on the stack for the collector.
+                    let height = self.stack.len();
+                    let mut roots = Vec::new();
+                    walk.trace(&mut roots);
+                    self.stack.extend(roots.into_iter().map(Value::Object));
+                    self.stack.extend(arguments.iter().copied());
+                    let reply = self.native(owner, receiver, &name, walk.at, result, arguments)?;
+                    answer = Some(self.wait(reply)?);
+                    self.stack.truncate(height);
+                }
+            }
+        }
     }
 
     /// Appends to a List. A List that cannot grow is memory exhausted, a

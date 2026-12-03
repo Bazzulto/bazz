@@ -17,8 +17,22 @@
 //! program runs.
 //!
 //! The code of constructors, accessors and initial values is compiled like
-//! any function (`compiler.rs`); this file decides when each one runs, and
-//! runs it with `Machine::run_unit`.
+//! any function (`compiler.rs`); this file decides when each one runs. It
+//! does not run them itself: it gives the loop a `Call` to push (see
+//! `calls.rs`, "One loop for every call").
+//!
+//! # Building an object, step by step
+//!
+//! `new Circle(2)` runs several pieces of code in a fixed order (spec
+//! chapter 6, "The order of construction"): the base class completely
+//! first, its initial values and its constructor, and so on up; then the
+//! initial values of `Circle`'s own fields; then the body of its
+//! constructor. `plan` writes that order down as a list of `Step`s before
+//! any of it runs, and `Build` carries the list from one step's frame to
+//! the next: when a frame of an initial value returns, its result goes in
+//! its field and the next step starts (`built`). The object is the result
+//! of the last step. So a constructor that builds another object of its
+//! class, as a recursive structure does, takes frames, not Rust stack.
 
 use std::collections::HashMap;
 
@@ -28,7 +42,8 @@ use bazz_check::ParsedFile;
 use bazz_syntax::ast::{self, Item, Member, PropertyBody, StatementKind};
 use bazz_syntax::span::Span;
 
-use super::{Common, Machine, Run};
+use super::{After, Call, Common, Machine, Reply, Run};
+use crate::heap::Handle;
 use crate::object::Object;
 use crate::value::Value;
 
@@ -401,6 +416,40 @@ fn library_type(name: &str) -> Option<Type> {
     })
 }
 
+/// An object being built, between two of its steps (see the top of this
+/// file).
+pub(crate) struct Build {
+    object: Value,
+    /// The field whose initial value the running step computes.
+    field: Option<SymbolId>,
+    /// The steps still to run, the next one last.
+    steps: Vec<Step>,
+    /// What the whole build gives: the object for `new`, `null` for
+    /// `base(...)`, which is a call that gives nothing.
+    gives: Value,
+}
+
+/// One piece of code that building an object runs.
+enum Step {
+    /// The initial value of this field.
+    Initial(SymbolId),
+    /// The body of a constructor, with its arguments.
+    Body { unit: usize, arguments: Vec<Value> },
+}
+
+impl Build {
+    pub(crate) fn trace(&self, found: &mut Vec<Handle>) {
+        let arguments = self.steps.iter().flat_map(|step| match step {
+            Step::Body { arguments, .. } => arguments.as_slice(),
+            Step::Initial(_) => &[],
+        });
+        let values = [self.object, self.gives]
+            .into_iter()
+            .chain(arguments.copied());
+        found.extend(values.filter_map(Value::handle));
+    }
+}
+
 impl<'a> Machine<'a> {
     /// The class of an object, when the value is one.
     pub(crate) fn class_of(&self, value: Value) -> Option<SymbolId> {
@@ -430,59 +479,80 @@ impl<'a> Machine<'a> {
         ty: TypeId,
         constructor: Option<usize>,
         arguments: Vec<Value>,
-    ) -> Run<Value> {
-        let object = self.blank_object(class, ty)?;
-        self.run_constructor(class, constructor, object, arguments)?;
-        Ok(object)
+    ) -> Reply {
+        let object = self.blank_object(class, ty);
+        let mut steps = Vec::new();
+        self.plan(class, constructor, arguments, &mut steps);
+        self.next_step(Build {
+            object,
+            field: None,
+            steps,
+            gives: object,
+        })
     }
 
     /// A new object of `class` whose slots are all unset: construction
-    /// fills them (`run_constructor`).
-    pub(crate) fn blank_object(&mut self, class: SymbolId, ty: TypeId) -> Run<Value> {
+    /// fills them.
+    pub(crate) fn blank_object(&mut self, class: SymbolId, ty: TypeId) -> Value {
         let slots = self.index.classes[&class].slots.len();
-        Ok(self.allocate(Object::Instance {
+        self.allocate(Object::Instance {
             class,
             ty,
             fields: vec![Value::Unset; slots],
-        }))
+        })
     }
 
-    /// Gives the fields `class` declares itself their initial values, in
-    /// source order.
-    pub(crate) fn initialize_fields(&mut self, class: SymbolId, object: Value) -> Run<()> {
-        let Some(data) = self.index.classes.get(&class) else {
-            return Ok(());
-        };
-        let (file, members) = (data.file, &data.ast.members);
-        for member in members {
-            if let Member::Field(field) = member {
-                if let (false, Some(_)) = (field.is_static, &field.value) {
-                    let symbol = self.program.resolutions[&(file, field.name)];
-                    let unit = self.code.values[&symbol];
-                    let value = self.run_unit(unit, Some(object), Vec::new(), Vec::new(), None)?;
-                    self.set_field(object, symbol, value);
-                }
-            }
-        }
-        Ok(())
-    }
-
-    /// Runs constructor number `constructor` of `class` on `object`. The
-    /// order is spec chapter 6, "The
-    /// order of construction": the base class completely first (its own
-    /// initial values and constructor, and so on up), then the initial
-    /// values of `class`'s fields, then the body of its constructor. When
-    /// the body calls `base(...)`, that call runs the first part, and the
-    /// initial values come right after it (`invoke`).
-    pub(crate) fn run_constructor(
+    /// `base(arguments)` in a constructor of a class derived from `class`:
+    /// the base is built completely, then the fields of the class whose
+    /// constructor called it get their initial values (spec chapter 6).
+    pub(crate) fn base_call(
         &mut self,
         class: SymbolId,
         constructor: Option<usize>,
-        object: Value,
+        this: Value,
         arguments: Vec<Value>,
-    ) -> Run<()> {
+    ) -> Reply {
+        // The steps are a stack: what runs last goes on first.
+        let mut steps = Vec::new();
+        if let Some(derived) = self.frame().class {
+            self.initial_values(derived, &mut steps);
+        }
+        if self.index.classes.contains_key(&class) {
+            self.plan(class, constructor, arguments, &mut steps);
+        } else {
+            // `base(message)` of a class derived from `Error` or one of its
+            // built-in classes: the Error part gets its message.
+            let message = self.string(arguments[0]).to_string();
+            let error = self.allocate(Object::Error {
+                class: None,
+                message,
+                inner: Value::Null,
+            });
+            self.set_field(this, self.program.error_class(), error);
+        }
+        self.next_step(Build {
+            object: this,
+            field: None,
+            steps,
+            gives: Value::Null,
+        })
+    }
+
+    /// Writes down the steps that constructor number `constructor` of
+    /// `class` runs, in the order of spec chapter 6, "The order of
+    /// construction": the base class completely first (its own initial
+    /// values and constructor, and so on up), then the initial values of
+    /// `class`'s fields, then the body of its constructor. When the body
+    /// calls `base(...)`, that call does the first two (`base_call`).
+    /// `steps` is a stack: the step to run first goes on last.
+    fn plan(
+        &self,
+        class: SymbolId,
+        constructor: Option<usize>,
+        arguments: Vec<Value>,
+        steps: &mut Vec<Step>,
+    ) {
         let data = &self.index.classes[&class];
-        let base = self.program.class_info(class).and_then(|info| info.base);
         let chosen = match constructor {
             Some(position) => data.constructors.get(position).map(|_| position),
             // An object initializer, or a base constructor that runs by
@@ -492,20 +562,62 @@ impl<'a> Machine<'a> {
                 .iter()
                 .position(|constructor| constructor.parameters.is_empty()),
         };
-        let calls_base =
-            chosen.is_some_and(|position| calls_base(&data.constructors[position].body));
-        if !calls_base {
-            if let Some(base) = base.filter(|base| self.index.classes.contains_key(base)) {
-                self.run_constructor(base, None, object, Vec::new())?;
-            }
-            self.initialize_fields(class, object)?;
+        if let Some(position) = chosen {
+            let unit = self.code.constructors[&(class, position)];
+            steps.push(Step::Body { unit, arguments });
         }
-        let Some(position) = chosen else {
-            return Ok(());
+        if chosen.is_some_and(|position| calls_base(&data.constructors[position].body)) {
+            return;
+        }
+        self.initial_values(class, steps);
+        let base = self.program.class_info(class).and_then(|info| info.base);
+        if let Some(base) = base.filter(|base| self.index.classes.contains_key(base)) {
+            self.plan(base, None, Vec::new(), steps);
+        }
+    }
+
+    /// The steps that give the fields `class` declares itself their
+    /// initial values, in source order (the first one runs first, so it
+    /// goes on the stack of steps last).
+    fn initial_values(&self, class: SymbolId, steps: &mut Vec<Step>) {
+        let Some(data) = self.index.classes.get(&class) else {
+            return;
         };
-        let unit = self.code.constructors[&(class, position)];
-        self.run_unit(unit, Some(object), arguments, Vec::new(), None)?;
-        Ok(())
+        let file = data.file;
+        let fields = data
+            .ast
+            .members
+            .iter()
+            .rev()
+            .filter_map(|member| match member {
+                Member::Field(field) if !field.is_static && field.value.is_some() => {
+                    Some(Step::Initial(self.program.resolutions[&(file, field.name)]))
+                }
+                _ => None,
+            });
+        steps.extend(fields);
+    }
+
+    /// The next step of a build: its frame to push, or, when no step is
+    /// left, what the build gives.
+    fn next_step(&self, mut build: Build) -> Reply {
+        let this = Some(build.object);
+        let (unit, arguments, field) = match build.steps.pop() {
+            None => return Reply::Value(build.gives),
+            Some(Step::Initial(field)) => (self.code.values[&field], Vec::new(), Some(field)),
+            Some(Step::Body { unit, arguments }) => (unit, arguments, None),
+        };
+        build.field = field;
+        Call::of(unit, this, arguments, After::Build(Box::new(build)))
+    }
+
+    /// A step of a build returned `value`: an initial value goes in its
+    /// field, then the next step runs.
+    pub(crate) fn built(&mut self, build: Build, value: Value) -> Reply {
+        if let Some(field) = build.field {
+            self.set_field(build.object, field, value);
+        }
+        self.next_step(build)
     }
 
     /// Where the arguments of constructor `constructor` of `class` that a
@@ -581,7 +693,7 @@ impl<'a> Machine<'a> {
         let Some(&unit) = self.code.values.get(&field) else {
             return Ok(Value::Null);
         };
-        let value = self.run_unit(unit, None, Vec::new(), Vec::new(), None)?;
+        let value = self.run_unit(unit, None, Vec::new())?;
         self.statics.insert(field, value);
         Ok(value)
     }
@@ -594,7 +706,7 @@ impl<'a> Machine<'a> {
         // A constant declared in a block is a variable of that block, and
         // the compiler makes it one: only the others come here.
         let unit = self.code.values[&constant];
-        let value = self.run_unit(unit, None, Vec::new(), Vec::new(), None)?;
+        let value = self.run_unit(unit, None, Vec::new())?;
         self.statics.insert(constant, value);
         Ok(value)
     }
@@ -602,31 +714,36 @@ impl<'a> Machine<'a> {
     // ----- Members by symbol -----
 
     /// `receiver.member`, for a member the checker resolved: a field, a
-    /// property, or a method taken as a value.
-    pub(crate) fn read_member(&mut self, receiver: Value, member: SymbolId) -> Run<Value> {
-        match self.program.symbol(member).kind {
-            SymbolKind::Field if self.is_static(member) => self.static_field(member),
-            SymbolKind::Field => self.field(receiver, member),
+    /// property (whose `get` runs in the loop), or a method taken as a
+    /// value.
+    pub(crate) fn read_member(&mut self, receiver: Value, member: SymbolId) -> Run<Reply> {
+        let value = match self.program.symbol(member).kind {
+            SymbolKind::Field if self.is_static(member) => self.static_field(member)?,
+            SymbolKind::Field => self.field(receiver, member)?,
             SymbolKind::Property => {
                 let member = self.dispatch(receiver, member);
-                self.get_property(Some(receiver), member)
+                return self.get_property(Some(receiver), member);
             }
-            SymbolKind::Method => Ok(self.allocate(Object::Bound {
+            SymbolKind::Method => self.allocate(Object::Bound {
                 receiver,
                 method: member,
-            })),
-            SymbolKind::Const => self.constant(member),
-            SymbolKind::EnumValue => Ok(Value::Enum(member)),
+            }),
+            SymbolKind::Const => self.constant(member)?,
+            SymbolKind::EnumValue => Value::Enum(member),
             _ => unreachable!("a member of an object"),
-        }
+        };
+        Ok(value.into())
     }
 
+    /// `receiver.member = value`: a field, or a property, whose `set` runs
+    /// in the loop. The reply's value means nothing: an assignment gives
+    /// nothing.
     pub(crate) fn write_member(
         &mut self,
         receiver: Option<Value>,
         member: SymbolId,
         value: Value,
-    ) -> Run<()> {
+    ) -> Reply {
         // The member's type as the object sees it: `T` in a `Box<Float>`
         // is a Float, so an Int stored there becomes one.
         let declared = self.program.symbol_types.get(&member).copied();
@@ -641,7 +758,7 @@ impl<'a> Machine<'a> {
         match self.program.symbol(member).kind {
             SymbolKind::Field => {
                 self.set_field(receiver.expect("an instance field"), member, value);
-                Ok(())
+                Value::Null.into()
             }
             SymbolKind::Property => {
                 let member = match receiver {
@@ -656,10 +773,10 @@ impl<'a> Machine<'a> {
 
     // ----- Properties and indexers -----
 
-    pub(crate) fn get_property(&mut self, this: Option<Value>, property: SymbolId) -> Run<Value> {
+    pub(crate) fn get_property(&mut self, this: Option<Value>, property: SymbolId) -> Run<Reply> {
         match self.code.getters.get(&property) {
-            Some(&unit) => self.run_unit(unit, this, Vec::new(), Vec::new(), None),
-            None => self.auto_property(this, property),
+            Some(&unit) => Ok(Call::of(unit, this, Vec::new(), After::Give)),
+            None => self.auto_property(this, property).map(Reply::Value),
         }
     }
 
@@ -675,7 +792,7 @@ impl<'a> Machine<'a> {
         this: Option<Value>,
         property: SymbolId,
         value: Value,
-    ) -> Run<()> {
+    ) -> Reply {
         // An auto property, `{ get; set; }`, or `{ get; }` set by its
         // constructor: the value goes in its slot.
         let Some(&unit) = self.code.setters.get(&property) else {
@@ -685,27 +802,25 @@ impl<'a> Machine<'a> {
                     self.statics.insert(property, value);
                 }
             }
-            return Ok(());
+            return Value::Null.into();
         };
-        self.run_unit(unit, this, vec![value], Vec::new(), None)?;
-        Ok(())
+        Call::of(unit, this, vec![value], After::Nothing)
     }
 
     /// `object[index]` on an object whose class declares an indexer.
-    pub(crate) fn get_indexer(&mut self, object: Value, index: Value) -> Run<Value> {
+    pub(crate) fn get_indexer(&mut self, object: Value, index: Value) -> Reply {
         let class = self.class_of(object).expect("an object with an indexer");
         let indexer = self.find_member(class, "this").expect("an indexer");
         let unit = self.code.getters[&indexer];
-        self.run_unit(unit, Some(object), vec![index], Vec::new(), None)
+        Call::of(unit, Some(object), vec![index], After::Give)
     }
 
-    pub(crate) fn set_indexer(&mut self, object: Value, index: Value, value: Value) -> Run<()> {
+    pub(crate) fn set_indexer(&mut self, object: Value, index: Value, value: Value) -> Reply {
         let class = self.class_of(object).expect("an object with an indexer");
         let indexer = self.find_member(class, "this").expect("an indexer");
         let value = self.store(value, self.program.symbol_types.get(&indexer).copied());
         let unit = self.code.setters[&indexer];
-        self.run_unit(unit, Some(object), vec![index, value], Vec::new(), None)?;
-        Ok(())
+        Call::of(unit, Some(object), vec![index, value], After::Nothing)
     }
 
     // ----- Enums -----
@@ -721,7 +836,7 @@ impl<'a> Machine<'a> {
         let mut next = 0;
         for id in values {
             let number = match self.code.values.get(&id) {
-                Some(&unit) => match self.run_unit(unit, None, Vec::new(), Vec::new(), None)? {
+                Some(&unit) => match self.run_unit(unit, None, Vec::new())? {
                     Value::Int(number) => number,
                     _ => next,
                 },

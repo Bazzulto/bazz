@@ -23,16 +23,19 @@
 //! the frame jumps to the handler's code. If not, the frame is finished
 //! (its deferred calls run) and the same question is asked of the caller.
 //! An entry frame that the exception leaves hands it back to the Rust code
-//! that called it, which passes it on with `?`.
+//! that called it, which passes it on with `?`. Unwinding drops what a
+//! frame's `After` was waiting to do: an object half built, a `Map` half
+//! done.
 
 use std::rc::Rc;
 
 use bazz_check::types::{Number, Type};
+use bazz_syntax::ast::BinaryOperator;
 
 use super::bytecode::{CallInfo, CallTarget, Capture, Op, Piece};
-use super::calls::{Callee, Prepared, Target};
+use super::calls::{Prepared, Target};
 use super::exceptions::Exception;
-use super::{Handler, Machine, Run, Stop, Thrown};
+use super::{After, Call, Handler, Machine, Reply, Run, Stop, Thrown};
 use crate::object::Object;
 use crate::value::Value;
 
@@ -68,17 +71,31 @@ impl<'a> Machine<'a> {
         }
     }
 
-    /// Ends the running frame. Its result goes on its caller's stack, or,
-    /// for an entry frame, back to the Rust code waiting for it. A deferred
-    /// call that throws turns the return into unwinding.
+    /// Ends the running frame, and does what its `After` says with the
+    /// result (`calls.rs`, `resume`). What the call gives in the end goes
+    /// on its caller's stack, or, for an entry frame, back to the Rust code
+    /// waiting for it. A deferred call that throws, or a next step that
+    /// does, turns the return into unwinding.
     fn leave(&mut self, outcome: Result<Value, Box<Thrown>>) -> Option<Run<Value>> {
-        match self.finish(outcome) {
-            (outcome, true) => Some(outcome.map_err(Stop::Throw)),
-            (Ok(value), false) => {
+        let (outcome, frame) = self.finish(outcome);
+        // A plain call's return first: most returns are one.
+        if let (Ok(value), After::Give, false) = (&outcome, &frame.after, frame.entry) {
+            self.stack.push(*value);
+            return None;
+        }
+        let (entry, height) = (frame.entry, frame.return_height);
+        let outcome = outcome
+            .map_err(Stop::Throw)
+            .and_then(|value| self.resume(frame.after, value, entry, height));
+        match (outcome, entry) {
+            (Ok(None), _) => None,
+            (Ok(Some(value)), true) => Some(Ok(value)),
+            (Ok(Some(value)), false) => {
                 self.stack.push(value);
                 None
             }
-            (Err(thrown), false) => self.unwind(thrown),
+            (Err(stop), true) => Some(Err(stop)),
+            (Err(Stop::Throw(thrown)), false) => self.unwind(thrown),
         }
     }
 
@@ -96,11 +113,11 @@ impl<'a> Machine<'a> {
                 self.frame_mut().pc = handler.target;
                 return None;
             }
-            let (outcome, entry) = self.finish(Err(thrown));
+            let (outcome, frame) = self.finish(Err(thrown));
             let Err(next) = outcome else {
                 unreachable!("a frame left by an exception ends with an exception")
             };
-            if entry {
+            if frame.entry {
                 return Some(Err(Stop::Throw(next)));
             }
             thrown = next;
@@ -113,6 +130,28 @@ impl<'a> Machine<'a> {
     fn replace(&mut self, from: usize, value: Value) {
         self.stack.truncate(from);
         self.stack.push(value);
+    }
+
+    /// `replace`, for an instruction whose Rust code may give Bazz code to
+    /// run: then its frame is pushed, and what the call gives lands at
+    /// `from` when it returns. The operands are already in the `Call`.
+    fn answer(&mut self, from: usize, reply: Reply) {
+        match reply {
+            Reply::Value(value) => self.replace(from, value),
+            Reply::Call(call) => {
+                self.stack.truncate(from);
+                self.enter(call, false, from);
+            }
+        }
+    }
+
+    /// `answer`, for an assignment, which leaves nothing on the stack: a
+    /// `set` that runs is `After::Nothing`.
+    fn answer_nothing(&mut self, from: usize, reply: Reply) {
+        self.stack.truncate(from);
+        if let Reply::Call(call) = reply {
+            self.enter(call, false, from);
+        }
     }
 
     fn top(&self) -> Value {
@@ -202,30 +241,30 @@ impl<'a> Machine<'a> {
                 self.replace(height, value);
             }
             &Op::StaticProperty(symbol) => {
-                let value = self.get_property(None, symbol)?;
-                self.replace(height, value);
+                let reply = self.get_property(None, symbol)?;
+                self.answer(height, reply);
             }
             &Op::ReadMember(symbol) => {
-                let value = self.read_member(self.top(), symbol)?;
-                self.replace(height - 1, value);
+                let reply = self.read_member(self.top(), symbol)?;
+                self.answer(height - 1, reply);
             }
             Op::Member(info) => {
-                let value = self.member(self.top(), info)?;
-                self.replace(height - 1, value);
+                let reply = self.member(self.top(), info)?;
+                self.answer(height - 1, reply);
             }
             Op::BaseMember(info) => {
-                let value = self.base_member(info)?;
-                self.replace(height, value);
+                let reply = self.base_member(info)?;
+                self.answer(height, reply);
             }
             Op::StaticMember(info, owner) => {
-                let value = self.static_member(info, *owner)?;
-                self.replace(height, value);
+                let reply = self.static_member(info, *owner)?;
+                self.answer(height, reply);
             }
             &Op::WriteMember { member, receiver } => {
                 let from = height - 1 - usize::from(receiver);
                 let object = receiver.then(|| self.stack[from]);
-                self.write_member(object, member, self.top())?;
-                self.stack.truncate(from);
+                let reply = self.write_member(object, member, self.top());
+                self.answer_nothing(from, reply);
             }
             Op::AnonymousField(name) => {
                 let value = self
@@ -240,13 +279,13 @@ impl<'a> Machine<'a> {
             }
             &Op::Index(span) => {
                 let (object, index) = (self.stack[height - 2], self.top());
-                let value = self.index_value(object, index, span)?;
-                self.replace(height - 2, value);
+                let reply = self.index_value(object, index, span)?;
+                self.answer(height - 2, reply);
             }
             &Op::SetIndex(span) => {
                 let (object, index) = (self.stack[height - 3], self.stack[height - 2]);
-                self.set_index(object, index, self.top(), span)?;
-                self.stack.truncate(height - 3);
+                let reply = self.set_index(object, index, self.top(), span)?;
+                self.answer_nothing(height - 3, reply);
             }
 
             // ----- Operators -----
@@ -260,11 +299,27 @@ impl<'a> Machine<'a> {
             },
             &Op::Binary(operator, span) => {
                 let (left, right) = (self.stack[height - 2], self.top());
+                let negate = match operator {
+                    BinaryOperator::Equal => Some(false),
+                    BinaryOperator::NotEqual => Some(true),
+                    _ => None,
+                };
+                if let Some(call) = negate.and_then(|negate| self.equals_call(left, right, negate))
+                {
+                    self.at = span;
+                    self.answer(height - 2, call);
+                    return Ok(Next::Go);
+                }
                 let value = self.binary_values(operator, left, right, span)?;
                 self.replace(height - 2, value);
             }
             &Op::Equals(span) => {
                 let (value, pattern) = (self.stack[height - 2], self.top());
+                if let Some(call) = self.equals_call(value, pattern, false) {
+                    self.at = span;
+                    self.answer(height - 2, call);
+                    return Ok(Next::Go);
+                }
                 let equal = self.equals(value, pattern, span)?;
                 self.replace(height - 2, Value::Bool(equal));
             }
@@ -281,7 +336,20 @@ impl<'a> Machine<'a> {
             // ----- Making values -----
             &Op::ToText(span) => {
                 let value = self.top();
-                if !matches!(self.heap_object(value), Some(Object::String(_))) {
+                // An override of `ToString`, as in `"{node}"`, runs in the
+                // loop: a `ToString` that shows the next node recurses
+                // like any method.
+                let method = self
+                    .class_of(value)
+                    .and_then(|class| self.user_method(class, "ToString", 0));
+                if let Some(method) = method {
+                    self.at = span;
+                    let unit = self.function_unit(method);
+                    self.answer(
+                        height - 1,
+                        Call::of(unit, Some(value), Vec::new(), After::Give),
+                    );
+                } else if !matches!(self.heap_object(value), Some(Object::String(_))) {
                     let text = self.text_of(value, span)?;
                     let text = self.new_string(text);
                     self.replace(height - 1, text);
@@ -345,16 +413,16 @@ impl<'a> Machine<'a> {
             Op::New(info) => {
                 let from = height - info.arguments;
                 let values = self.stack[from..].to_vec();
-                let object = self.new_object(info, values)?;
-                self.replace(from, object);
+                let reply = self.new_object(info, values);
+                self.answer(from, reply);
             }
             &Op::Initializer(ty) => {
                 let written = self.concrete(ty);
                 let Type::Class { symbol, .. } = self.type_of(written) else {
                     unreachable!("an initializer makes an object of a class or struct")
                 };
-                let object = self.construct(symbol, written, None, Vec::new())?;
-                self.replace(height, object);
+                let reply = self.construct(symbol, written, None, Vec::new());
+                self.answer(height, reply);
             }
 
             // ----- Jumps -----
@@ -603,57 +671,50 @@ impl<'a> Machine<'a> {
         self.begin(prepared, start)
     }
 
-    /// Runs a prepared call made by an instruction. Bazz code gets a frame
-    /// of its own in this same loop; the library and `base(...)` run in
-    /// Rust, and their result is pushed at `start`.
+    /// Runs a prepared call made by an instruction: Bazz code gets a frame
+    /// of its own in this same loop; the library runs in Rust, and its
+    /// result, or the first call of a `Walk`, lands at `start`.
     fn begin(&mut self, prepared: Prepared, start: usize) -> Run<Next> {
-        let Prepared {
-            target,
-            arguments,
-            site,
-        } = prepared;
-        let callee = match target {
-            Target::Function {
-                symbol,
-                this,
-                types,
-            } => Callee::Unit {
+        // A call of a function of the program first: most calls are one.
+        if let Target::Function {
+            symbol,
+            this,
+            types,
+        } = prepared.target
+        {
+            self.at = prepared.site;
+            let call = Call {
                 unit: self.function_unit(symbol),
                 this,
+                arguments: prepared.arguments,
                 types,
                 closure: None,
-            },
-            Target::Value(callee) => self.callee(callee),
-            target => {
-                let value = self.invoke(Prepared {
-                    target,
-                    arguments,
-                    site,
-                })?;
-                self.replace(start, value);
-                return Ok(Next::Go);
-            }
-        };
-        self.at = site;
-        match callee {
-            Callee::Unit {
-                unit,
-                this,
-                types,
-                closure,
-            } => self.enter(unit, this, arguments, types, closure, false, start),
-            Callee::Native {
-                owner,
-                receiver,
-                name,
-                result,
-            } => {
-                let roots = arguments.iter().chain(&receiver).copied();
-                self.stack.extend(roots.collect::<Vec<_>>());
-                let value = self.native(owner, receiver, &name, site, result, arguments)?;
-                self.replace(start, value);
-            }
+                after: After::Give,
+            };
+            self.enter(call, false, start);
+            return Ok(Next::Go);
         }
+        let reply = self.reply_of(prepared)?;
+        self.answer(start, reply);
         Ok(Next::Go)
+    }
+
+    /// The call of an override of `Equals` that `left == right` runs, if
+    /// there is one: `left` is an object of a class that overrides it and
+    /// `right` is an object (spec chapter 3, "Equality"). `negate` for
+    /// `!=`.
+    fn equals_call(&self, left: Value, right: Value, negate: bool) -> Option<Reply> {
+        let (Value::Object(_), Value::Object(_)) = (left, right) else {
+            return None;
+        };
+        let class = self.class_of(left)?;
+        let method = self.user_method(class, "Equals", 1)?;
+        let unit = self.function_unit(method);
+        Some(Call::of(
+            unit,
+            Some(left),
+            vec![right],
+            After::Truth { negate },
+        ))
     }
 }

@@ -112,7 +112,7 @@ impl<'a> Machine<'a> {
                 let (class, ty, fields) = (*class, *ty, fields.clone());
                 if let Some(method) = self.user_method(class, "ToString", 0) {
                     self.at = at;
-                    let text = self.call_function(method, Some(value), Vec::new(), Vec::new())?;
+                    let text = self.call_function(method, Some(value), Vec::new())?;
                     return Ok(self.string(text).to_string());
                 }
                 // An object of a class derived from `Error` shows as an
@@ -240,8 +240,7 @@ impl<'a> Machine<'a> {
         if let Object::Instance { class, .. } = self.heap.get(a) {
             if let Some(method) = self.user_method(*class, "Equals", 1) {
                 self.at = at;
-                let result =
-                    self.call_function(method, Some(left), vec![Value::Object(b)], Vec::new())?;
+                let result = self.call_function(method, Some(left), vec![Value::Object(b)])?;
                 return Ok(matches!(result, Value::Bool(true)));
             }
         }
@@ -276,7 +275,9 @@ impl<'a> Machine<'a> {
     }
 
     /// `HashCode()`: equal values give equal numbers. A class instance
-    /// hashes its identity, the number of its slot on the heap.
+    /// hashes its identity, the number of its slot on the heap, which is
+    /// why spec chapter 13 leaves the number itself unspecified: it
+    /// depends on what the heap held before.
     pub(crate) fn hash_code(&mut self, value: Value, at: Span) -> Run<i64> {
         // FNV-1a over the text `show` gives: equal values show the same.
         let hash_text = |text: &str| {
@@ -290,9 +291,7 @@ impl<'a> Machine<'a> {
         if let Some(class) = self.class_of(value) {
             if let Some(method) = self.user_method(class, "HashCode", 0) {
                 self.at = at;
-                if let Value::Int(hash) =
-                    self.call_function(method, Some(value), Vec::new(), Vec::new())?
-                {
+                if let Value::Int(hash) = self.call_function(method, Some(value), Vec::new())? {
                     return Ok(hash);
                 }
             }
