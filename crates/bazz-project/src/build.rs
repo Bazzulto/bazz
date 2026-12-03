@@ -4,7 +4,7 @@
 //! Entry point: `load`. It reads the file you name, then each project
 //! file it lists or references, checks what the paths lead to, and gives
 //! back a `Build`: every project, ordered so that each one comes after the
-//! projects it references. The rules are spec chapter 19, "References"
+//! projects it references. The rules are spec chapter 21, "References"
 //! and "Build order".
 //!
 //! The projects and their references form a graph: a box per project, an

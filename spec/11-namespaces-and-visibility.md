@@ -64,7 +64,7 @@ What you import is a namespace, never a file. You can move a class to
 another file of the same namespace and nobody who uses it notices.
 
 A namespace belongs to one project: two projects of one build cannot
-declare the same namespace ([chapter 19](19-projects-and-solutions.md#visibility-across-projects)).
+declare the same namespace ([chapter 21](21-projects-and-solutions.md#visibility-across-projects)).
 
 A file with no `namespace` line belongs to the **global namespace**. As in
 C#, every file sees the global namespace without an import: its public
@@ -121,7 +121,7 @@ instead: `Shapes`, `MyApp.Geometry`.
 
 The program starts in `main.bazz`. Its top-level statements run from top
 to bottom. In a project, only an exe has one, at the root of its sources
-([chapter 19](19-projects-and-solutions.md#exe-and-library)). It belongs to the global namespace, so it has no `namespace`
+([chapter 21](21-projects-and-solutions.md#exe-and-library)). It belongs to the global namespace, so it has no `namespace`
 line: one there is error E0026, as in C#, where top-level statements cannot
 sit in a namespace:
 
@@ -373,7 +373,7 @@ The rules that follow from this:
 - Across projects, only `public` crosses: a project sees the public
   declarations and members of the libraries it references, and nothing
   internal of them
-  ([chapter 19](19-projects-and-solutions.md#visibility-across-projects)).
+  ([chapter 21](21-projects-and-solutions.md#visibility-across-projects)).
 
 Using a name that exists but is not visible here is error E0021. The
 message says why: "`count` is internal to MyApp.Store", "`items` is

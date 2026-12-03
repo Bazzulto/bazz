@@ -7,7 +7,7 @@
 //! has (E0102), a value of the wrong type or shape (E0103). Reading the
 //! TOML itself is `toml.rs`; what the paths in it lead to is `build.rs`.
 //!
-//! The keys and their defaults are spec chapter 19, "The project file" and
+//! The keys and their defaults are spec chapter 21, "The project file" and
 //! "The solution file". Each mistake points at the key or value in the
 //! file, so the message can show the line.
 

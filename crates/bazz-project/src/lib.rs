@@ -5,7 +5,7 @@
 //! `App.bazzproj`, that says what the folder makes: an exe you run, or a
 //! library other projects use. A **solution**, `Shapes.bazzsln`, lists
 //! projects that are built together. Both are TOML. The rules are spec
-//! chapter 19; docs/07-projects.md explains this crate.
+//! chapter 21; docs/08-projects.md explains this crate.
 //!
 //! # Modules, in the order a build goes through them
 //!

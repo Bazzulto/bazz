@@ -9,7 +9,7 @@
 //! A project is checked together with the projects it references,
 //! directly or not (`Build::with_references`): they are one program for
 //! the checker, the files of each with their own paths. Two rules keep `internal` inside a
-//! project (spec chapter 19, "Visibility across projects"), and they are
+//! project (spec chapter 21, "Visibility across projects"), and they are
 //! checked here, on the parsed files, so the checker itself needs to know
 //! nothing about projects:
 //!

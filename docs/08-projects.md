@@ -5,7 +5,7 @@ one is about the step before: finding the program. With one folder,
 that is easy: every `.bazz` file in it. With a **solution** of several
 **projects**, `bazz` first has to read their files, follow their
 references, and decide what to check together and in which order. The
-crate `bazz-project` does that; the rules are [spec chapter 19](../spec/19-projects-and-solutions.md).
+crate `bazz-project` does that; the rules are [spec chapter 21](../spec/21-projects-and-solutions.md).
 
 ```mermaid
 flowchart LR

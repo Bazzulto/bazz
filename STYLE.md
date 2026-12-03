@@ -256,20 +256,20 @@ checks them, so the compiler and the spec agree from the first day.
 | E0084 | a `switch` with a type pattern that does not match every value: no `_` or arm for the subject's own type, or no `null` arm for a nullable subject | [5](spec/05-statements-and-expressions.md) |
 | E0085 | the variable a pattern binds, read where its `is` test may be false | [5](spec/05-statements-and-expressions.md) |
 | E0086 | a type pattern with `?`, such as `Circle? c` | [5](spec/05-statements-and-expressions.md) |
-| E0100 | a project or solution file is not TOML: a string not closed, a line with no `=`, a key written twice | [19](spec/19-projects-and-solutions.md) |
-| E0101 | a project or solution file leaves out a required key | [19](spec/19-projects-and-solutions.md) |
-| E0102 | a key or a table that a project or solution file does not have | [19](spec/19-projects-and-solutions.md) |
-| E0103 | a value of the wrong type or shape in a project or solution file: a number for a string, a `kind` other than `exe` and `library`, a version that is not `MAJOR.MINOR.PATCH`, a name that is not one | [19](spec/19-projects-and-solutions.md) |
-| E0104 | a path in a project or solution file that leads to nothing: a project, a reference, `sources`, an entry of `exclude` | [19](spec/19-projects-and-solutions.md) |
-| E0105 | projects reference each other in a cycle | [19](spec/19-projects-and-solutions.md) |
-| E0106 | two projects of one build have the same name | [19](spec/19-projects-and-solutions.md) |
-| E0107 | a reference to an exe project | [19](spec/19-projects-and-solutions.md) |
-| E0108 | `startup` names no exe of the solution, or `bazz run` on a solution with several exes and no `startup` | [19](spec/19-projects-and-solutions.md) |
-| E0109 | an exe project with no `main.bazz` | [19](spec/19-projects-and-solutions.md) |
-| E0110 | a library project with a `main.bazz` | [19](spec/19-projects-and-solutions.md) |
-| E0111 | a reference to a project the solution does not list | [19](spec/19-projects-and-solutions.md) |
-| E0112 | a namespace declared by two projects of one build | [19](spec/19-projects-and-solutions.md) |
-| E0113 | a file of a library project with no `namespace` line | [19](spec/19-projects-and-solutions.md) |
+| E0100 | a project or solution file is not TOML: a string not closed, a line with no `=`, a key written twice | [21](spec/21-projects-and-solutions.md) |
+| E0101 | a project or solution file leaves out a required key | [21](spec/21-projects-and-solutions.md) |
+| E0102 | a key or a table that a project or solution file does not have | [21](spec/21-projects-and-solutions.md) |
+| E0103 | a value of the wrong type or shape in a project or solution file: a number for a string, a `kind` other than `exe` and `library`, a version that is not `MAJOR.MINOR.PATCH`, a name that is not one | [21](spec/21-projects-and-solutions.md) |
+| E0104 | a path in a project or solution file that leads to nothing: a project, a reference, `sources`, an entry of `exclude` | [21](spec/21-projects-and-solutions.md) |
+| E0105 | projects reference each other in a cycle | [21](spec/21-projects-and-solutions.md) |
+| E0106 | two projects of one build have the same name | [21](spec/21-projects-and-solutions.md) |
+| E0107 | a reference to an exe project | [21](spec/21-projects-and-solutions.md) |
+| E0108 | `startup` names no exe of the solution, or `bazz run` on a solution with several exes and no `startup` | [21](spec/21-projects-and-solutions.md) |
+| E0109 | an exe project with no `main.bazz` | [21](spec/21-projects-and-solutions.md) |
+| E0110 | a library project with a `main.bazz` | [21](spec/21-projects-and-solutions.md) |
+| E0111 | a reference to a project the solution does not list | [21](spec/21-projects-and-solutions.md) |
+| E0112 | a namespace declared by two projects of one build | [21](spec/21-projects-and-solutions.md) |
+| E0113 | a file of a library project with no `namespace` line | [21](spec/21-projects-and-solutions.md) |
 | W0001 | a file's namespace does not match its folder | [11](spec/11-namespaces-and-visibility.md) |
 | W0002 | an import is never used | [11](spec/11-namespaces-and-visibility.md) |
 | W0003 | `internal` on a top-level declaration, where it is already the default | [11](spec/11-namespaces-and-visibility.md) |

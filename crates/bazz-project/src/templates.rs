@@ -100,7 +100,7 @@ pub fn console_project(name: &str) -> String {
         "\
 # {name}: a program you run with `bazz run`.
 # Its code is every .bazz file in this folder; it starts in main.bazz.
-# The keys are explained in the Bazz spec, chapter 19.
+# The keys are explained in the Bazz spec, chapter 21.
 name = \"{name}\"
 version = \"0.1.0\"
 kind = \"exe\"
@@ -124,7 +124,7 @@ pub fn library_project(name: &str) -> String {
         "\
 # {name}: a library, code that other projects use.
 # A project uses it by naming this file in its `references`.
-# The keys are explained in the Bazz spec, chapter 19.
+# The keys are explained in the Bazz spec, chapter 21.
 name = \"{name}\"
 version = \"0.1.0\"
 kind = \"library\"

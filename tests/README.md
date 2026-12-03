@@ -153,7 +153,7 @@ and these expected files, all optional:
 A missing file means "prints nothing". A command with an expected stderr
 must fail; one without must succeed.
 
-- `shapes` is the sample of spec chapter 19: an exe that uses a library's
+- `shapes` is the sample of spec chapter 21: an exe that uses a library's
   public class and function, while the library keeps a constant and a
   function internal. It checks clean and runs.
 - `internal-access` calls the library's internal `Square` from the exe:

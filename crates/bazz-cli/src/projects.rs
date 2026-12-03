@@ -4,7 +4,7 @@
 //!
 //! Entry points: `applies`, which tells `main` whether a `check` or `run`
 //! is about a project; `check_or_run`, `new` and `sln`. The work is done by
-//! the crate `bazz-project` (spec chapter 19, docs/07-projects.md); this
+//! the crate `bazz-project` (spec chapter 21, docs/08-projects.md); this
 //! module only reads the command line and prints.
 
 use std::path::{Path, PathBuf};

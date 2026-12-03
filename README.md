@@ -123,7 +123,7 @@ references = ["../Geometry/Geometry.bazzproj"]
 
 then `import Geometry` in `App/main.bazz` and call
 `Greeter.Hello("Ana")`. Only what the library marks `public` crosses to
-the program. [Spec chapter 21](spec/19-projects-and-solutions.md)
+the program. [Spec chapter 21](spec/21-projects-and-solutions.md)
 explains projects and solutions.
 
 A single file works too: `bazz run hello.bazz`.

@@ -73,7 +73,7 @@ Each of these comes in a minor version of 1.x: it adds without breaking
 ## Packages
 
 A project references libraries by the path of their project file, in the
-same solution ([chapter 19](19-projects-and-solutions.md)). References to
+same solution ([chapter 21](21-projects-and-solutions.md)). References to
 libraries published elsewhere, by name and version, with the rules of
 Semantic Versioning deciding which versions fit, come after v1, with a
 place to publish them.

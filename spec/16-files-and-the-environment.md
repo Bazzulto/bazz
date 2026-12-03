@@ -323,7 +323,7 @@ is.
    file, a folder ([chapter 11](11-namespaces-and-visibility.md)), or a
    `.bzc` bytecode file that `bazz build` wrote
    ([chapter 20](20-building-programs.md)), or a project or solution file
-   ([chapter 21](19-projects-and-solutions.md)). With no argument, it is
+   ([chapter 21](21-projects-and-solutions.md)). With no argument, it is
    the project or solution of the current folder.
 3. After a source file, the arguments that end in `.bazz` are more files
    of the same program, up to the first one that does not.

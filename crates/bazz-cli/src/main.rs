@@ -20,7 +20,7 @@
 //!   are taken as written, from the current folder.
 //! - A project or a solution, `bazz run App.bazzproj`, or nothing at all,
 //!   for the one in the current folder: the module `projects` handles
-//!   these, with `bazz new` and `bazz sln add` (spec chapter 19).
+//!   these, with `bazz new` and `bazz sln add` (spec chapter 21).
 //!
 //! # Arguments of the program
 //!

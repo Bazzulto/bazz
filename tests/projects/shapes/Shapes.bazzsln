@@ -1,4 +1,4 @@
-# The sample solution of spec chapter 19: an exe and the library it uses.
+# The sample solution of spec chapter 21: an exe and the library it uses.
 projects = [
   "App/App.bazzproj",
   "Geometry/Geometry.bazzproj",
