@@ -37,7 +37,19 @@ its own reaches the library's
 ## What it declares
 
 This is the surface of v1. Each member is listed with its signature, in
-the form you would write it.
+the form you would write it. The chapters after this one add the rest of
+the library, in the same form:
+
+- [chapter 14](14-collections.md): `Dictionary<TKey, TValue>`, `Set<T>`,
+  `Queue<T>` and `Stack<T>`, in `Bazzulto`;
+- [chapter 15](15-math-and-random.md): `Math` and `Random`, in `Bazzulto`;
+- [chapter 16](16-files-and-the-environment.md): `File`, `Directory`,
+  `Path` and `IOError`, in `Bazzulto.IO`, and `Environment`, in
+  `Bazzulto`;
+- [chapter 17](17-time.md): `Duration`, `DateTime`, `DayOfWeek`,
+  `Timezone`, `DateTimeLocal` and `Stopwatch`, in `Bazzulto`;
+- [chapter 18](18-text.md): `StringBuilder`, `Regex` and `Match`, in
+  `Bazzulto.Text`.
 
 ### Object
 
@@ -237,15 +249,20 @@ throws. Each one has the members of `Error`, and the constructor
 
 | Class | What throws it |
 |-------|----------------|
+| `ArgumentError` | a member of the library given an argument outside what it accepts, which a correct program never passes: a key added twice, a minimum above its maximum, an exit code above 255 ([chapters 14 to 18](#what-it-declares)) |
 | `AssertionError` | `Debug.Assert` with a false condition |
-| `ConversionError` | a conversion of a value that does not fit its target: a number to another type, a number written right but outside its type to `Parse`, a code to `Char.FromCode`, a number to `FromInt` |
+| `ConversionError` | a conversion of a value that does not fit its target: a number to another type, a number written right but outside its type to `Parse`, a code to `Char.FromCode`, a number to `FromInt`, a number of seconds to `DateTime.FromUnixSeconds` |
 | `DivideByZeroError` | an integer division by zero |
-| `FormatError` | a text that is not written the way it must be: a template read while the program runs, with a mistake, or a text given to `Parse` |
-| `IndexError` | an index outside a List or a String |
-| `NotFoundError` | `First()` that finds no element |
-| `OverflowError` | an arithmetic result outside its type |
+| `FormatError` | a text that is not written the way it must be: a template read while the program runs, with a mistake, a text given to `Parse`, a pattern of `DateTime.Format` or `Regex`, a file that is not UTF-8 |
+| `IndexError` | an index outside a List, a String or a StringBuilder |
+| `NotFoundError` | something looked for that is not there: `First()` that finds no element, a key not in a Dictionary, an empty Queue or Stack, a path that does not exist, a time zone with no rules |
+| `OverflowError` | an arithmetic result outside its type, a Duration or a DateTime included |
 | `SwitchError` | a `switch` where no arm matches |
 | `UnsetFieldError` | a field read before its object gives it a value |
+
+`Bazzulto.IO` adds one class of its own, `IOError`, for every failure of
+the file system other than a path that does not exist
+([chapter 16](16-files-and-the-environment.md#what-can-fail)).
 
 [Chapter 10](10-exceptions.md#the-built-in-exceptions) gives each
 exception's exact message. A class of your own may derive from `Error` or
@@ -317,13 +334,15 @@ categories, and sets that depend on the platform. It is closed only when
 its values are complete by definition. Every enum you declare is closed:
 Bazz has no syntax for an open enum, so only the library can declare one.
 
-The v1 surface above declares no enum. The enums decided for the
-namespaces that come later, and their kind:
+The enums of the library, and their kind. `FileMode` and `FileAccess`
+are decided already, and arrive with the streams of `Bazzulto.IO`
+([chapter 12](12-roadmap.md#more-of-the-library)):
 
 | Enum | Namespace | Kind | Why |
 |------|-----------|------|-----|
 | `FileMode` | `Bazzulto.IO` | open | a file system can offer new ways to open a file, such as creating it only if it does not exist |
 | `FileAccess` | `Bazzulto.IO` | closed | a file is read, written, or both: there is no fourth way |
+| `DayOfWeek` | `Bazzulto` | closed | a week has seven days, by definition ([chapter 17](17-time.md#dayofweek)) |
 
 Each enum the library adds goes into this table, open or closed, with its
 reason, in the same change that declares it.
