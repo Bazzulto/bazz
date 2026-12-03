@@ -4,7 +4,7 @@
 //! Entry point: `enum_declaration`, called by `item`. The rules come from
 //! spec chapter 6, "Enums".
 
-use super::modifiers::{Allowed, Body, Modifiers};
+use super::modifiers::{Allowed, Modifiers};
 use super::Parser;
 use crate::ast::*;
 use crate::span::Span;
