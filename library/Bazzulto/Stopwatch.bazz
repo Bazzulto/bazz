@@ -1,0 +1,106 @@
+namespace Bazzulto
+
+/// Measures how long something takes, on the monotonic clock.
+///
+/// Remarks: A Stopwatch is running or stopped, and adds up the time it ran.
+/// The monotonic clock counts time since the machine started, never goes
+/// back and never jumps, which is why you measure with a Stopwatch and not
+/// by subtracting two `DateTime.UtcNow`: if the wall clock is set back in
+/// between, the subtraction lies. Its `Elapsed` never goes down while it
+/// runs. How fine it is depends on the machine's clock.
+///
+/// Example:
+/// ```bazz
+/// var watch = Stopwatch.StartNew()
+/// var total = 0
+/// for i in 0..1000 { total += i }
+/// watch.Stop()
+/// Console.WriteLine(watch.Elapsed.TotalSeconds < 5.0)   // true
+/// ```
+public class Stopwatch {
+  running: Bool
+  startedAt: Int
+  total: Int
+
+  /// Makes a stopped Stopwatch that has measured nothing.
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine(new Stopwatch().IsRunning)   // false
+  /// ```
+  public new()
+
+  /// Makes a new Stopwatch that is already running.
+  ///
+  /// - Returns: the running Stopwatch
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine(Stopwatch.StartNew().IsRunning)   // true
+  /// ```
+  public static function StartNew() Stopwatch
+
+  /// Starts or goes on measuring; nothing when it is running.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var watch = new Stopwatch()
+  /// watch.Start()
+  /// Console.WriteLine(watch.IsRunning)   // true
+  /// ```
+  public function Start()
+
+  /// Stops measuring and keeps what it measured; nothing when it is stopped.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var watch = Stopwatch.StartNew()
+  /// watch.Stop()
+  /// Console.WriteLine(watch.IsRunning)   // false
+  /// ```
+  public function Stop()
+
+  /// Stops, and forgets what it measured.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var watch = Stopwatch.StartNew()
+  /// watch.Reset()
+  /// Console.WriteLine(watch.Elapsed)   // 00:00:00
+  /// ```
+  public function Reset()
+
+  /// Forgets what it measured, and starts again.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var watch = Stopwatch.StartNew()
+  /// watch.Restart()
+  /// Console.WriteLine(watch.IsRunning)   // true
+  /// ```
+  public function Restart()
+
+  /// Whether it is measuring.
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine(new Stopwatch().IsRunning)   // false
+  /// ```
+  public IsRunning: Bool { get; }
+
+  /// The time measured so far, including the current run when it is running.
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine(new Stopwatch().Elapsed)   // 00:00:00
+  /// ```
+  public Elapsed: Duration { get; }
+
+  /// `Elapsed` in whole milliseconds.
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine(new Stopwatch().ElapsedMilliseconds)   // 0
+  /// ```
+  public ElapsedMilliseconds: Int { get; }
+}

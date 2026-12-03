@@ -39,6 +39,8 @@ pub enum State {
     Items(VecDeque<Value>),
     /// The characters of a StringBuilder.
     Text(String),
+    /// The rules of a time zone (`time/zone.rs`).
+    Zone(crate::time::zone::Zone),
 }
 
 impl State {
@@ -51,7 +53,7 @@ impl State {
                 }
             }
             State::Items(items) => found.extend(items.iter().filter_map(|item| item.handle())),
-            State::Text(_) => {}
+            State::Text(_) | State::Zone(_) => {}
         }
     }
 }

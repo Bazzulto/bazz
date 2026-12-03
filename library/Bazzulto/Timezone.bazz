@@ -1,0 +1,101 @@
+namespace Bazzulto
+
+/// The rules of a place's clocks: how far they are from UTC, and when that
+/// changes for daylight saving time.
+///
+/// Remarks: A time zone is the set of rules a place's clocks follow. The
+/// rules come from the IANA time zone database, which names zones after a
+/// city, such as `Europe/Madrid`, and which every Unix system installs as a
+/// folder of files in the TZif format (RFC 8536): `/system/share/zoneinfo`
+/// on Bazzulto, `/usr/share/zoneinfo` on other systems. A machine without
+/// them still has `UTC` and every POSIX rule. The rules change with the
+/// instant, so every question takes one: Madrid is one hour ahead of UTC in
+/// January and two in July. Two Timezones are equal only when they are the
+/// same object.
+///
+/// Example:
+/// ```bazz
+/// var madrid = (try Timezone.FindById("CET-1CEST,M3.5.0,M10.5.0/3")).OrElse(Timezone.Utc)
+/// var july = new DateTime(2026, 7, 1)
+/// Console.WriteLine(madrid.OffsetAt(july))   // 02:00:00
+/// ```
+public class Timezone {
+  state: Object?
+  source: String
+
+  /// UTC: offset zero, no daylight saving, abbreviation `UTC`.
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine(Timezone.Utc.AbbreviationAt(DateTime.UtcNow))   // UTC
+  /// ```
+  public static Utc: Timezone { get; }
+
+  /// The zone of the machine.
+  ///
+  /// Remarks: It is found the way the BSL, Linux and macOS find it. If the
+  /// environment variable `TZ` is set and is empty, `UTC` or `UTC0`, the
+  /// zone is UTC. If `TZ` is set to another value, the zone is
+  /// `FindById(TZ)` when that finds one (a `:` at its start is skipped, as
+  /// POSIX allows). Otherwise, the zone is the one of the TZif file
+  /// `/etc/localtime`, and UTC when that is not one. Reading it never
+  /// fails, and it looks again each time, so a program that sets `TZ` sees
+  /// the new zone from then on. While `TZ` and the file stay the same, you
+  /// get the same Timezone object.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var zone = Timezone.Local
+  /// Console.WriteLine(zone.OffsetAt(DateTime.UtcNow).TotalHours < 15)   // true
+  /// ```
+  public static Local: Timezone { get; }
+
+  /// The zone named by an id.
+  ///
+  /// - Parameter id: a name of the IANA database, such as
+  ///   `"America/New_York"`, a POSIX rule, such as `"EST5EDT,M3.2.0,M11.1.0"`,
+  ///   or `"UTC"`
+  /// - Returns: the zone
+  /// - Throws NotFoundError: when there is none, or its file cannot be
+  ///   read, with the message `no time zone is named "Mars/Base"`
+  ///
+  /// Example:
+  /// ```bazz
+  /// var zone = try Timezone.FindById("EST5EDT,M3.2.0,M11.1.0")
+  /// Console.WriteLine(zone.OrThrow("no such zone").AbbreviationAt(new DateTime(2026, 1, 1)))   // EST
+  /// ```
+  public static function FindById(id: String) Timezone throws
+
+  /// How far the zone's clocks are ahead of UTC at an instant.
+  ///
+  /// - Parameter instant: the moment to ask about
+  /// - Returns: the offset, negative west of Greenwich
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine(Timezone.Utc.OffsetAt(DateTime.UtcNow))   // 00:00:00
+  /// ```
+  public function OffsetAt(instant: DateTime) Duration
+
+  /// The zone's abbreviation at an instant.
+  ///
+  /// - Parameter instant: the moment to ask about
+  /// - Returns: the abbreviation, such as `"CET"` or `"CEST"`
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine(Timezone.Utc.AbbreviationAt(DateTime.UtcNow))   // UTC
+  /// ```
+  public function AbbreviationAt(instant: DateTime) String
+
+  /// Whether daylight saving time is in effect at an instant.
+  ///
+  /// - Parameter instant: the moment to ask about
+  /// - Returns: `true` when the clocks are on daylight saving time
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine(Timezone.Utc.IsDaylightSavingAt(DateTime.UtcNow))   // false
+  /// ```
+  public function IsDaylightSavingAt(instant: DateTime) Bool
+}

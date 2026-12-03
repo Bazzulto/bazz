@@ -179,3 +179,45 @@ pub(crate) fn empty(member: &str, collection: &str) -> Fault {
         format!("{member}() on an empty {collection}"),
     )
 }
+
+/// A member of the library given an argument outside what it accepts
+/// (spec chapters 14 to 18): the message is the one of the member's table.
+pub(crate) fn argument(message: impl Into<String>) -> Fault {
+    fault(BuiltinError::Argument, message)
+}
+
+/// A field of a date or a time outside its range: `month 13 is outside 1
+/// to 12` (spec chapter 17, "What can fail").
+pub(crate) fn field_range(field: &str, number: i64, low: i64, high: i64) -> Fault {
+    argument(format!("{field} {number} is outside {low} to {high}"))
+}
+
+/// `Time.Sleep` with a negative Duration; `shown` is the Duration as text.
+pub(crate) fn negative_duration(shown: &str) -> Fault {
+    argument(format!("the duration {shown} is negative"))
+}
+
+/// `Format` with a `%` and a character that is not a directive.
+pub(crate) fn not_a_directive(directive: char) -> Fault {
+    fault(
+        BuiltinError::Format,
+        format!("the pattern has `%{directive}`, which is not a directive"),
+    )
+}
+
+/// `Format` with a `%` at the end of the pattern.
+pub(crate) fn pattern_ends_with_percent() -> Fault {
+    fault(
+        BuiltinError::Format,
+        "the pattern ends with a `%` that starts no directive",
+    )
+}
+
+/// `Timezone.FindById` of a zone that does not exist; `id` is shown with
+/// its quotes.
+pub(crate) fn no_time_zone(id: &str) -> Fault {
+    fault(
+        BuiltinError::NotFound,
+        format!("no time zone is named {id}"),
+    )
+}

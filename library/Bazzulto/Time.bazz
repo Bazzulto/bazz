@@ -1,0 +1,197 @@
+namespace Bazzulto
+
+/// A time of day, with no date and no place.
+///
+/// Remarks: It is when a shop opens or an alarm rings. It goes from
+/// `00:00:00` to `23:59:59.999999999`, to the nanosecond, and it is a
+/// struct: two Times are equal when they are the same time of day. The BSL's
+/// `Time` is a set of clock functions; in Bazz, `Time` is a time of day, as
+/// .NET's `TimeOnly` is, and `Time.Sleep` waits. `Add` works like a clock
+/// on the wall and wraps around midnight: `22:00:00` plus four hours is
+/// `02:00:00`. When you need to know that midnight went by, put the time
+/// together with a Date in a DateTime. Shown as text, a Time is `14:05:09`,
+/// with the fraction of a second after it when there is one. It is an
+/// `IParsable<Time>`.
+///
+/// Example:
+/// ```bazz
+/// var opening = new Time(9, 30, 0)
+/// var closing = opening.Add(Duration.FromHours(16))
+/// Console.WriteLine(closing)   // 01:30:00: past midnight, it wraps around
+/// ```
+public struct Time : IParsable<Time> {
+  nanoseconds: Int
+
+  /// Makes a time of day.
+  ///
+  /// - Parameter hour: `0` to `23`
+  /// - Parameter minute: `0` to `59`
+  /// - Parameter second: `0` to `59`
+  /// - Throws ArgumentError: when a field is outside its range, such as
+  ///   `hour 24 is outside 0 to 23`
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine(new Time(9, 30, 0))   // 09:30:00
+  /// ```
+  public new(hour: Int, minute: Int, second: Int)
+
+  /// Makes a time of day with the billionths of the second.
+  ///
+  /// - Parameter hour: `0` to `23`
+  /// - Parameter minute: `0` to `59`
+  /// - Parameter second: `0` to `59`
+  /// - Parameter nanosecond: `0` to `999999999`
+  /// - Throws ArgumentError: when a field is outside its range
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine(new Time(9, 30, 0, 500000000))   // 09:30:00.5
+  /// ```
+  public new(hour: Int, minute: Int, second: Int, nanosecond: Int)
+
+  /// `00:00:00`, the start of a day.
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine(Time.Midnight)   // 00:00:00
+  /// ```
+  public static Midnight: Time { get; }
+
+  /// Reads a Time from text.
+  ///
+  /// - Parameter text: `14:05`, `14:05:09` or `14:05:09.25`, with one to
+  ///   nine digits of fraction and two digits for each other number
+  /// - Throws FormatError: when the text has another form, such as
+  ///   `"2pm" is not a Time`
+  /// - Throws ConversionError: when the time does not exist, such as
+  ///   `"24:00" does not fit in a Time`
+  ///
+  /// Example:
+  /// ```bazz
+  /// var at = try Time.Parse("14:05")
+  /// Console.WriteLine(at.OrThrow("bad time"))   // 14:05:00
+  /// ```
+  public static function Parse(text: String) Time throws
+
+  /// Waits before the program goes on.
+  ///
+  /// - Parameter duration: how long to wait; `Duration.Zero` returns at once
+  /// - Throws ArgumentError: when the Duration is negative, with the
+  ///   message `the duration -00:00:01 is negative`
+  ///
+  /// Remarks: The program stops for at least that long and uses no
+  /// processor time while it waits, so the system runs other programs. The
+  /// wait is measured on the monotonic clock, so setting the wall clock does
+  /// not change it. It may be a little longer than asked. Ctrl-C during a
+  /// `Sleep` stops the program as it would at any other moment. `Sleep` is
+  /// not marked `throws`: waiting cannot fail.
+  ///
+  /// Example:
+  /// ```bazz
+  /// Time.Sleep(Duration.FromMilliseconds(10))
+  /// Console.WriteLine("done")   // done
+  /// ```
+  public static function Sleep(duration: Duration)
+
+  /// The hour, `0` to `23`.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var x = new Time(9, 30, 15)
+  /// Console.WriteLine(x.Hour)   // 9
+  /// ```
+  public Hour: Int { get; }
+
+  /// The minute, `0` to `59`.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var x = new Time(9, 30, 15)
+  /// Console.WriteLine(x.Minute)   // 30
+  /// ```
+  public Minute: Int { get; }
+
+  /// The second, `0` to `59`.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var x = new Time(9, 30, 15)
+  /// Console.WriteLine(x.Second)   // 15
+  /// ```
+  public Second: Int { get; }
+
+  /// The thousandths of the second, `0` to `999`.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var x = new Time(9, 30, 15)
+  /// Console.WriteLine(x.Millisecond)   // 0
+  /// ```
+  public Millisecond: Int { get; }
+
+  /// The billionths of the second, `0` to `999999999`.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var x = new Time(9, 30, 15)
+  /// Console.WriteLine(x.Nanosecond)   // 0
+  /// ```
+  public Nanosecond: Int { get; }
+
+  /// The time since `00:00:00`.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var x = new Time(9, 30, 15)
+  /// Console.WriteLine(x.SinceMidnight)   // 09:30:15
+  /// ```
+  public SinceMidnight: Duration { get; }
+
+  /// The time of day that much later, or earlier when negative, wrapping around midnight.
+  /// - Parameter duration: the length to add
+  /// - Returns: the new time of day
+  ///
+  /// Remarks: Exactly, the result is `SinceMidnight` plus the Duration,
+  /// taken modulo 24 hours, as a number never below zero. So `Add` never
+  /// fails: a time of day has no day to carry into.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var x = new Time(9, 30, 15)
+  /// Console.WriteLine(new Time(0, 30, 0).Add(Duration.FromHours(-1)))   // 23:30:00
+  /// ```
+  public function Add(duration: Duration) Time
+
+  /// The time from another time of day to this one, on the same day.
+  /// - Parameter other: the time to measure from
+  /// - Returns: the Duration, negative when `other` is later, and always
+  ///   shorter than 24 hours
+  ///
+  /// Remarks: It does not wrap: `new Time(1, 0, 0).Subtract(new Time(23, 0,
+  /// 0))` is `-22:00:00`, never `02:00:00`.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var x = new Time(9, 30, 15)
+  /// Console.WriteLine(new Time(1, 0, 0).Subtract(new Time(23, 0, 0)))   // -22:00:00
+  /// ```
+  public function Subtract(other: Time) Duration
+
+  /// Compares this time of day with another.
+  /// - Parameter other: the time to compare with
+  /// - Returns: below `0` when this time is earlier in the day, `0` when they
+  ///   are equal, above `0` when it is later
+  ///
+  /// Example:
+  /// ```bazz
+  /// var x = new Time(9, 30, 15)
+  /// Console.WriteLine(x.CompareTo(new Time(10, 0, 0)) < 0)   // true
+  /// ```
+  public function CompareTo(other: Time) Int
+
+  /// The Time as text.
+  ///
+  /// - Returns: the text, such as `14:05:09` or `14:05:09.25`
+  public override function ToString() String
+}

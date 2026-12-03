@@ -40,6 +40,13 @@ impl<'a> Machine<'a> {
         self.slot(object, slot).handle().expect("a State")
     }
 
+    pub(crate) fn state(&self, object: Value, slot: usize) -> &State {
+        match self.heap.get(self.state_handle(object, slot)) {
+            Object::State(state) => state,
+            _ => unreachable!("the slot holds a State"),
+        }
+    }
+
     pub(crate) fn state_mut(&mut self, object: Value, slot: usize) -> &mut State {
         let handle = self.state_handle(object, slot);
         match self.heap.get_mut(handle) {

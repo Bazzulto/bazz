@@ -1,0 +1,484 @@
+namespace Bazzulto
+
+/// An instant: one moment, the same for everyone on Earth, in UTC.
+///
+/// Remarks: A DateTime is always in UTC, Coordinated Universal Time, the
+/// time at longitude 0 without daylight saving. Its `Year`, `Hour` and the
+/// others are the UTC calendar and clock; to show it as the clocks of a
+/// place show it, turn it into a DateTimeLocal with `ToLocal`. It is a
+/// struct: two DateTimes are equal when they are the same instant. The
+/// calendar is the Gregorian one, also before 1582, and a DateTime goes
+/// from `0001-01-01T00:00:00Z` to `9999-12-31T23:59:59.999999999Z`, to the
+/// nanosecond, with no leap seconds. Shown as text, it follows ISO 8601:
+/// `2026-12-03T14:05:09Z`, with the fraction of a second after the seconds
+/// when there is one. It is an `IParsable<DateTime>`.
+///
+/// Example:
+/// ```bazz
+/// var moon = new DateTime(1969, 7, 20, 20, 17, 40)
+/// Console.WriteLine(moon)                // 1969-07-20T20:17:40Z
+/// Console.WriteLine(moon.DayOfWeek)      // Sunday
+/// Console.WriteLine(moon.AddYears(50))   // 2019-07-20T20:17:40Z
+/// ```
+public struct DateTime : IParsable<DateTime> {
+  seconds: Int
+  nanosecond: Int
+
+  /// Makes the instant at midnight UTC at the start of a day.
+  ///
+  /// - Parameter year: `1` to `9999`
+  /// - Parameter month: `1` to `12`
+  /// - Parameter day: `1` to the days of the month
+  /// - Throws ArgumentError: when a field is outside its range, with the
+  ///   message `month 13 is outside 1 to 12` or `day 30 is outside 1 to 28`
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine(new DateTime(2026, 12, 3))   // 2026-12-03T00:00:00Z
+  /// ```
+  public new(year: Int, month: Int, day: Int)
+
+  /// Makes the instant of a day and a time of day, in UTC.
+  ///
+  /// - Parameter year: `1` to `9999`
+  /// - Parameter month: `1` to `12`
+  /// - Parameter day: `1` to the days of the month
+  /// - Parameter hour: `0` to `23`
+  /// - Parameter minute: `0` to `59`
+  /// - Parameter second: `0` to `59`
+  /// - Throws ArgumentError: when a field is outside its range, such as
+  ///   `hour 24 is outside 0 to 23`
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine(new DateTime(2026, 12, 3, 14, 5, 9))   // 2026-12-03T14:05:09Z
+  /// ```
+  public new(year: Int, month: Int, day: Int, hour: Int, minute: Int, second: Int)
+
+  /// Makes the instant of a Date and a Time, in UTC.
+  ///
+  /// - Parameter date: the day
+  /// - Parameter time: the time of day
+  ///
+  /// Remarks: It never fails: a Date and a Time always make an instant in
+  /// the range of a DateTime.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var at = new DateTime(new Date(2026, 12, 3), new Time(9, 30, 0))
+  /// Console.WriteLine(at)   // 2026-12-03T09:30:00Z
+  /// ```
+  public new(date: Date, time: Time)
+
+  /// The current instant, from the wall clock.
+  ///
+  /// Remarks: The wall clock can jump when someone sets it. To measure how
+  /// long something takes, use a Stopwatch.
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine(DateTime.UtcNow.Year > 2000)   // true
+  /// ```
+  public static UtcNow: DateTime { get; }
+
+  /// `1970-01-01T00:00:00Z`, where Unix time starts.
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine(DateTime.UnixEpoch)   // 1970-01-01T00:00:00Z
+  /// ```
+  public static UnixEpoch: DateTime { get; }
+
+  /// The instant that many seconds after the Unix epoch, or before it when
+  /// negative.
+  ///
+  /// - Parameter seconds: the Unix time
+  /// - Throws ConversionError: when it is outside the range of a DateTime,
+  ///   with the message `<value> does not fit in a DateTime`
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine(DateTime.FromUnixSeconds(86400))   // 1970-01-02T00:00:00Z
+  /// ```
+  public static function FromUnixSeconds(seconds: Int) DateTime
+
+  /// The instant that many milliseconds after the Unix epoch.
+  ///
+  /// - Parameter milliseconds: the Unix time in milliseconds
+  /// - Throws ConversionError: when it is outside the range of a DateTime
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine(DateTime.FromUnixMilliseconds(1500))   // 1970-01-01T00:00:01.5Z
+  /// ```
+  public static function FromUnixMilliseconds(milliseconds: Int) DateTime
+
+  /// Reads a DateTime from text.
+  ///
+  /// - Parameter text: a date alone (`2026-12-03`, midnight UTC), or a date,
+  ///   a `T` or a space, and a time with seconds and an optional fraction of
+  ///   one to nine digits, then an optional zone: `Z`, or an offset such as
+  ///   `+01:00`, which `Parse` takes away to give the instant in UTC
+  /// - Returns: the instant
+  /// - Throws FormatError: when the text has another form, such as
+  ///   `"3/12/2026" is not a DateTime`
+  /// - Throws ConversionError: when the form is right for an instant that
+  ///   does not exist, such as `"2026-02-30" does not fit in a DateTime`
+  ///
+  /// Remarks: Every number has exactly its digits: four for the year, two
+  /// for the others. `ToString` and `Parse` agree.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var at = try DateTime.Parse("2026-12-03 15:05:09+01:00")
+  /// Console.WriteLine(at.OrThrow("bad text"))   // 2026-12-03T14:05:09Z
+  /// ```
+  public static function Parse(text: String) DateTime throws
+
+  /// Whether the year has a February 29.
+  ///
+  /// - Parameter year: `1` to `9999`
+  /// - Throws ArgumentError: when the year is outside its range
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine(DateTime.IsLeapYear(2028))   // true
+  /// ```
+  public static function IsLeapYear(year: Int) Bool
+
+  /// The number of days of a month.
+  ///
+  /// - Parameter year: `1` to `9999`
+  /// - Parameter month: `1` to `12`
+  /// - Returns: `28` to `31`
+  /// - Throws ArgumentError: when a field is outside its range
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine(DateTime.DaysInMonth(2027, 2))   // 28
+  /// ```
+  public static function DaysInMonth(year: Int, month: Int) Int
+
+  /// The year, `1` to `9999`.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var moon = new DateTime(1969, 7, 20, 20, 17, 40)
+  /// Console.WriteLine(moon.Year)   // 1969
+  /// ```
+  public Year: Int { get; }
+
+  /// The month, `1` (January) to `12`.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var moon = new DateTime(1969, 7, 20, 20, 17, 40)
+  /// Console.WriteLine(moon.Month)   // 7
+  /// ```
+  public Month: Int { get; }
+
+  /// The day of the month, `1` to `31`.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var moon = new DateTime(1969, 7, 20, 20, 17, 40)
+  /// Console.WriteLine(moon.Day)   // 20
+  /// ```
+  public Day: Int { get; }
+
+  /// The hour, `0` to `23`.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var moon = new DateTime(1969, 7, 20, 20, 17, 40)
+  /// Console.WriteLine(moon.Hour)   // 20
+  /// ```
+  public Hour: Int { get; }
+
+  /// The minute, `0` to `59`.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var moon = new DateTime(1969, 7, 20, 20, 17, 40)
+  /// Console.WriteLine(moon.Minute)   // 17
+  /// ```
+  public Minute: Int { get; }
+
+  /// The second, `0` to `59`.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var moon = new DateTime(1969, 7, 20, 20, 17, 40)
+  /// Console.WriteLine(moon.Second)   // 40
+  /// ```
+  public Second: Int { get; }
+
+  /// The thousandths of the second, `0` to `999`.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var moon = new DateTime(1969, 7, 20, 20, 17, 40)
+  /// Console.WriteLine(moon.Millisecond)   // 0
+  /// ```
+  public Millisecond: Int { get; }
+
+  /// The billionths of the second, `0` to `999999999`.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var moon = new DateTime(1969, 7, 20, 20, 17, 40)
+  /// Console.WriteLine(moon.Nanosecond)   // 0
+  /// ```
+  public Nanosecond: Int { get; }
+
+  /// The day of the week.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var moon = new DateTime(1969, 7, 20, 20, 17, 40)
+  /// Console.WriteLine(moon.DayOfWeek)   // Sunday
+  /// ```
+  public DayOfWeek: DayOfWeek { get; }
+
+  /// The day of the year, `1` to `366`.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var moon = new DateTime(1969, 7, 20, 20, 17, 40)
+  /// Console.WriteLine(moon.DayOfYear)   // 201
+  /// ```
+  public DayOfYear: Int { get; }
+
+  /// The instant that much later, or earlier when negative.
+  /// - Parameter duration: the length to add
+  /// - Returns: the new instant
+  /// - Throws OverflowError: when the result is outside the range of a
+  ///   DateTime, with the message `the result does not fit in a DateTime`
+  ///
+  /// Example:
+  /// ```bazz
+  /// var moon = new DateTime(1969, 7, 20, 20, 17, 40)
+  /// Console.WriteLine(moon.Add(Duration.FromHours(4)))   // 1969-07-21T00:17:40Z
+  /// ```
+  public function Add(duration: Duration) DateTime
+
+  /// The instant that many seconds later, or earlier when negative.
+  /// - Parameter seconds: the number of seconds to add
+  /// - Returns: the new instant
+  /// - Throws OverflowError: when the result is outside the range of a
+  ///   DateTime, with the message `the result does not fit in a DateTime`
+  ///
+  /// Example:
+  /// ```bazz
+  /// var moon = new DateTime(1969, 7, 20, 20, 17, 40)
+  /// Console.WriteLine(moon.AddSeconds(20))   // 1969-07-20T20:18:00Z
+  /// ```
+  public function AddSeconds(seconds: Int) DateTime
+
+  /// The instant that many minutes later, or earlier when negative.
+  /// - Parameter minutes: the number of minutes to add
+  /// - Returns: the new instant
+  /// - Throws OverflowError: when the result is outside the range of a
+  ///   DateTime, with the message `the result does not fit in a DateTime`
+  ///
+  /// Example:
+  /// ```bazz
+  /// var moon = new DateTime(1969, 7, 20, 20, 17, 40)
+  /// Console.WriteLine(moon.AddMinutes(43))   // 1969-07-20T21:00:40Z
+  /// ```
+  public function AddMinutes(minutes: Int) DateTime
+
+  /// The instant that many hours later, or earlier when negative.
+  /// - Parameter hours: the number of hours to add
+  /// - Returns: the new instant
+  /// - Throws OverflowError: when the result is outside the range of a
+  ///   DateTime, with the message `the result does not fit in a DateTime`
+  ///
+  /// Example:
+  /// ```bazz
+  /// var moon = new DateTime(1969, 7, 20, 20, 17, 40)
+  /// Console.WriteLine(moon.AddHours(-20))   // 1969-07-20T00:17:40Z
+  /// ```
+  public function AddHours(hours: Int) DateTime
+
+  /// The instant that many days later, or earlier when negative.
+  /// - Parameter days: the number of days to add
+  /// - Returns: the new instant
+  /// - Throws OverflowError: when the result is outside the range of a
+  ///   DateTime, with the message `the result does not fit in a DateTime`
+  ///
+  /// Remarks: A day is 24 hours: in UTC there is no daylight saving.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var moon = new DateTime(1969, 7, 20, 20, 17, 40)
+  /// Console.WriteLine(moon.AddDays(12))   // 1969-08-01T20:17:40Z
+  /// ```
+  public function AddDays(days: Int) DateTime
+
+  /// The same day that many months later.
+  /// - Parameter months: the number of months, negative for earlier
+  /// - Returns: the new instant
+  /// - Throws OverflowError: when the result is outside the range of a
+  ///   DateTime, with the message `the result does not fit in a DateTime`
+  ///
+  /// Remarks: The month moves first, then the day is kept inside it: a day
+  /// the month does not have becomes its last day, so January 31 plus one
+  /// month is February 28, or 29 in a leap year.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var moon = new DateTime(1969, 7, 20, 20, 17, 40)
+  /// Console.WriteLine(moon.AddMonths(7))   // 1970-02-20T20:17:40Z
+  /// ```
+  public function AddMonths(months: Int) DateTime
+
+  /// The same day that many years later.
+  /// - Parameter years: the number of years, negative for earlier
+  /// - Returns: the new instant
+  /// - Throws OverflowError: when the result is outside the range of a
+  ///   DateTime, with the message `the result does not fit in a DateTime`
+  ///
+  /// Remarks: It is `AddMonths(years * 12)`, so February 29 becomes
+  /// February 28 in a year that has none.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var moon = new DateTime(1969, 7, 20, 20, 17, 40)
+  /// Console.WriteLine(moon.AddYears(50))   // 2019-07-20T20:17:40Z
+  /// ```
+  public function AddYears(years: Int) DateTime
+
+  /// The time from another instant to this one.
+  ///
+  /// - Parameter other: the instant to measure from
+  /// - Returns: the Duration, negative when `other` is later
+  /// - Throws OverflowError: when it is outside the range of a Duration,
+  ///   with the message `the result does not fit in a Duration`
+  ///
+  /// Example:
+  /// ```bazz
+  /// var start = new DateTime(2026, 1, 1)
+  /// var end = new DateTime(2026, 1, 2)
+  /// Console.WriteLine(end.Subtract(start))   // 1.00:00:00
+  /// ```
+  public function Subtract(other: DateTime) Duration
+
+  /// The instant that much earlier.
+  ///
+  /// - Parameter duration: the length to take away
+  /// - Returns: the new instant
+  /// - Throws OverflowError: when the result is outside the range of a
+  ///   DateTime
+  ///
+  /// Example:
+  /// ```bazz
+  /// var at = new DateTime(2026, 1, 1)
+  /// Console.WriteLine(at.Subtract(Duration.FromDays(1)))   // 2025-12-31T00:00:00Z
+  /// ```
+  public function Subtract(duration: Duration) DateTime
+
+  /// Compares this instant with another.
+  ///
+  /// - Parameter other: the instant to compare with
+  /// - Returns: below `0` when this one is earlier, `0` when they are the
+  ///   same instant, above `0` when it is later
+  ///
+  /// Example:
+  /// ```bazz
+  /// var a = new DateTime(2026, 1, 1)
+  /// Console.WriteLine(a.CompareTo(new DateTime(2027, 1, 1)) < 0)   // true
+  /// ```
+  public function CompareTo(other: DateTime) Int
+
+  /// The whole seconds since the Unix epoch, rounded down.
+  ///
+  /// - Returns: the Unix time
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine(new DateTime(1970, 1, 2).ToUnixSeconds())   // 86400
+  /// ```
+  public function ToUnixSeconds() Int
+
+  /// The whole milliseconds since the Unix epoch, rounded down.
+  ///
+  /// - Returns: the Unix time in milliseconds
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine(new DateTime(1970, 1, 2).ToUnixMilliseconds())   // 86400000
+  /// ```
+  public function ToUnixMilliseconds() Int
+
+  /// This instant in the local time zone, `Timezone.Local`.
+  ///
+  /// - Returns: the instant with the clocks of the machine's zone
+  ///
+  /// Example:
+  /// ```bazz
+  /// var local = new DateTime(2026, 12, 3).ToLocal()
+  /// Console.WriteLine(local.Utc)   // 2026-12-03T00:00:00Z
+  /// ```
+  public function ToLocal() DateTimeLocal
+
+  /// This instant in a time zone.
+  ///
+  /// - Parameter zone: the zone whose clocks to read
+  /// - Returns: the instant with the clocks of `zone`
+  ///
+  /// Example:
+  /// ```bazz
+  /// var tokyo = (try Timezone.FindById("JST-9")).OrElse(Timezone.Utc)
+  /// Console.WriteLine(new DateTime(2026, 12, 3).ToLocal(tokyo))   // 2026-12-03T09:00:00+09:00
+  /// ```
+  public function ToLocal(zone: Timezone) DateTimeLocal
+
+  /// The day of this instant, in UTC.
+  ///
+  /// - Returns: the Date
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine(new DateTime(2026, 12, 3, 23, 0, 0).ToDate())   // 2026-12-03
+  /// ```
+  public function ToDate() Date
+
+  /// The time of day of this instant, in UTC.
+  ///
+  /// - Returns: the Time
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine(new DateTime(2026, 12, 3, 23, 0, 0).ToTime())   // 23:00:00
+  /// ```
+  public function ToTime() Time
+
+  /// Writes the instant with a pattern.
+  ///
+  /// - Parameter pattern: text in which each `%` and the letter after it is
+  ///   replaced by a part of the instant: `%Y` year, `%y` year in its
+  ///   century, `%m` month, `%d` day, `%H` hour, `%M` minute, `%S` second,
+  ///   `%f` microseconds, `%j` day of the year, `%A` and `%a` day name,
+  ///   `%B` and `%b` or `%h` month name, `%Z` zone abbreviation (`UTC`),
+  ///   `%z` offset (`+0000`), `%n` line break, `%t` tab, `%%` a `%`
+  /// - Returns: the text
+  /// - Throws FormatError: for a `%` and a character that is not a
+  ///   directive, ``the pattern has `%q`, which is not a directive``, or a
+  ///   `%` at the end, ``the pattern ends with a `%` that starts no
+  ///   directive``
+  ///
+  /// Remarks: Names of days and months are in English on every machine.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var at = new DateTime(2026, 12, 3, 14, 5, 0)
+  /// Console.WriteLine(at.Format("%A %d %B %Y, %H:%M"))   // Thursday 03 December 2026, 14:05
+  /// ```
+  public function Format(pattern: String) String
+
+  /// The instant as ISO 8601 text.
+  ///
+  /// - Returns: the text, such as `2026-12-03T14:05:09Z`
+  public override function ToString() String
+}
