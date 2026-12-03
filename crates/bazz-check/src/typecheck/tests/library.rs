@@ -207,3 +207,31 @@ fn typeof_takes_a_type_parameter() {
     assert_eq!(script_codes(source), OK);
     assert_eq!(type_of(source, "typeof(T).Name"), "String");
 }
+
+/// A function of the wrong type passed to a List method is reported once,
+/// in a statement, a declaration and an interpolation alike.
+#[test]
+fn a_wrong_function_for_a_list_method_is_reported_once() {
+    let calls = [
+        "xs.Map(f)",
+        "xs.Filter(f)",
+        "xs.Reduce(0, f)",
+        "xs.ForEach(f)",
+        "xs.Count(f)",
+        "xs.First(f)",
+        "xs.FirstOrNull(f)",
+    ];
+    for call in calls {
+        let mut lines = vec![call.to_string()];
+        // `ForEach` gives nothing, so it has no declaration form: storing
+        // its value is an error of its own.
+        if !call.contains("ForEach") {
+            lines.push(format!("var v = {call}"));
+            lines.push(format!("Console.WriteLine(\"{{{call}}}\")"));
+        }
+        for line in lines {
+            let source = format!("var xs = [1]\nvar f = (s: String) => s\n{line}\n");
+            assert_eq!(script_codes(&source), ["E0043"], "{line}");
+        }
+    }
+}
