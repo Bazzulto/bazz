@@ -248,28 +248,13 @@ impl Checker<'_> {
 
     /// The bases of a type, with its arguments filled in: for
     /// `Version`, `IComparable<Version>`. A type parameter's bases are its
-    /// constraints. A List, a String and a Range are `IEnumerable` of their
-    /// elements; a number, a Bool and a Char are `IParsable` of themselves.
+    /// constraints. A type of the library has the interfaces its declaration
+    /// file writes (`library_supertypes`).
     fn direct_supertypes(&mut self, ty: TypeId) -> Vec<TypeId> {
-        if super::library::is_parsable(&self.get(ty)) {
-            let parsable = super::library::parsable(&self.context.program);
-            return vec![self.intern(Type::Interface {
-                symbol: parsable,
-                arguments: vec![ty],
-            })];
-        }
-        let element = match self.get(ty) {
-            Type::List(element) => Some(element),
-            Type::String => Some(self.intern(Type::Char)),
-            Type::Range => Some(self.common.int),
-            _ => None,
-        };
-        if let Some(element) = element {
-            let enumerable = super::library::enumerable(&self.context.program);
-            return vec![self.intern(Type::Interface {
-                symbol: enumerable,
-                arguments: vec![element],
-            })];
+        if let Some(supertypes) = self.library_supertypes(ty) {
+            if !supertypes.is_empty() {
+                return supertypes;
+            }
         }
         match self.get(ty) {
             Type::Class { symbol, .. } | Type::Interface { symbol, .. } => {

@@ -23,6 +23,7 @@
 //! | C | `typecheck` | done | types: inference, mismatches, nullable values, members, overloads, properties, enums, `switch`, class rules |
 //! | D | `flow` | done | flow: read before assigned, fields a `new` leaves unset, missing `return`, `break` outside a loop, `defer` in the script, unreachable code |
 
+pub mod library;
 pub mod symbols;
 pub mod types;
 

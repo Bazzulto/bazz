@@ -1,0 +1,218 @@
+namespace Bazzulto
+
+/// An ordered list of values of one type, which can grow.
+///
+/// Remarks: You make one with brackets, `[1, 2, 3]`, read an element with
+/// `xs[i]`, counting from 0, and add one with `Add`. The methods that take
+/// a function, such as `Map` and `Filter`, give a new List and leave this
+/// one as it is. Each one takes a function that may throw, and a call of
+/// it throws when the function you give can.
+///
+/// Example:
+/// ```bazz
+/// var scores = [70, 85, 92]
+/// scores.Add(60)
+/// Console.WriteLine(scores.Filter(s => s >= 80))   // [85, 92]
+/// ```
+public class List<T> : IEnumerable<T> {
+  /// The number of elements.
+  ///
+  /// Remarks: The last element is at `Length - 1`; an index outside
+  /// `0..Length` throws an `IndexError`.
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine([4, 5, 6].Length)   // 3
+  /// ```
+  public Length: Int { get; }
+
+  /// Applies a function to every element, and gives the results.
+  ///
+  /// - Parameter f: the function to apply to each element
+  /// - Returns: a new List with `f` of each element, in the same order
+  /// - Throws Error: whatever `f` throws, when it can
+  ///
+  /// Example:
+  /// ```bazz
+  /// var squares = [1, 2, 3].Map(x => x * x)
+  /// Console.WriteLine(squares)   // [1, 4, 9]
+  /// ```
+  public function Map<U>(f: (T) throws => U) List<U>
+
+  /// The elements that pass a test.
+  ///
+  /// - Parameter f: the test; an element is kept when it gives `true`
+  /// - Returns: a new List of the elements kept, in the same order
+  /// - Throws Error: whatever `f` throws, when it can
+  ///
+  /// Example:
+  /// ```bazz
+  /// var even = [1, 2, 3, 4].Filter(x => x % 2 == 0)
+  /// Console.WriteLine(even)   // [2, 4]
+  /// ```
+  public function Filter(f: (T) throws => Bool) List<T>
+
+  /// Combines the elements into one value, from the first to the last.
+  ///
+  /// - Parameter initial: the value to start from
+  /// - Parameter f: takes the value so far and an element, and gives the
+  ///   next value
+  /// - Returns: the last value `f` gave, or `initial` for an empty List
+  /// - Throws Error: whatever `f` throws, when it can
+  ///
+  /// Remarks: `Sum` and `Count` are special cases of `Reduce`; reach for it
+  /// when neither fits, such as for the longest word of a List.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var product = [1, 2, 3, 4].Reduce(1, (total, x) => total * x)
+  /// Console.WriteLine(product)   // 24
+  /// ```
+  public function Reduce<U>(initial: U, f: (U, T) throws => U) U
+
+  /// The sum of the elements, on a List of numbers.
+  ///
+  /// - Returns: the total, `0` for an empty List
+  /// - Throws OverflowError: when the total does not fit the element type
+  ///
+  /// Remarks: Only a List of Ints, Floats or sized numbers has a sum; on
+  /// any other List, a call of `Sum` is an error the compiler reports.
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine([1, 2, 3].Sum())   // 6
+  /// ```
+  public function Sum() T
+
+  /// The number of elements.
+  ///
+  /// - Returns: the number of elements, as `Length`
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine([1, 2, 3].Count())   // 3
+  /// ```
+  public function Count() Int
+
+  /// The number of elements that pass a test.
+  ///
+  /// - Parameter f: the test
+  /// - Returns: how many elements give `true`
+  /// - Throws Error: whatever `f` throws, when it can
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine([3, 8, 12].Count(x => x > 5))   // 2
+  /// ```
+  public function Count(f: (T) throws => Bool) Int
+
+  /// The first element.
+  ///
+  /// - Returns: the element at position 0
+  /// - Throws NotFoundError: when the List is empty
+  ///
+  /// Remarks: Use `FirstOrNull` when an empty List is not a mistake.
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine(["a", "b"].First())   // a
+  /// ```
+  public function First() T
+
+  /// The first element that passes a test.
+  ///
+  /// - Parameter f: the test
+  /// - Returns: the first element that gives `true`
+  /// - Throws NotFoundError: when no element passes
+  /// - Throws Error: whatever `f` throws, when it can
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine([3, 8, 12].First(x => x > 5))   // 8
+  /// ```
+  public function First(f: (T) throws => Bool) T
+
+  /// The first element, or `null` when the List is empty.
+  ///
+  /// - Returns: the element at position 0, or `null`
+  ///
+  /// Remarks: The result is nullable, so the compiler makes you check for
+  /// `null` before you use it.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var empty: List<Int> = []
+  /// Console.WriteLine(empty.FirstOrNull())   // null
+  /// ```
+  public function FirstOrNull() T?
+
+  /// The first element that passes a test, or `null` when none does.
+  ///
+  /// - Parameter f: the test
+  /// - Returns: the first element that gives `true`, or `null`
+  /// - Throws Error: whatever `f` throws, when it can
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine([3, 8].FirstOrNull(x => x > 10))   // null
+  /// ```
+  public function FirstOrNull(f: (T) throws => Bool) T?
+
+  /// Runs a function on every element, in order.
+  ///
+  /// - Parameter f: the function to run; whatever it returns is ignored
+  /// - Throws Error: whatever `f` throws, when it can
+  ///
+  /// Remarks: `U` is whatever `f` returns, so any function fits, one that
+  /// returns nothing included. A `for` loop does the same, and is the
+  /// better choice when the body is more than one call.
+  ///
+  /// Example:
+  /// ```bazz
+  /// ["a", "b"].ForEach(s => Console.WriteLine(s))   // a, then b
+  /// ```
+  public function ForEach<U>(f: (T) throws => U)
+
+  /// Adds an element at the end of the List.
+  ///
+  /// - Parameter x: the element to add
+  ///
+  /// Remarks: It changes this List, so every variable that holds it sees
+  /// the new element.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var names = ["Ana"]
+  /// names.Add("Luis")
+  /// Console.WriteLine(names)   // [Ana, Luis]
+  /// ```
+  public function Add(x: T)
+
+  /// The text of every element, with a separator between two of them.
+  ///
+  /// - Parameter separator: the text to put between two elements
+  /// - Returns: the joined text, `""` for an empty List
+  ///
+  /// Remarks: Each element is shown with its own `ToString()`, so a List
+  /// of any type can be joined.
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine([1, 2, 3].Join(", "))   // 1, 2, 3
+  /// ```
+  public function Join(separator: String) String
+
+  /// Whether an element equal to `x` is in the List.
+  ///
+  /// - Parameter x: the value to look for
+  /// - Returns: `true` when some element `Equals` it
+  ///
+  /// Remarks: It compares with `Equals`, from the first element on, so it
+  /// takes longer the longer the List is.
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine(["red", "green"].Contains("green"))   // true
+  /// ```
+  public function Contains(x: T) Bool
+}

@@ -2,163 +2,264 @@
 //! which every file imports without writing it, and the members of its
 //! types (spec chapter 13).
 //!
-//! Entry points: `LIBRARY_TYPES` (what the namespace declares),
+//! Entry points: `library_type_names` (what the namespace declares),
 //! `Checker::library_static` (`Console.WriteLine`, `Int.Parse`),
 //! `Checker::library_member` (`xs.Map`, `name.Length`) and
 //! `Checker::library_constructor` (`new Error(...)`).
 //!
-//! This is the one place that knows the library's names and signatures.
-//! The rest of phase C asks it "what is `Map` on a `List<Int>`?" and gets
-//! a `Callee` back, like the signature of any method you write. Keeping
-//! the surface in one table means changing the library is a change here,
-//! not a hunt through the checker.
+//! The signatures are not written here: they come from the library's
+//! declaration files, `library/Bazzulto/*.bazz` (`crate::library`). This
+//! file turns a declaration into what the rest of phase C works with: a
+//! `Callee`, like the signature of any method you write, or the type of a
+//! property. Changing the library is a change to a `.bazz` file, and the
+//! checker follows.
 //!
 //! Some methods come in two forms, such as `Count()` and `Count(f)`. The
 //! library is fixed, so here the number of arguments picks the form; your
 //! own overloads go through `overloads.rs`.
 //!
-//! The exceptions the library throws itself are classes derived from
-//! `Error`, such as `IndexError` (spec chapter 10). They are built-in types
-//! like `Error`, `Type::BuiltinError`, with the members and the
-//! constructor of `Error`.
+//! The library's own types, `Int`, `String` or `List<T>`, are built in:
+//! each has its own `Type` (`Type::String`), not a class symbol, because
+//! the language gives them literals and operators. The exceptions the
+//! library throws itself are `Type::BuiltinError`, with the members and
+//! the constructor of `Error`.
 //!
 //! Three library types are real interfaces, because your classes implement
 //! them: `IEnumerable<T>` and `IEnumerator<T>`, which `for` uses (spec
 //! chapter 5, "Iteration"), and `IParsable<T>`, whose static `Parse` the
 //! numbers, `Bool` and `Char` implement (spec chapter 13).
-//! `library_interfaces` declares them as if they were written in Bazz, so
-//! everything that works for your interfaces works for them.
+//! `library_interfaces` declares them from their files as if you had
+//! written them, so everything that works for your interfaces works for
+//! them. The enums of the library are declared the same way, by
+//! `library_enums`; an `open enum` is one a later version may give more
+//! values (spec chapter 13, "Open and closed enums").
 //!
-//! The enums of the library are declared the same way, by
-//! `library_enums`, from the table `LIBRARY_ENUMS`. Each row says whether
-//! the enum is open, one a later version may give more values, or closed
-//! (spec chapter 13, "Open and closed enums"). Bazz has no syntax for an
-//! open enum: the library is the only place that can declare one.
+//! Two kinds of members are the language's, not the library's, and stay
+//! here in Rust: the methods of a result (`OrElse`, `OrThrow`,
+//! `MapError`, spec chapter 9), which no type you can write has, and
+//! `ToInt` of every enum (spec chapter 6).
 
+use bazz_syntax::ast::{self, Item, Member};
+
+use crate::library::{self, Declared};
 use crate::symbols::{builtin, ClassInfo, Program, SymbolId, SymbolKind};
 use crate::types::{BuiltinError, Number, Signature, Type, TypeId};
 
 use super::calls::Callee;
 use super::Checker;
 
-/// The types the namespace `Bazzulto` declares. `Object` is the root of
-/// every type; `Console` and `Debug` hold only static functions. `Int64`,
-/// `UInt8` and `Float64` are other names of `Int`, `Byte` and `Float`.
-/// The last nine are the built-in exceptions, `BuiltinError::ALL`.
-pub(crate) const LIBRARY_TYPES: [&str; 32] = [
-    "Object",
-    "Int",
-    "Int64",
-    "Float",
-    "Float64",
-    "Byte",
-    "UInt8",
-    "Int8",
-    "Int16",
-    "Int32",
-    "UInt16",
-    "UInt32",
-    "UInt64",
-    "Float32",
-    "Bool",
-    "Char",
-    "String",
-    "Error",
-    "List",
-    "Range",
-    "Type",
-    "Console",
-    "Debug",
-    "AssertionError",
-    "ConversionError",
-    "DivideByZeroError",
-    "FormatError",
-    "IndexError",
-    "NotFoundError",
-    "OverflowError",
-    "SwitchError",
-    "UnsetFieldError",
-];
+/// The names of the types the namespace `Bazzulto` declares as built-in
+/// types: every class and struct of the declaration files, and the other
+/// names of three of them, `Int64`, `Float64` and `UInt8`.
+pub(crate) fn library_type_names() -> Vec<&'static str> {
+    let declared = library::declarations()
+        .filter(|declared| matches!(declared.item, Item::Class(_)))
+        .map(Declared::name);
+    declared
+        .chain(library::ALIASES.iter().map(|(alias, _)| *alias))
+        .collect()
+}
 
 /// The type a library type name stands for, apart from `List<T>`, which
 /// needs its argument, and the classes of static functions.
 pub(crate) fn library_type(name: &str) -> Option<Type> {
-    Some(match name {
+    Some(match library::canonical(name) {
         "Object" => Type::Object,
-        "Int" | "Int64" => Type::Int,
-        "Float" | "Float64" => Type::Float,
-        "UInt8" => Type::Sized(Number::Byte),
+        "Int" => Type::Int,
+        "Float" => Type::Float,
         "Bool" => Type::Bool,
         "Char" => Type::Char,
         "String" => Type::String,
         "Error" => Type::Error,
         "Range" => Type::Range,
         "Type" => Type::Type,
-        _ if BuiltinError::from_name(name).is_some() => {
-            Type::BuiltinError(BuiltinError::from_name(name)?)
-        }
-        _ => {
-            let (number, _) = Number::ALL.iter().find(|(_, spelled)| *spelled == name)?;
-            Type::Sized(*number)
-        }
+        name => match BuiltinError::from_name(name) {
+            Some(class) => Type::BuiltinError(class),
+            None => {
+                let (number, _) = Number::ALL.iter().find(|(_, spelled)| *spelled == name)?;
+                Type::Sized(*number)
+            }
+        },
     })
 }
 
-/// Declares `IEnumerable<T>`, `IEnumerator<T>` and `IParsable<T>` in the
-/// library, with their members, as if they were written in Bazz:
-///
-/// ```bazz
-/// public interface IEnumerable<T> {
-///   function GetEnumerator() IEnumerator<T>
-/// }
-/// public interface IEnumerator<T> {
-///   function MoveNext() Bool
-///   Current: T { get; }
-/// }
-/// public interface IParsable<T> {
-///   static function Parse(text: String) T throws
-/// }
-/// ```
-pub(crate) fn library_interfaces(program: &mut Program) {
-    let (enumerator, item) = library_interface(program, "IEnumerator");
-    let item = program.types.intern(Type::Parameter(item));
-    let bool = program.types.intern(Type::Bool);
-    library_method(program, enumerator, "MoveNext", bool);
-    let current = library_member(program, enumerator, "Current", SymbolKind::Property);
-    program.symbol_types.insert(current, item);
-
-    let (enumerable, element) = library_interface(program, "IEnumerable");
-    let element = program.types.intern(Type::Parameter(element));
-    let result = program.types.intern(Type::Interface {
-        symbol: enumerator,
-        arguments: vec![element],
-    });
-    library_method(program, enumerable, "GetEnumerator", result);
-
-    let (parsable, parsed) = library_interface(program, "IParsable");
-    let parsed = program.types.intern(Type::Parameter(parsed));
-    let string = program.types.intern(Type::String);
-    let parse = library_member(program, parsable, "Parse", SymbolKind::Method);
-    let signature = Signature {
-        type_parameters: Vec::new(),
-        parameters: vec![string],
-        result: parsed,
-        params: false,
-        throws: true,
-        is_static: true,
-    };
-    program.signatures.insert(parse, signature);
+/// The name of the library type a built-in type is declared as, the way
+/// its file names it: `"List"` for any `List<T>`, `"Byte"` for a Byte.
+fn declared_name(ty: &Type) -> Option<&'static str> {
+    Some(match ty {
+        Type::Object => "Object",
+        Type::Int => "Int",
+        Type::Float => "Float",
+        Type::Sized(number) => number.name(),
+        Type::Bool => "Bool",
+        Type::Char => "Char",
+        Type::String => "String",
+        Type::Range => "Range",
+        Type::Error => "Error",
+        Type::BuiltinError(class) => class.name(),
+        Type::Type => "Type",
+        Type::List(_) => "List",
+        _ => return None,
+    })
 }
 
-/// A generic interface of the library with one type parameter, `T`.
-fn library_interface(program: &mut Program, name: &'static str) -> (SymbolId, SymbolId) {
-    let interface = program.add(builtin(name, SymbolKind::Interface(ClassInfo::default())));
-    let parameter = program.add(builtin("T", SymbolKind::TypeParameter));
-    program.symbol_mut(parameter).parent = Some(interface);
-    let info = program.class_info_mut(interface).expect("an interface");
-    info.type_parameters = vec![parameter];
-    program.library.insert(name, interface);
-    (interface, parameter)
+/// A type written in a declaration file, as the checker's type.
+/// `bindings` says what each type parameter in scope stands for: the `T`
+/// of `List<T>` is the element type of the List at hand.
+pub(crate) fn declared_type(
+    program: &mut Program,
+    source: &str,
+    written: &ast::Type,
+    bindings: &[(&str, TypeId)],
+) -> TypeId {
+    let ty = match &written.kind {
+        ast::TypeKind::Named { path, arguments } => {
+            let name = path.span.text(source);
+            if let Some(&(_, bound)) = bindings.iter().find(|(parameter, _)| *parameter == name) {
+                return bound;
+            }
+            let arguments: Vec<TypeId> = arguments
+                .iter()
+                .map(|argument| declared_type(program, source, argument, bindings))
+                .collect();
+            match (name, library_type(name)) {
+                ("List", _) => Type::List(arguments[0]),
+                (_, Some(ty)) => ty,
+                _ => {
+                    let symbol = *program
+                        .library
+                        .get(name)
+                        .unwrap_or_else(|| panic!("the library declares no type `{name}`"));
+                    match program.symbol(symbol).kind {
+                        SymbolKind::Interface(_) => Type::Interface { symbol, arguments },
+                        SymbolKind::Enum(_) => Type::Enum(symbol),
+                        _ => unreachable!("a library type is built in, an interface or an enum"),
+                    }
+                }
+            }
+        }
+        ast::TypeKind::Nullable(inner) => {
+            let inner = declared_type(program, source, inner, bindings);
+            return program.types.nullable(inner);
+        }
+        ast::TypeKind::Tuple(items) => Type::Tuple(
+            items
+                .iter()
+                .map(|item| declared_type(program, source, item, bindings))
+                .collect(),
+        ),
+        ast::TypeKind::Function {
+            parameters,
+            result,
+            throws,
+        } => Type::Function {
+            parameters: parameters
+                .iter()
+                .map(|parameter| declared_type(program, source, parameter, bindings))
+                .collect(),
+            result: declared_type(program, source, result, bindings),
+            throws: *throws,
+        },
+        ast::TypeKind::Error => unreachable!("a library file parses without mistakes"),
+    };
+    program.types.intern(ty)
+}
+
+/// Does `written` mention the type parameter `name`?
+fn mentions(written: &ast::Type, source: &str, name: &str) -> bool {
+    match &written.kind {
+        ast::TypeKind::Named { path, arguments } => {
+            path.span.text(source) == name
+                || arguments
+                    .iter()
+                    .any(|argument| mentions(argument, source, name))
+        }
+        ast::TypeKind::Nullable(inner) => mentions(inner, source, name),
+        ast::TypeKind::Tuple(items) => items.iter().any(|item| mentions(item, source, name)),
+        ast::TypeKind::Function {
+            parameters, result, ..
+        } => {
+            mentions(result, source, name)
+                || parameters
+                    .iter()
+                    .any(|parameter| mentions(parameter, source, name))
+        }
+        ast::TypeKind::Error => false,
+    }
+}
+
+/// Declares the interfaces of the library from their files, `IEnumerable`,
+/// `IEnumerator` and `IParsable`, as if they were written in Bazz. All of
+/// them get their symbol first, because a member of one can name another:
+/// `GetEnumerator() IEnumerator<T>`.
+pub(crate) fn library_interfaces(program: &mut Program) {
+    let interfaces: Vec<(Declared, &ast::Interface)> = library::declarations()
+        .filter_map(|declared| match declared.item {
+            Item::Interface(interface) => Some((declared, interface)),
+            _ => None,
+        })
+        .collect();
+    let mut symbols = Vec::new();
+    for &(declared, _) in &interfaces {
+        let name = declared.name();
+        let interface = program.add(builtin(name, SymbolKind::Interface(ClassInfo::default())));
+        let mut parameters = Vec::new();
+        for parameter_name in declared.type_parameters() {
+            let parameter = program.add(builtin(parameter_name, SymbolKind::TypeParameter));
+            program.symbol_mut(parameter).parent = Some(interface);
+            parameters.push(parameter);
+        }
+        let info = program.class_info_mut(interface).expect("an interface");
+        info.type_parameters = parameters.clone();
+        program.library.insert(name, interface);
+        symbols.push((interface, parameters));
+    }
+    for ((declared, interface), (owner, parameters)) in interfaces.into_iter().zip(symbols) {
+        let source = declared.file.source;
+        let bindings: Vec<(&str, TypeId)> = declared
+            .type_parameters()
+            .into_iter()
+            .zip(parameters)
+            .map(|(name, parameter)| (name, program.types.intern(Type::Parameter(parameter))))
+            .collect();
+        for method in &interface.methods {
+            let name = method.name.text(source);
+            let symbol = library_member(program, owner, name, SymbolKind::Method);
+            let parameters = method
+                .parameters
+                .iter()
+                .map(|parameter| {
+                    let ty = parameter
+                        .ty
+                        .as_ref()
+                        .expect("a declared parameter has a type");
+                    declared_type(program, source, ty, &bindings)
+                })
+                .collect();
+            let result = match &method.result {
+                Some(result) => declared_type(program, source, result, &bindings),
+                None => program.types.intern(Type::Nothing),
+            };
+            let signature = Signature {
+                type_parameters: Vec::new(),
+                parameters,
+                result,
+                params: method
+                    .parameters
+                    .last()
+                    .is_some_and(|last| last.params.is_some()),
+                throws: method.throws.is_some(),
+                is_static: method.is_static,
+            };
+            program.signatures.insert(symbol, signature);
+        }
+        for property in &interface.properties {
+            let name = property.name.text(source);
+            let symbol = library_member(program, owner, name, SymbolKind::Property);
+            let ty = declared_type(program, source, &property.ty, &bindings);
+            program.symbol_types.insert(symbol, ty);
+        }
+    }
 }
 
 fn library_member(
@@ -176,67 +277,26 @@ fn library_member(
     member
 }
 
-/// A method with no parameters.
-fn library_method(program: &mut Program, owner: SymbolId, name: &str, result: TypeId) {
-    let method = library_member(program, owner, name, SymbolKind::Method);
-    let signature = Signature {
-        type_parameters: Vec::new(),
-        parameters: Vec::new(),
-        result,
-        params: false,
-        throws: false,
-        is_static: false,
-    };
-    program.signatures.insert(method, signature);
-}
-
-/// An enum of the library: its name, its values in order, numbered from
-/// 0, and whether it is open.
-pub(crate) struct LibraryEnum {
-    name: &'static str,
-    values: &'static [&'static str],
-    is_open: bool,
-}
-
-/// The enums the namespace `Bazzulto` declares. The v1 surface has none
-/// yet (spec chapter 13); each one the library adds gets a row here, and
-/// its line in the table of chapter 13, open or closed.
-const LIBRARY_ENUMS: [LibraryEnum; 0] = [];
-
-/// Two enums only the unit tests see, one open and one closed, so the rule
-/// for open enums is tested before the library declares its first one.
-#[cfg(test)]
-const TEST_ENUMS: [LibraryEnum; 2] = [
-    LibraryEnum {
-        name: "TestOpenKind",
-        values: &["First", "Second"],
-        is_open: true,
-    },
-    LibraryEnum {
-        name: "TestClosedSide",
-        values: &["Left", "Right"],
-        is_open: false,
-    },
-];
-
-/// Declares every enum of `LIBRARY_ENUMS` as if it were written in Bazz:
-/// `public enum FileMode { Open, Create }`. Each value has the type of
-/// its enum, as `signatures.rs` gives the values of yours.
+/// Declares every enum of the declaration files as if it were written in
+/// Bazz: `public open enum FileMode { Open, Create }`. Each value has the
+/// type of its enum, as `signatures.rs` gives the values of yours.
 pub(crate) fn library_enums(program: &mut Program) {
-    let enums = LIBRARY_ENUMS.iter();
-    #[cfg(test)]
-    let enums = enums.chain(TEST_ENUMS.iter());
-    for declared in enums {
+    for declared in library::declarations() {
+        let Item::Enum(enumeration) = declared.item else {
+            continue;
+        };
+        let name = declared.name();
         let info = ClassInfo {
-            is_open: declared.is_open,
+            is_open: enumeration.is_open,
             ..ClassInfo::default()
         };
-        let enumeration = program.add(builtin(declared.name, SymbolKind::Enum(info)));
-        program.library.insert(declared.name, enumeration);
-        let ty = program.types.intern(Type::Enum(enumeration));
-        for value in declared.values {
-            let symbol = library_member(program, enumeration, value, SymbolKind::EnumValue);
-            program.symbol_types.insert(symbol, ty);
+        let symbol = program.add(builtin(name, SymbolKind::Enum(info)));
+        program.library.insert(name, symbol);
+        let ty = program.types.intern(Type::Enum(symbol));
+        for value in &enumeration.values {
+            let value = value.name.text(declared.file.source);
+            let value = library_member(program, symbol, value, SymbolKind::EnumValue);
+            program.symbol_types.insert(value, ty);
         }
     }
 }
@@ -246,24 +306,6 @@ pub(crate) fn enumerable(program: &Program) -> SymbolId {
     program.library["IEnumerable"]
 }
 
-/// The interface `IParsable<T>` of the library.
-pub(crate) fn parsable(program: &Program) -> SymbolId {
-    program.library["IParsable"]
-}
-
-/// The conversions every number has, one per type, named after the type
-/// it gives: `x.ToInt32()`, `b.ToFloat()` (spec chapter 3, "Converting
-/// between numbers").
-fn conversion(name: &str) -> Option<Type> {
-    let target = name.strip_prefix("To")?;
-    match target {
-        "Int" | "Float" => None,
-        _ => {
-            library_type(target).filter(|ty| matches!(ty, Type::Int | Type::Float | Type::Sized(_)))
-        }
-    }
-}
-
 /// A member of a built-in type: a property such as `Length`, or a method.
 pub(crate) enum LibraryMember {
     Property(TypeId),
@@ -271,74 +313,62 @@ pub(crate) enum LibraryMember {
 }
 
 impl Checker<'_> {
-    /// `List<Object>`, the type of the arguments a format collects.
-    fn objects(&mut self) -> TypeId {
-        let object = self.intern(Type::Object);
-        self.intern(Type::List(object))
-    }
-
     /// A static function of a library type, reached through the type:
     /// `Console.WriteLine`, `Int.Parse`, `String.Format`, `Error.Format`.
+    /// A static member is not inherited: `IndexError.Format` is not one.
     pub(crate) fn library_static(&mut self, ty: &str, name: &str) -> Option<Callee> {
-        let (string, nothing, error) = (self.common.string, self.common.nothing, self.common.error);
-        let object = self.intern(Type::Object);
-        // `Int.Parse`, `Byte.Parse`, `Bool.Parse`...: the types that
-        // implement `IParsable<T>` read themselves from text, or throw.
-        if let Some(parsed) = library_type(ty).filter(is_parsable) {
-            if name == "Parse" {
-                let parsed = self.intern(parsed);
-                return Some(throwing(Callee::new(name, vec![string], parsed)));
+        let declared = library::declared(ty)?;
+        let Item::Class(class) = declared.item else {
+            return None;
+        };
+        let method = class.members.iter().find_map(|member| match member {
+            Member::Method(method)
+                if method.is_static && method.name.text(declared.file.source) == name =>
+            {
+                Some(method)
             }
-        }
-        Some(match (ty, name) {
-            // `Object?`: printing a nullable value needs no check, since
-            // `null` prints as `null` (spec chapter 3).
-            ("Console", "WriteLine" | "Write") => {
-                let anything = self.context.program.types.nullable(object);
-                Callee::new(name, vec![anything], nothing)
-            }
-            ("String", "Format") => {
-                let objects = self.objects();
-                Callee::with_params(name, vec![string, objects], string)
-            }
-            ("Error", "Format") => {
-                let objects = self.objects();
-                Callee::with_params(name, vec![string, objects], error)
-            }
-            ("Char", "FromCode") => {
-                let char = self.intern(Type::Char);
-                throwing(Callee::new(name, vec![self.common.int], char))
-            }
-            ("Debug", "Assert") => Callee::new(name, vec![self.common.bool, string], nothing),
-            _ => return None,
-        })
+            _ => None,
+        })?;
+        Some(self.declared_callee(declared, method, &[]))
     }
 
     /// The constructor of a library type that has one: `new Error(message)`,
     /// and the same for each built-in exception, `new IndexError(message)`.
     pub(crate) fn library_constructor(&mut self, ty: TypeId) -> Option<Callee> {
-        match self.get(ty) {
-            Type::Error | Type::BuiltinError(_) => Some(Callee::new(
-                &self.show(ty),
-                vec![self.common.string],
-                self.common.nothing,
-            )),
+        let declared = library::declared(declared_name(&self.get(ty))?)?;
+        let Item::Class(class) = declared.item else {
+            return None;
+        };
+        let constructor = class.members.iter().find_map(|member| match member {
+            Member::Constructor(constructor) => Some(constructor),
             _ => None,
-        }
+        })?;
+        let source = declared.file.source;
+        let parameters = constructor
+            .parameters
+            .iter()
+            .map(|parameter| {
+                let ty = parameter
+                    .ty
+                    .as_ref()
+                    .expect("a declared parameter has a type");
+                declared_type(&mut self.context.program, source, ty, &[])
+            })
+            .collect();
+        Some(Callee {
+            throws: constructor.throws.is_some(),
+            ..Callee::new(&self.show(ty), parameters, self.common.nothing)
+        })
     }
 
     /// The members every type has, because every type derives from
     /// `Object` (spec chapter 3): `ToString()`, `Equals(other)` and
     /// `HashCode()`, which a class may override.
     pub(crate) fn object_member(&mut self, name: &str) -> Option<Callee> {
-        let object = self.intern(Type::Object);
-        let anything = self.context.program.types.nullable(object);
-        Some(match name {
-            "ToString" => Callee::new(name, Vec::new(), self.common.string),
-            "Equals" => Callee::new(name, vec![anything], self.common.bool),
-            "HashCode" => Callee::new(name, Vec::new(), self.common.int),
-            _ => return None,
-        })
+        match self.library_declared_member("Object", &[], name, 0)? {
+            LibraryMember::Method(callee) => Some(callee),
+            LibraryMember::Property(_) => None,
+        }
     }
 
     /// The member `name` of a value of the built-in type `receiver`, used
@@ -372,18 +402,6 @@ impl Checker<'_> {
         name: &str,
         arguments: usize,
     ) -> Option<LibraryMember> {
-        let common = &self.common;
-        let (int, float, bool, string, type_) = (
-            common.int,
-            common.float,
-            common.bool,
-            common.string,
-            common.type_,
-        );
-        let property = LibraryMember::Property;
-        let method = |parameters: Vec<TypeId>, result: TypeId| {
-            LibraryMember::Method(Callee::new(name, parameters, result))
-        };
         if self.context.program.types.is_result(receiver) {
             if let Some(member) = self.result_member(receiver, name) {
                 return Some(member);
@@ -394,119 +412,158 @@ impl Checker<'_> {
                 return Some(LibraryMember::Method(callee));
             }
         }
-        let char = self.intern(Type::Char);
-        if let (true, Some(target)) = (is_number(&self.get(receiver)), conversion(name)) {
-            return Some(method(vec![], self.intern(target)));
+        let ty = self.get(receiver);
+        if let (Type::Enum(_), "ToInt") = (&ty, name) {
+            return Some(LibraryMember::Method(Callee::new(
+                name,
+                Vec::new(),
+                self.common.int,
+            )));
         }
-        Some(match (self.get(receiver), name) {
-            (Type::String, "Length") => property(int),
-            (Type::String, "Format") => {
-                let objects = self.objects();
-                LibraryMember::Method(Callee::with_params(name, vec![objects], string))
-            }
-            (Type::String, "Upper" | "Lower") => method(vec![], string),
-            (Type::String, "Split") => {
-                let strings = self.intern(Type::List(string));
-                method(vec![string], strings)
-            }
-            (Type::String, "Contains") => method(vec![string], bool),
-            (Type::Float, "Round") => method(vec![int], float),
-            (Type::Float, "ToInt") => method(vec![], int),
-            (Type::Enum(_), "ToInt") => method(vec![], int),
-            (Type::Char, "Code") => property(int),
-            (Type::Char, "IsDigit" | "IsLetter" | "IsWhiteSpace" | "IsUpper" | "IsLower") => {
-                method(vec![], bool)
-            }
-            (Type::Char, "ToUpper" | "ToLower") => method(vec![], char),
-            (Type::Range, "Start" | "End" | "Count") => property(int),
-            (Type::Range, "Contains") => method(vec![int], bool),
-            (Type::Error | Type::BuiltinError(_), "Message") => property(string),
-            (Type::Error | Type::BuiltinError(_), "Inner") => {
-                property(self.context.program.types.nullable(self.common.error))
-            }
-            (Type::Type, "Name") => property(string),
-            (Type::Type, "Fields") => property(self.intern(Type::List(string))),
-            (Type::Type, "Base") => property(self.context.program.types.nullable(type_)),
-            (Type::List(element), _) => return self.list_member(element, name, arguments),
-            _ => return None,
-        })
+        let type_arguments = match ty {
+            Type::List(element) => vec![element],
+            _ => Vec::new(),
+        };
+        self.library_declared_member(declared_name(&ty)?, &type_arguments, name, arguments)
     }
 
-    /// The methods of `List<T>` (spec chapter 5, "Lists").
-    fn list_member(
+    /// The instance member `name` of the library type `owner`, or of a
+    /// base it derives from, with the type's own arguments filled in:
+    /// `type_arguments` are the `T` of `List<T>`. When the name has
+    /// several forms, the one that takes `arguments` arguments is picked,
+    /// or else the last, so a call with too many reports its count.
+    fn library_declared_member(
         &mut self,
-        element: TypeId,
+        owner: &str,
+        type_arguments: &[TypeId],
         name: &str,
         arguments: usize,
     ) -> Option<LibraryMember> {
-        let (int, bool, string, nothing, unknown) = (
-            self.common.int,
-            self.common.bool,
-            self.common.string,
-            self.common.nothing,
-            self.common.unknown,
-        );
-        let u = self.intern(Type::Parameter(self.common.u));
-        let test = self.intern(Type::Function {
-            parameters: vec![element],
-            result: bool,
-            throws: true,
-        });
-        // With no argument, the forms of Count, First and FirstOrNull that
-        // look at every element; with one, the forms that take a test.
-        let test_or_none = match arguments {
-            0 => vec![],
-            _ => vec![test],
-        };
-        let maybe_element = self.context.program.types.nullable(element);
-        let method = |parameters: Vec<TypeId>, result: TypeId| {
-            LibraryMember::Method(Callee::new(name, parameters, result))
-        };
-        let generic = |parameters: Vec<TypeId>, result: TypeId, u| {
-            LibraryMember::Method(Callee {
-                type_parameters: vec![u],
-                ..Callee::new(name, parameters, result)
+        let found: Vec<(Declared, &Member)> = library::members(owner)
+            .into_iter()
+            .filter(|&(declared, member)| {
+                let is_static = match member {
+                    Member::Method(method) => method.is_static,
+                    Member::Property(property) => property.is_static,
+                    _ => return false,
+                };
+                !is_static && library::member_name(declared.file.source, member) == name
             })
-        };
-        Some(match name {
-            "Length" => LibraryMember::Property(int),
-            "Map" => {
-                let map = self.intern(Type::Function {
-                    parameters: vec![element],
-                    result: u,
-                    throws: true,
-                });
-                let list = self.intern(Type::List(u));
-                generic(vec![map], list, self.common.u)
+            .collect();
+        let &(declared, member) = found
+            .iter()
+            .find(|(_, member)| match member {
+                Member::Method(method) => method.parameters.len() == arguments,
+                _ => true,
+            })
+            .or(found.last())?;
+        let bindings: Vec<(&str, TypeId)> = declared
+            .type_parameters()
+            .into_iter()
+            .zip(type_arguments.iter().copied())
+            .collect();
+        Some(match member {
+            Member::Property(property) => LibraryMember::Property(declared_type(
+                &mut self.context.program,
+                declared.file.source,
+                &property.ty,
+                &bindings,
+            )),
+            Member::Method(method) => {
+                LibraryMember::Method(self.declared_callee(declared, method, &bindings))
             }
-            "Filter" => method(vec![test], self.intern(Type::List(element))),
-            "Reduce" => {
-                let fold = self.intern(Type::Function {
-                    parameters: vec![u, element],
-                    result: u,
-                    throws: true,
-                });
-                generic(vec![u, fold], u, self.common.u)
-            }
-            // Only a list of numbers has a sum; `calls` checks the element.
-            "Sum" => method(vec![], element),
-            "Count" => method(test_or_none, int),
-            "First" => method(test_or_none, element),
-            "FirstOrNull" => method(test_or_none, maybe_element),
-            "ForEach" => {
-                // The result of `f` is thrown away, so any result will do.
-                let action = self.intern(Type::Function {
-                    parameters: vec![element],
-                    result: unknown,
-                    throws: true,
-                });
-                method(vec![action], nothing)
-            }
-            "Add" => method(vec![element], nothing),
-            "Join" => method(vec![string], string),
-            "Contains" => method(vec![element], bool),
-            _ => return None,
+            _ => unreachable!("only methods and properties are kept"),
         })
+    }
+
+    /// A method of a declaration file as a `Callee`. A type parameter of
+    /// the method, the `U` of `Map<U>`, becomes the checker's `U`, which
+    /// each call infers; one that the result does not mention, the `U` of
+    /// `ForEach<U>`, has nothing to infer, so it takes any type.
+    fn declared_callee(
+        &mut self,
+        declared: Declared,
+        method: &ast::Function,
+        bindings: &[(&str, TypeId)],
+    ) -> Callee {
+        let source = declared.file.source;
+        let mut bindings = bindings.to_vec();
+        let mut type_parameters = Vec::new();
+        for parameter in &method.type_parameters {
+            let parameter = parameter.text(source);
+            let inferred = method
+                .result
+                .as_ref()
+                .is_some_and(|result| mentions(result, source, parameter));
+            let ty = if inferred {
+                type_parameters.push(self.common.u);
+                self.intern(Type::Parameter(self.common.u))
+            } else {
+                self.common.unknown
+            };
+            bindings.push((parameter, ty));
+        }
+        assert!(
+            type_parameters.len() <= 1,
+            "a library method infers one type parameter at most, the checker's `U`"
+        );
+        let program = &mut self.context.program;
+        let parameters = method
+            .parameters
+            .iter()
+            .map(|parameter| {
+                let ty = parameter
+                    .ty
+                    .as_ref()
+                    .expect("a declared parameter has a type");
+                declared_type(program, source, ty, &bindings)
+            })
+            .collect();
+        let result = match &method.result {
+            Some(result) => declared_type(program, source, result, &bindings),
+            None => self.common.nothing,
+        };
+        Callee {
+            type_parameters,
+            params: method
+                .parameters
+                .last()
+                .is_some_and(|last| last.params.is_some()),
+            throws: method.throws.is_some(),
+            ..Callee::new(method.name.text(source), parameters, result)
+        }
+    }
+
+    /// The interfaces a built-in type implements, from the bases its
+    /// declaration file writes: a List, a String and a Range are
+    /// `IEnumerable` of their elements; a number, a Bool and a Char are
+    /// `IParsable` of themselves. `None` for a type the library does not
+    /// declare.
+    pub(crate) fn library_supertypes(&mut self, ty: TypeId) -> Option<Vec<TypeId>> {
+        let written = self.get(ty);
+        let declared = library::declared(declared_name(&written)?)?;
+        let arguments = match written {
+            Type::List(element) => vec![element],
+            _ => Vec::new(),
+        };
+        let bindings: Vec<(&str, TypeId)> = declared
+            .type_parameters()
+            .into_iter()
+            .zip(arguments)
+            .collect();
+        let mut supertypes = Vec::new();
+        for base in declared.bases() {
+            let base = declared_type(
+                &mut self.context.program,
+                declared.file.source,
+                base,
+                &bindings,
+            );
+            if matches!(self.get(base), Type::Interface { .. }) {
+                supertypes.push(base);
+            }
+        }
+        Some(supertypes)
     }
 
     /// The methods of a result, what a `try` expression gives (spec
@@ -541,19 +598,12 @@ impl Checker<'_> {
     }
 }
 
-/// A library function marked `throws`, such as `Int.Parse` (spec
-/// chapter 13): a call of it is code that can throw (E0071).
+/// A function marked `throws`: a call of it is code that can throw (E0071).
 pub(crate) fn throwing(callee: Callee) -> Callee {
     Callee {
         throws: true,
         ..callee
     }
-}
-
-/// Does this type implement `IParsable<T>`: the numbers, `Bool` and
-/// `Char` (spec chapter 13)?
-pub(crate) fn is_parsable(ty: &Type) -> bool {
-    is_number(ty) || matches!(ty, Type::Bool | Type::Char)
 }
 
 /// Is this one of the numeric types: `Int`, `Float` or a sized number?

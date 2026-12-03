@@ -1,0 +1,70 @@
+namespace Bazzulto
+
+/// A failure with a message: what code throws when it cannot go on.
+///
+/// Remarks: `throw new Error("...")` stops the code and hands the Error to
+/// the nearest `catch` that takes it. The library throws classes derived
+/// from Error, one per kind of failure, such as `IndexError`, so a `catch`
+/// can take only the ones it knows how to handle. A class of yours may
+/// derive from Error, or from any of them.
+///
+/// Example:
+/// ```bazz
+/// try {
+///   throw new Error("disk full")
+/// } catch (e: Error) {
+///   Console.WriteLine(e.Message)   // disk full
+/// }
+/// ```
+public class Error {
+  /// Makes an Error with a message.
+  ///
+  /// - Parameter message: what went wrong, for the person who reads it
+  ///
+  /// Remarks: Write the message for someone who did not see the code:
+  /// say what failed and with which value, such as `"port 99999 is out of
+  /// range"`.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var failure = new Error("no such user")
+  /// Console.WriteLine(failure)   // no such user
+  /// ```
+  public new(message: String)
+
+  /// The message of the Error.
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine(new Error("late").Message)   // late
+  /// ```
+  public Message: String { get; }
+
+  /// The Error this one wraps, or `null`.
+  ///
+  /// Remarks: `.OrThrow(...)` on a result wraps the Error of the result in
+  /// a new one, with a message that says what was being done; the original
+  /// stays here, so no detail is lost.
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine(new Error("late").Inner)   // null
+  /// ```
+  public Inner: Error? { get; }
+
+  /// Makes an Error whose message is a template filled with values.
+  ///
+  /// - Parameter template: the message, with numbered placeholders: `{0}`
+  ///   is the first value
+  /// - Parameter args: the values
+  /// - Returns: the new Error, not thrown yet
+  /// - Throws FormatError: when the template, read while the program runs,
+  ///   has a placeholder with no value
+  ///
+  /// Example:
+  /// ```bazz
+  /// var failure = Error.Format("port \{0} is out of range", 99999)
+  /// Console.WriteLine(failure.Message)   // port 99999 is out of range
+  /// ```
+  public static function Format(template: String, params args: List<Object>) Error
+}

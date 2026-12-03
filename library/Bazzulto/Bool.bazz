@@ -1,0 +1,38 @@
+namespace Bazzulto
+
+/// A truth value: `true` or `false`.
+///
+/// Remarks: Conditions of `if` and `while` are Bools, and so are the results
+/// of comparisons such as `a < b`. `&&` and `||` combine them, and stop as
+/// soon as the answer is known.
+///
+/// Example:
+/// ```bazz
+/// var ready = 3 > 2
+/// if ready {
+///   Console.WriteLine("go")
+/// }
+/// ```
+public struct Bool : IParsable<Bool> {
+  /// Reads a Bool from text: `"true"` or `"false"`.
+  ///
+  /// - Parameter text: the text to read
+  /// - Returns: `true` for `"true"`, `false` for `"false"`
+  /// - Throws FormatError: for any other text, `"True"`, `"yes"` and
+  ///   `" true"` included
+  ///
+  /// Remarks: It reads exactly the two texts a Bool shows, so `ToString`
+  /// and `Parse` agree. It is marked `throws` because text from outside
+  /// the program can be anything.
+  ///
+  /// Example:
+  /// ```bazz
+  /// try {
+  ///   var verbose = Bool.Parse("true")
+  ///   Console.WriteLine(verbose)   // true
+  /// } catch (e: Error) {
+  ///   Console.WriteLine(e.Message)
+  /// }
+  /// ```
+  public static function Parse(text: String) Bool throws
+}

@@ -118,7 +118,7 @@ warning[W0011]: this switch leaves out `Color.Blue`
 }
 
 // `TestOpenKind` and `TestClosedSide` are library enums that only the unit
-// tests see (`TEST_ENUMS` in `typecheck/library.rs`).
+// tests see (`TEST_ENUMS` in `library.rs`).
 
 #[test]
 fn a_switch_over_an_open_library_enum_needs_a_discard_e0077() {

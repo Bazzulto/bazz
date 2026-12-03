@@ -1,0 +1,46 @@
+namespace Bazzulto
+
+/// A description of a type: the value `typeof` gives.
+///
+/// Remarks: Use it to show what a value is, or to look at the fields of an
+/// object while you learn or debug. It describes the type a value has
+/// while the program runs, so `typeof` of an `Object` variable that holds
+/// an Int gives `Int`.
+///
+/// Example:
+/// ```bazz
+/// var point = new { x = 1, y = 2 }
+/// Console.WriteLine(typeof(point).Fields)   // [x, y]
+/// ```
+public class Type {
+  /// The name of the type, as you write it: `Int`, `List<String>`.
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine(typeof(42).Name)   // Int
+  /// ```
+  public Name: String { get; }
+
+  /// The names of the fields of the type, in the order they are declared.
+  ///
+  /// Remarks: A type with no fields, such as Int, gives an empty List.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var point = new { x = 1, y = 2 }
+  /// Console.WriteLine(typeof(point).Fields)   // [x, y]
+  /// ```
+  public Fields: List<String> { get; }
+
+  /// The class this type derives from, or `null` when it has none.
+  ///
+  /// Remarks: For a class of yours with no base written, and for the types
+  /// that are not classes, it is `null`; for `IndexError`, it is `Error`.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var failure = new IndexError("x")
+  /// Console.WriteLine(typeof(failure).Base)   // Error
+  /// ```
+  public Base: Type? { get; }
+}

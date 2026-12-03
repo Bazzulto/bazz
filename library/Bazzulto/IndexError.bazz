@@ -1,0 +1,30 @@
+namespace Bazzulto
+
+/// The Error the library throws when an index is outside a List or a
+/// String.
+///
+/// Remarks: It is thrown when you read `xs[i]` or `name[i]` with an `i`
+/// below 0, or not below the `Length`. Like every class of the library
+/// derived from Error, it has the members of Error; catch it by name to
+/// handle only this failure, and let the others go on.
+///
+/// Example:
+/// ```bazz
+/// try {
+///   var xs = [1, 2]
+///   Console.WriteLine(xs[5])
+/// } catch (e: IndexError) {
+///   Console.WriteLine(e.Message)   // index 5 is outside the list, whose length is 2
+/// } catch (e: Error) {
+///   Console.WriteLine("other")
+/// }
+/// ```
+public class IndexError : Error {
+  /// Makes an IndexError with a message, as the library does.
+  ///
+  /// - Parameter message: what went wrong
+  ///
+  /// Remarks: You can throw one yourself when your code meets the same
+  /// kind of failure, so callers catch it with the library's.
+  public new(message: String)
+}

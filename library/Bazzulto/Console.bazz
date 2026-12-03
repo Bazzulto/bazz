@@ -1,0 +1,47 @@
+namespace Bazzulto
+
+/// The text the program shows: its standard output.
+///
+/// Remarks: Every member is static: there is one console, so there is no
+/// object to make, and `new Console()` is an error. Every program starts
+/// with a standard output, set up by whoever started it; a terminal shows
+/// it, and a shell can send it to a file: `bazz run tool.bazz > out.txt`.
+///
+/// Example:
+/// ```bazz
+/// Console.Write("2 + 2 = ")
+/// Console.WriteLine(2 + 2)   // 2 + 2 = 4
+/// ```
+public class Console {
+  /// Prints the text of a value on the standard output, then a line break.
+  ///
+  /// - Parameter value: the value to print; any value fits, and `null`
+  ///   prints as `null`
+  ///
+  /// Remarks: The value is shown with its `ToString()`. It is not marked
+  /// `throws`: a standard output that cannot be written is broken, and a
+  /// program could do nothing useful about it.
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine("hello")   // hello
+  /// Console.WriteLine([1, 2])    // [1, 2]
+  /// ```
+  public static function WriteLine(value: Object?)
+
+  /// Prints the text of a value on the standard output, with no line
+  /// break after it.
+  ///
+  /// - Parameter value: the value to print; `null` prints as `null`
+  ///
+  /// Remarks: Use it to build a line from pieces, or for a prompt that
+  /// waits on the same line.
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.Write("a")
+  /// Console.Write("b")
+  /// Console.WriteLine("")   // ab
+  /// ```
+  public static function Write(value: Object?)
+}

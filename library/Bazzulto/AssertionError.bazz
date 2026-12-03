@@ -1,0 +1,29 @@
+namespace Bazzulto
+
+/// The Error the library throws when Debug.Assert finds a condition false.
+///
+/// Remarks: It is thrown when `Debug.Assert` finds its condition false in a
+/// debug build. It means the program has a mistake, not that its input is
+/// bad. Like every class of the library derived from Error, it has the
+/// members of Error; catch it by name to handle only this failure, and let
+/// the others go on.
+///
+/// Example:
+/// ```bazz
+/// try {
+///   Debug.Assert(1 > 2, "one is not above two")
+/// } catch (e: AssertionError) {
+///   Console.WriteLine(e.Message)   // one is not above two
+/// } catch (e: Error) {
+///   Console.WriteLine("other")
+/// }
+/// ```
+public class AssertionError : Error {
+  /// Makes an AssertionError with a message, as the library does.
+  ///
+  /// - Parameter message: what went wrong
+  ///
+  /// Remarks: You can throw one yourself when your code meets the same
+  /// kind of failure, so callers catch it with the library's.
+  public new(message: String)
+}

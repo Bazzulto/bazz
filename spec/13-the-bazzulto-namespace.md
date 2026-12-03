@@ -36,6 +36,53 @@ A name of the library can always be written with its namespace:
 its own reaches the library's
 ([chapter 11](11-namespaces-and-visibility.md#how-a-name-is-found)).
 
+## How the library is declared
+
+```bazz
+namespace Bazzulto
+
+/// The text the program shows: its standard output.
+public class Console {
+  /// Prints the text of a value on the standard output, then a line break.
+  ///
+  /// - Parameter value: the value to print; any value fits, and `null`
+  ///   prints as `null`
+  public static function WriteLine(value: Object?)
+}
+```
+
+The library is declared in Bazz, in files like the one above: one file per
+type, in the folder of its namespace, such as `library/Bazzulto/Console.bazz`
+in the repository of `bazz`. Each member is written with its signature and
+its [doc comment](02-lexical-structure.md#doc-comments), and nothing else.
+These files are the one place that says what the library has: the compiler
+reads its signatures from them, and `bazz doc --library` turns their doc
+comments into the library's pages. The code that does the work is part of
+the compiler, written in Rust.
+
+Why declare the library in Bazz, and not only describe it here? A
+declaration is exact: the compiler checks your calls against the very text
+you read, and the documentation cannot drift from the signatures, because
+both are the same lines. .NET does the same with reference assemblies, and
+TypeScript with `lib.d.ts`.
+
+A declaration file is ordinary Bazz, with two differences that only the
+library needs:
+
+- **A method or a constructor has no body.** The signature is a promise,
+  and the compiler keeps it. In your program, a method that is not
+  `abstract` needs a body, as always ([chapter 6](06-classes.md)).
+- **An enum can be `open`**: `public open enum FileMode { ... }` says a
+  later version may add values ([below](#open-and-closed-enums)).
+
+You cannot write either one. A file is a declaration file because the
+compiler loads it as part of the library, not because of anything written
+in it, so the language of your programs does not change: in your code,
+`open` is an ordinary name, and a method with no body is still error E0050.
+
+The tables below list the surface of v1; the declaration files hold the
+same members, each with its full documentation.
+
 ## What it declares
 
 This is the surface of v1. Each member is listed with its signature, in
@@ -344,7 +391,8 @@ if name == null {
 ```
 
 `ReadLine` reads up to the next `"
-"`, and drops it, with a `""` just
+"`, and drops it, with a `"
+"` just
 before it, as `File.ReadAllLines` does
 ([chapter 16](16-files-and-the-environment.md#text-and-lines)). The last
 line of the input is returned even when no `"
@@ -404,7 +452,8 @@ ahead of time, which kind it is:
 An enum is open when its set can plausibly grow: kinds of things, error
 categories, and sets that depend on the platform. It is closed only when
 its values are complete by definition. Every enum you declare is closed:
-Bazz has no syntax for an open enum, so only the library can declare one.
+only a declaration file of the library can write `open enum`
+([above](#how-the-library-is-declared)), so only the library can declare one.
 
 The enums of the library, and their kind. `FileMode` and `FileAccess`
 are decided already, and arrive with the streams of `Bazzulto.IO`

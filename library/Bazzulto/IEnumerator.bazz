@@ -1,0 +1,32 @@
+namespace Bazzulto
+
+/// A position in a sequence: what `for` uses to go over an
+/// `IEnumerable<T>`, one value at a time.
+///
+/// Remarks: An enumerator starts before the first value. `MoveNext` steps
+/// to the next one and says whether there was one; `Current` reads it.
+/// You rarely call them yourself: `for x in e` means the loop below.
+///
+/// Example:
+/// ```bazz
+/// function Show(e: IEnumerable<Int>) {
+///   var walk = e.GetEnumerator()
+///   while walk.MoveNext() {
+///     Console.WriteLine(walk.Current)
+///   }
+/// }
+/// ```
+public interface IEnumerator<T> {
+  /// Steps to the next value.
+  ///
+  /// - Returns: `true` when there is a next value, now in `Current`;
+  ///   `false` at the end
+  ///
+  /// Remarks: Call it before the first `Current`: an enumerator starts
+  /// before the first value, so an empty sequence needs no special case.
+  function MoveNext() Bool
+
+  /// The value the enumerator stands on, after a `MoveNext` that gave
+  /// `true`.
+  Current: T { get; }
+}

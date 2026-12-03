@@ -1,0 +1,30 @@
+namespace Bazzulto
+
+/// The Error the library throws when no arm of a `switch` matches.
+///
+/// Remarks: It is thrown when a `switch` expression meets a value that none
+/// of its arms matches, and it has no `_` arm. Like every class of the
+/// library derived from Error, it has the members of Error; catch it by
+/// name to handle only this failure, and let the others go on.
+///
+/// Example:
+/// ```bazz
+/// try {
+///   var n = 3
+///   var name = switch n { 1 => "one", 2 => "two" }
+///   Console.WriteLine(name)
+/// } catch (e: SwitchError) {
+///   Console.WriteLine(e.Message)   // no arm of the switch matches 3
+/// } catch (e: Error) {
+///   Console.WriteLine("other")
+/// }
+/// ```
+public class SwitchError : Error {
+  /// Makes a SwitchError with a message, as the library does.
+  ///
+  /// - Parameter message: what went wrong
+  ///
+  /// Remarks: You can throw one yourself when your code meets the same
+  /// kind of failure, so callers catch it with the library's.
+  public new(message: String)
+}

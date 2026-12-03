@@ -1,0 +1,35 @@
+namespace Bazzulto
+
+/// The types that can be read from text.
+///
+/// Remarks: Every number type implements it with its own type (`Int` is an
+/// `IParsable<Int>`), and so do `Bool` and `Char`. A class of yours
+/// implements it with a public static `Parse`, and a generic constrained
+/// by it calls `T.Parse(text)`, so one function reads values of any of
+/// these types.
+///
+/// Example:
+/// ```bazz
+/// function ReadAll<T>(lines: List<String>) List<T> throws where T : IParsable<T> {
+///   return lines.Map(line => T.Parse(line))
+/// }
+///
+/// try {
+///   Console.WriteLine(ReadAll<Int>(["80", "443"]))   // [80, 443]
+/// } catch (e: Error) {
+///   Console.WriteLine(e.Message)
+/// }
+/// ```
+public interface IParsable<T> {
+  /// Reads a value from text.
+  ///
+  /// - Parameter text: the text to read
+  /// - Returns: the value the text writes
+  /// - Throws Error: when the text does not write a value; the library's
+  ///   types throw a `FormatError`, or a `ConversionError` for a number
+  ///   outside its type
+  ///
+  /// Remarks: It is static, a promise about the type itself and not about
+  /// its objects: there is no value yet to call it on.
+  static function Parse(text: String) T throws
+}
