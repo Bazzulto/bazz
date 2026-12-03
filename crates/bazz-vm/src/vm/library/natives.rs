@@ -29,6 +29,7 @@ mod collections;
 mod commandline;
 mod console;
 mod io;
+mod json;
 mod math;
 mod support;
 mod text;
@@ -140,6 +141,7 @@ pub(crate) fn table() -> &'static HashMap<String, Native> {
         }
         collections::bind(&mut bind);
         commandline::bind(&mut bind);
+        json::bind(&mut bind);
         text::bind(&mut bind);
         io::bind(&mut bind);
         time::bind(&mut bind);
