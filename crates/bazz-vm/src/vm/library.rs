@@ -301,7 +301,14 @@ impl<'a> Machine<'a> {
         ty: TypeId,
         arguments: Vec<Value>,
     ) -> Run<Value> {
-        let items = self.list_items(list);
+        // The methods that go over the List go over a copy, so a callback
+        // that changes the List does not change what they go over. `Add`
+        // goes over nothing, and copying would make each `Add` as slow as
+        // the List is long.
+        let items = match name {
+            "Add" => Vec::new(),
+            _ => self.list_items(list),
+        };
         let list_type = match self.heap.get(list.handle().expect("a List")) {
             Object::List { ty, .. } => *ty,
             _ => unreachable!("a List"),
