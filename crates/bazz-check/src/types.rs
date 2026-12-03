@@ -31,6 +31,17 @@ use crate::symbols::{Program, SymbolId};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct TypeId(u32);
 
+// As `SymbolId::from_index`: for the bytecode files of bazz-vm.
+impl TypeId {
+    pub fn from_index(index: u32) -> TypeId {
+        TypeId(index)
+    }
+
+    pub fn index(self) -> u32 {
+        self.0
+    }
+}
+
 /// A type, as the checker sees it (spec chapter 3 lists them).
 ///
 /// The parts of a compound type are `TypeId`s, not nested `Type`s, so the
@@ -250,6 +261,13 @@ impl TypeTable {
         self.types.push(ty.clone());
         self.ids.insert(ty, id);
         id
+    }
+
+    /// Every type, in the order of their ids: the type with id `n` is at
+    /// position `n`. Interning them again in this order, into an empty
+    /// table, gives each one the same id (bazz-vm's bytecode files).
+    pub fn all(&self) -> &[Type] {
+        &self.types
     }
 
     pub fn get(&self, id: TypeId) -> &Type {

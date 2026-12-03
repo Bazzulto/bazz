@@ -139,7 +139,12 @@ fn run_program(result: &mut CheckResult, names: &[String], options: Options) -> 
     match outcome {
         Ok(()) => ExitCode::SUCCESS,
         Err(failure) => {
-            eprint!("{}", failure.render(&result.files, names));
+            let sources: Vec<&str> = result
+                .files
+                .iter()
+                .map(|file| file.source.as_str())
+                .collect();
+            eprint!("{}", failure.render(&sources, names));
             ExitCode::FAILURE
         }
     }

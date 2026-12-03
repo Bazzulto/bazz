@@ -4,6 +4,9 @@
 //! runs the script of `main.bazz`, writing its output to the writer it is
 //! given. An exception nobody caught, or a fatal error, comes back as a
 //! `Failure`, which the caller prints with `Failure::render`.
+//! `compile_to_bytecode` writes a checked program as the bytes of a
+//! bytecode file instead, and `Bytecode` loads and runs one: what
+//! `bazz build` and the executables it writes use (docs/07-executables.md).
 //! docs/05-interpreter.md and docs/06-vm.md explain how it works, with
 //! diagrams.
 //!
@@ -29,7 +32,7 @@
 //! | `object` | `Object`, what lives on the heap: Strings, Lists, objects, closures, cells |
 //! | `heap` | the heap and its mark-and-sweep collector |
 //! | `stack` | the size of the stack of the program's thread, from the system |
-//! | `vm` | the compiler to bytecode, and the machine that runs it |
+//! | `vm` | the compiler to bytecode, the machine that runs it, and bytecode files |
 
 pub mod heap;
 pub mod object;
@@ -38,4 +41,7 @@ pub mod value;
 mod stack;
 mod vm;
 
-pub use vm::{disassemble, run, Failure, Options, TraceLine};
+pub use vm::{
+    compile_to_bytecode, disassemble, run, Bytecode, Failure, Options, TraceLine, BAZZ_VERSION,
+    FORMAT_VERSION, MAGIC,
+};

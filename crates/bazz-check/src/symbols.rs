@@ -35,6 +35,29 @@ pub struct SymbolId(u32);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct NamespaceId(u32);
 
+// A bytecode file (bazz-vm, `bytecode_file.rs`) writes ids down as their
+// numbers and reads them back: these two functions are the only way to see
+// the number inside an id, or to make an id from one.
+impl SymbolId {
+    pub fn from_index(index: u32) -> SymbolId {
+        SymbolId(index)
+    }
+
+    pub fn index(self) -> u32 {
+        self.0
+    }
+}
+
+impl NamespaceId {
+    pub fn from_index(index: u32) -> NamespaceId {
+        NamespaceId(index)
+    }
+
+    pub fn index(self) -> u32 {
+        self.0
+    }
+}
+
 /// Who may see a symbol, already worked out from the written modifier and
 /// from where the declaration is (spec chapter 11). A member written
 /// without a modifier is `Private`; a top-level declaration, `Internal`.

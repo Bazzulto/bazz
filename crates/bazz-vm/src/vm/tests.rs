@@ -78,11 +78,10 @@ fn exception_of(source: &str) -> (String, String, usize, usize) {
 
 /// What `bazz` prints on stderr when the program fails.
 fn rendered_failure(source: &str, heap: Heap) -> (String, String) {
-    let result = checked(&[(MAIN, source)]);
     let (out, failure, _) = run_files(&[(MAIN, source)], Options::default(), heap);
     let failure = failure.expect("the program fails");
     let names = vec![MAIN.to_string()];
-    (out, failure.render(&result.files, &names))
+    (out, failure.render(&[source], &names))
 }
 
 #[test]
