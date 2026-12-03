@@ -40,6 +40,36 @@ Specifiers after a `:` come later, with `IFormattable`; until then,
 `{0:N2}` is a brace that is not a placeholder (E0069, or a `FormatError`
 for a template read while the program runs).
 
+## More of the library
+
+Chapters 13 to 18 describe the library of v1. These parts are decided to
+come later, each when what it needs exists:
+
+- **Streams** in `Bazzulto.IO`: `FileStream`, `StreamReader`,
+  `StreamWriter` and `MemoryStream`, to read a file a piece at a time, with
+  the enums `FileMode` and `FileAccess`
+  ([chapter 13](13-the-bazzulto-namespace.md#open-and-closed-enums)); and
+  `FileInfo`, `DirectoryInfo` and `DriveInfo`, as the BSL has them.
+- **Patterns of file names** for `Directory.GetFiles`, such as `*.bazz`,
+  with the glob matcher that moves into the BSL's Text module.
+- **More of `Regex`**: groups that do not capture, named groups, lazy
+  repetitions, looking ahead and behind. Each one is a mistake in a
+  pattern today ([chapter 18](18-text.md#the-pattern-language)), so adding
+  it changes no pattern that works.
+- **`IComparable<T>` in the library**, implemented by `Duration` and
+  `DateTime`, whose `CompareTo` exists already
+  ([chapter 17](17-time.md)).
+- **A DateTimeLocal made from a local date and time**, which must say what
+  to do with the hour that daylight saving time skips or repeats.
+- **Cultures**: names of months and days in other languages, and numbers
+  written the way a country writes them. Until then, the library has one
+  culture, the invariant one: English names, and `.` before decimals.
+- **Cryptographic randomness**, for passwords and keys, aligned with the
+  BSL's crypto. `Random` is not for secrets
+  ([chapter 15](15-math-and-random.md#seeds-and-determinism)).
+- **More collections**: `LinkedList<T>`, `SortedDictionary<TKey, TValue>`,
+  `SortedSet<T>` and `PriorityQueue<T, TPriority>`.
+
 ## Concurrency
 
 Bazz v1 programs are single-threaded. A concurrency model comes after v1.
