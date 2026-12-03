@@ -46,6 +46,8 @@ pub enum State {
     Regex(Arc<Regex>),
     /// The rules of a time zone (`time/zone.rs`).
     Zone(crate::time::zone::Zone),
+    /// A program started by `Process.Start` (`child.rs`).
+    Child(Box<crate::child::ChildState>),
 }
 
 impl State {
@@ -58,7 +60,7 @@ impl State {
                 }
             }
             State::Items(items) => found.extend(items.iter().filter_map(|item| item.handle())),
-            State::Text(_) | State::Regex(_) | State::Zone(_) => {}
+            State::Text(_) | State::Regex(_) | State::Zone(_) | State::Child(_) => {}
         }
     }
 }

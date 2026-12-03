@@ -5,7 +5,7 @@ import Bazzulto.Diagnostics
 
 var result = (try Process.Run("git", ["rev-parse", "HEAD"])).OrThrow("git failed")
 if result.ExitCode == 0 {
-  Console.WriteLine("commit {result.Output.Trim()}")
+  Console.Write("commit {result.Output}")
 }
 ```
 

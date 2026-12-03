@@ -330,3 +330,33 @@ pub(crate) fn negative_maximum(maximum: i64) -> Fault {
         format!("the maximum {maximum} is negative"),
     )
 }
+
+/// `Process.Run` or `Process.Start` of a name that no folder of the `PATH`
+/// has (spec chapter 22); `name` is shown with its quotes.
+pub(crate) fn program_missing(name: &str) -> Fault {
+    fault(BuiltinError::NotFound, format!("{name} is not found"))
+}
+
+/// A `ProcessStartInfo` whose `FileName` is empty.
+pub(crate) fn empty_file_name() -> Fault {
+    fault(
+        BuiltinError::Argument,
+        "the file name of a program is empty",
+    )
+}
+
+/// A program name, an argument or a variable that holds the character 0.
+pub(crate) fn program_nul(name: &str) -> Fault {
+    fault(
+        BuiltinError::Argument,
+        format!("{name} or one of its arguments holds the character with the code 0"),
+    )
+}
+
+/// `Process.Write` on a program whose input was not redirected.
+pub(crate) fn input_not_redirected(name: &str) -> Fault {
+    fault(
+        BuiltinError::Argument,
+        format!("the standard input of {name} is not redirected"),
+    )
+}

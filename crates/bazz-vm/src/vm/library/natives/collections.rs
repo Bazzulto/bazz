@@ -326,6 +326,19 @@ pub(super) fn string_dictionary(
     Ok(dictionary)
 }
 
+/// The names and values of a `Dictionary<String, String>`, in order.
+pub(super) fn string_pairs(machine: &mut Machine, dictionary: Value) -> Vec<(String, String)> {
+    entries(machine, dictionary)
+        .into_iter()
+        .map(|(name, value)| {
+            (
+                machine.string(name).to_string(),
+                machine.string(value).to_string(),
+            )
+        })
+        .collect()
+}
+
 fn entries(machine: &mut Machine, this: Value) -> Vec<(Value, Value)> {
     table(machine, this)
         .live()
