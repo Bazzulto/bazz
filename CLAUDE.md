@@ -21,9 +21,10 @@ sized from the system's stack limit (`crates/bazz-vm/src/stack.rs`).
   docs/04-checker.md explains it.
 - `crates/bazz-vm/`: the runtime (plan in `src/lib.rs`): `value.rs`,
   `object.rs`, `heap.rs` (mark-and-sweep GC), `stack.rs` (the size of the
-  program's stack), and `interpreter.rs` with
-  `interpreter/` (step 1, the tree-walker); the bytecode VM is next.
-  docs/05-interpreter.md explains it.
+  program's stack), and `vm.rs` with `vm/` (step 2, the bytecode compiler
+  in `vm/compiler.rs` and the machine that runs it in `vm/run.rs`; step 1,
+  the tree-walker, is gone). docs/05-interpreter.md explains the runtime,
+  docs/06-vm.md the compiler and the machine.
 - `crates/bazz-cli/`: the `bazz` binary; `tests/golden.rs` is the harness.
 - `spec/`: the language reference, 13 numbered chapters, index in
   `README.md`.

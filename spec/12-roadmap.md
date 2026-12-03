@@ -48,8 +48,9 @@ Bazz v1 programs are single-threaded. A concurrency model comes after v1.
 
 The implementation grows in this order:
 
-1. A tree-walking interpreter in Rust.
-2. Bytecode and a virtual machine with a garbage collector.
+1. A tree-walking interpreter in Rust. Done, and replaced by step 2.
+2. Bytecode and a virtual machine with a garbage collector. Done: `bazz
+   run` compiles to bytecode and runs it.
 3. A native AArch64 backend.
 4. Self-hosting: Bazz compiled by a compiler written in Bazz, once the
    language is stable.

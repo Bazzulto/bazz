@@ -1,9 +1,9 @@
 //! How big the stack of the thread that runs a program is, and where that
 //! number comes from.
 //!
-//! Entry point: `program_stack`, which `interpreter::run` asks once per
+//! Entry point: `program_stack`, which `vm::run` asks once per
 //! process. docs/05-interpreter.md, "Fatal errors", explains why the
-//! interpreter needs the number at all: to stop a deep recursion with "the
+//! machine needs the number at all: to stop a deep recursion with "the
 //! call stack is full" before the Rust stack overflows.
 //!
 //! # Where the size comes from

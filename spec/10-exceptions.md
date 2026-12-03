@@ -382,12 +382,15 @@ fatal error: the call stack is full
   at the script (main.bazz:11:21)
 ```
 
-How deep calls may nest is not a fixed number of calls. The program runs
-on a stack as big as the system lets a stack be: the stack limit of the
-process, which `ulimit -s` shows and raises. The call stack is full when
-a call would leave less than an eighth of that stack free. A call that
-needs more stack, with more variables or in a debug build of `bazz`,
-leaves room for fewer.
+How deep calls may nest is not a fixed number of calls. It follows the
+stack limit of the process, which `ulimit -s` shows and raises. The
+calls of the program, with their variables, may take seven eighths of
+that size; a call that would take more fills the call stack. A call with
+more variables leaves room for fewer. The program also runs on a native
+stack of that size, which the library uses when it calls your code back,
+such as `Map` calling its lambda, and when it shows or compares a value
+that nests deep: that stack is full when less than an eighth of it is
+free.
 
 ## The built-in exceptions
 

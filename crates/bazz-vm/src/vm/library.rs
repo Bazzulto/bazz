@@ -1,8 +1,8 @@
 //! The library while the program runs: the namespace `Bazzulto` (spec
 //! chapter 13), written in Rust.
 //!
-//! Entry points: `Interpreter::native` (a call of a library function or
-//! method) and `Interpreter::library_property` (`text.Length`,
+//! Entry points: `Machine::native` (a call of a library function or
+//! method) and `Machine::library_property` (`text.Length`,
 //! `err.Message`, `typeof(p).Name`).
 //!
 //! The checker knows the library's signatures (bazz-check,
@@ -16,11 +16,11 @@ use bazz_check::types::{Type, TypeId};
 use bazz_syntax::span::Span;
 
 use super::numbers::{convert, parse};
-use super::{Interpreter, Run};
+use super::{Machine, Run};
 use crate::object::Object;
 use crate::value::Value;
 
-impl<'a> Interpreter<'a> {
+impl<'a> Machine<'a> {
     /// A call of the library: `Console.WriteLine(x)` (with `owner`) or
     /// `xs.Map(f)` (with `receiver`). `at` is where an exception points; `ty`
     /// is the type of the call, for the Lists and tuples it makes.
@@ -188,10 +188,10 @@ impl<'a> Interpreter<'a> {
             _ => return Ok(None),
         };
         let failed = !matches!(error, Value::Null);
-        let value = |interpreter: &mut Self| match &values {
+        let value = |machine: &mut Self| match &values {
             None => Value::Null,
             Some(values) if values.len() == 1 => values[0],
-            Some(values) => interpreter.allocate(Object::Tuple {
+            Some(values) => machine.allocate(Object::Tuple {
                 ty,
                 items: values.clone(),
             }),
@@ -310,11 +310,11 @@ impl<'a> Interpreter<'a> {
             Type::List(element) => element,
             _ => self.common.object,
         };
-        let test = |interpreter: &mut Self, item: Value| -> Run<bool> {
+        let test = |machine: &mut Self, item: Value| -> Run<bool> {
             match arguments.first() {
                 None => Ok(true),
                 Some(&test) => Ok(matches!(
-                    interpreter.call_value(test, vec![item])?,
+                    machine.call_value(test, vec![item])?,
                     Value::Bool(true)
                 )),
             }

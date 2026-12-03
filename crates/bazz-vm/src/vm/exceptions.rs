@@ -1,25 +1,22 @@
-//! Exceptions while the program runs (spec chapter 10): `throw`, `try`
-//! with `catch` and `finally`, the `try` expression, the stack trace of an
-//! exception nobody caught, and the two fatal errors of the machine.
+//! Exceptions while the program runs (spec chapter 10): the stack trace of
+//! an exception, the `catch` test, the result of a `try` expression, the
+//! report of an exception nobody caught, and the two fatal errors of the
+//! machine.
 //!
-//! Entry points: `Interpreter::throw_fault` and `Interpreter::throw_value`
-//! (start an exception), `Interpreter::try_statement` and
-//! `Interpreter::try_expression` (stop one), `Interpreter::uncaught` and
-//! `Failure::render` (report one), `Interpreter::check_stack` and
-//! `Interpreter::fatal` (stop the machine).
+//! Entry points: `Machine::throw_fault` and `Machine::throw_value`
+//! (start an exception), `Machine::catches`, `Machine::try_value` and
+//! `Machine::try_error` (stop one), `Machine::uncaught` and
+//! `Failure::render` (report one), `Machine::check_stack` and
+//! `Machine::fatal` (stop the machine). How an exception finds its
+//! handler is in `run.rs`, `unwind`.
 //!
-//! # Unwinding is a Rust `Result`
+//! # An exception is a Rust `Result` until the loop sees it
 //!
-//! An exception is `Stop::Throw`, the error of the `Run<T>` every
-//! statement and expression returns. `?` passes it to the caller, and the
-//! caller's caller, so it goes out of expressions, statements and calls
-//! with no extra machinery: that is *unwinding*. Three places look at it
-//! on its way:
-//!
-//! - a `try` statement whose `catch` fits it stops it there;
-//! - a `finally` runs, then the exception goes on (`try_statement`);
-//! - a call runs its deferred calls, then the exception goes on
-//!   (`call_body` in `calls.rs`).
+//! An exception starts as `Stop::Throw`, the error of the `Run<T>` that
+//! Rust code returns: the library, a getter run by `read_member`, a `throw`
+//! instruction. `?` passes it out of the Rust code to the loop, which
+//! *unwinds*: it looks for a handler of the running frame, and leaves
+//! frames, running their deferred calls, until it finds one (`run.rs`).
 //!
 //! # A fault becomes an object only when caught
 //!
@@ -36,14 +33,13 @@
 //! (`std::panic::resume_unwind`, which prints nothing), and `run` turns it
 //! into a `Failure::Fatal`.
 
-use bazz_check::symbols::{FileId, Site, SymbolId};
-use bazz_check::types::{BuiltinError, Type};
+use bazz_check::symbols::{FileId, Program, Site, SymbolId};
+use bazz_check::types::{BuiltinError, Type, TypeId};
 use bazz_check::ParsedFile;
-use bazz_syntax::ast::{Block, Catch, Expression};
 use bazz_syntax::span::Span;
 
 use super::faults::Fault;
-use super::{Flow, Interpreter, Run, Stop};
+use super::{Machine, Run, Stop};
 use crate::heap::Handle;
 use crate::object::Object;
 use crate::value::Value;
@@ -57,7 +53,7 @@ pub(crate) const MEMORY_EXHAUSTED: &str = "memory is exhausted";
 /// outermost half of it only, with `...` between them.
 const TRACE_SHOWN: usize = 20;
 
-/// What a frame runs, so a stack trace can name it (`Interpreter::code_name`).
+/// What a frame runs, so a stack trace can name it (`Machine::code_name`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Code {
     /// The statements of `main.bazz`.
@@ -182,10 +178,34 @@ impl Failure {
     }
 }
 
+/// How a stack trace, and the listing of `--dump-bytecode`, name what a
+/// frame runs.
+pub(crate) fn code_name(program: &Program, code: Code) -> String {
+    let symbol = |id: SymbolId| program.symbol(id);
+    // A member is named with its class: `Stack.Pop`.
+    let qualified = |id: SymbolId| {
+        let owner = symbol(id)
+            .parent
+            .filter(|&owner| program.class_info(owner).is_some());
+        match owner {
+            Some(owner) => format!("{}.{}", symbol(owner).name, symbol(id).name),
+            None => symbol(id).name.clone(),
+        }
+    };
+    match code {
+        Code::Script => "the script".into(),
+        Code::Function(id) | Code::Value(id) => qualified(id),
+        Code::Constructor(class) => format!("{}.new", symbol(class).name),
+        Code::Getter(id) => format!("{}.get", qualified(id)),
+        Code::Setter(id) => format!("{}.set", qualified(id)),
+        Code::Lambda => "a lambda".into(),
+    }
+}
+
 /// The payload a fatal error unwinds the program's thread with.
 pub(crate) struct Fatal(pub(crate) Failure);
 
-impl<'a> Interpreter<'a> {
+impl<'a> Machine<'a> {
     // ----- Throwing -----
 
     /// The stack trace from here: the innermost frame at `span`, every
@@ -220,29 +240,6 @@ impl<'a> Interpreter<'a> {
         })))
     }
 
-    /// `throw value`, or `throw` alone, which throws the exception the
-    /// innermost `catch` running caught, with the trace it had.
-    pub(crate) fn throw_statement(
-        &mut self,
-        value: Option<&'a Expression>,
-        span: Span,
-    ) -> Run<Flow> {
-        match value {
-            Some(value) => {
-                let error = self.eval(value)?;
-                self.throw_value(error, span)
-            }
-            None => {
-                let thrown = self
-                    .caught
-                    .last()
-                    .cloned()
-                    .expect("the checker allows `throw` alone only inside `catch` (E0072)");
-                Err(Stop::Throw(Box::new(thrown)))
-            }
-        }
-    }
-
     /// The Error object of an exception: the object thrown, or a new one
     /// for a built-in exception.
     pub(crate) fn materialize(&mut self, exception: &Exception) -> Value {
@@ -258,7 +255,7 @@ impl<'a> Interpreter<'a> {
 
     /// The class of an exception, as a symbol: `Error`, a built-in class
     /// such as `IndexError`, or a class of the program derived from one.
-    fn exception_class(&self, exception: &Exception) -> SymbolId {
+    pub(crate) fn exception_class(&self, exception: &Exception) -> SymbolId {
         let builtin = |class: Option<BuiltinError>| match class {
             Some(class) => self.program.library[class.name()],
             None => self.program.error_class(),
@@ -297,88 +294,19 @@ impl<'a> Interpreter<'a> {
         trace
             .iter()
             .map(|line| TraceLine {
-                function: self.code_name(line.code),
+                function: code_name(self.program, line.code),
                 site: (line.file, line.span),
             })
             .collect()
     }
 
-    /// How a stack trace names what a frame runs.
-    fn code_name(&self, code: Code) -> String {
-        let symbol = |id: SymbolId| self.program.symbol(id);
-        // A member is named with its class: `Stack.Pop`.
-        let qualified = |id: SymbolId| {
-            let owner = symbol(id)
-                .parent
-                .filter(|&owner| self.program.class_info(owner).is_some());
-            match owner {
-                Some(owner) => format!("{}.{}", symbol(owner).name, symbol(id).name),
-                None => symbol(id).name.clone(),
-            }
-        };
-        match code {
-            Code::Script => "the script".into(),
-            Code::Function(id) | Code::Value(id) => qualified(id),
-            Code::Constructor(class) => format!("{}.new", symbol(class).name),
-            Code::Getter(id) => format!("{}.get", qualified(id)),
-            Code::Setter(id) => format!("{}.set", qualified(id)),
-            Code::Lambda => "a lambda".into(),
-        }
-    }
-
     // ----- Catching -----
 
-    /// `try { ... } catch (e: T) { ... } finally { ... }`.
-    ///
-    /// The block runs. An exception from it goes to the first `catch`
-    /// whose class it is, or derives from; an exception the catches do not
-    /// fit, or one thrown inside a `catch`, goes on. Then the `finally`
-    /// runs, whatever happened: normal end, `return`, `break`, `continue`,
-    /// or an exception. If the `finally` throws,
-    /// its exception replaces what was going on (spec chapter 10).
-    pub(crate) fn try_statement(
-        &mut self,
-        body: &'a Block,
-        catches: &'a [Catch],
-        finally: Option<&'a Block>,
-    ) -> Run<Flow> {
-        let outcome = match self.in_scope(|this| this.statements(&body.statements)) {
-            Err(Stop::Throw(thrown)) => {
-                let class = self.exception_class(&thrown.error);
-                match catches.iter().find(|catch| self.catches(catch, class)) {
-                    Some(catch) => self.run_catch(catch, *thrown),
-                    None => Err(Stop::Throw(thrown)),
-                }
-            }
-            outcome => outcome,
-        };
-        let Some(finally) = finally else {
-            return outcome;
-        };
-        let rooted = self.in_flight.len();
-        let carried = match &outcome {
-            Ok(Flow::Return(value)) => Some(*value),
-            Err(Stop::Throw(thrown)) => match thrown.error {
-                Exception::Object(value) => Some(value),
-                Exception::Fault(_) => None,
-            },
-            _ => None,
-        };
-        self.in_flight.extend(carried);
-        let after = self.in_scope(|this| this.statements(&finally.statements));
-        self.in_flight.truncate(rooted);
-        match after {
-            // The checker lets nothing jump out of a `finally` (E0076).
-            Ok(_) => outcome,
-            Err(stop) => Err(stop),
-        }
-    }
-
-    /// Does `catch` take an exception of `class`: is it that class, or
-    /// derived from it?
-    fn catches(&self, catch: &Catch, class: SymbolId) -> bool {
-        let ty = self.written_type(self.file(), catch.ty.span);
-        let wanted = match self.type_of(ty) {
+    /// Does a `catch` of type `ty` (with the running type arguments filled
+    /// in) take an exception of `class`: is it that class, or derived from
+    /// it?
+    pub(crate) fn catches(&self, ty: TypeId, class: SymbolId) -> bool {
+        let wanted = match self.type_of(self.concrete(ty)) {
             Type::Error => self.program.error_class(),
             Type::BuiltinError(wanted) => self.program.library[wanted.name()],
             Type::Class { symbol, .. } => symbol,
@@ -387,70 +315,71 @@ impl<'a> Interpreter<'a> {
         self.program.derives_from(class, wanted)
     }
 
-    /// Runs `catch` with the exception it caught, which `throw` alone
-    /// throws again from inside it.
-    fn run_catch(&mut self, catch: &'a Catch, mut thrown: Thrown) -> Run<Flow> {
-        let error = self.materialize(&thrown.error);
-        thrown.error = Exception::Object(error);
-        self.caught.push(thrown);
-        let outcome = self.in_scope(|this| {
-            if this.text(catch.name) != "_" {
-                let symbol = this
-                    .symbol_at(catch.name)
-                    .expect("a catch name has a symbol");
-                this.declare(symbol, error);
-            }
-            this.statements(&catch.body.statements)
-        });
-        self.caught.pop();
-        outcome
+    /// The class of the exception in flight.
+    pub(crate) fn in_flight_class(&self) -> SymbolId {
+        let thrown = self.in_flight.last().expect("an exception in flight");
+        self.exception_class(&thrown.error)
     }
 
-    /// `try value`: the value, or the exception it threw, as a result
-    /// (spec chapter 9). A result is a tuple of the values with the Error
-    /// last, or the bare `Error?` of code that gives nothing. A value that
-    /// is a result already stays one; a tuple gets the Error after its
-    /// values.
-    pub(crate) fn try_expression(&mut self, inner: &'a Expression, span: Span) -> Run<Value> {
-        let ty = self.type_at(span);
-        let inner_type = self.type_at(inner.span);
-        // The tuple inside the result, and its elements; none for `Error?`.
-        let (tuple, elements) = match self.type_of(ty) {
+    /// The types inside the result of a `try` expression of type `ty`: the
+    /// tuple, and its elements; no elements for the bare `Error?` of code
+    /// that gives nothing.
+    fn result_parts(&self, ty: TypeId) -> (TypeId, Option<Vec<TypeId>>) {
+        match self.type_of(ty) {
             Type::Result(inside) => match self.type_of(inside) {
                 Type::Tuple(elements) => (inside, Some(elements)),
                 _ => (inside, None),
             },
             _ => (ty, None),
-        };
-        match self.eval(inner) {
-            Ok(value) if matches!(self.type_of(inner_type), Type::Result(_)) => Ok(value),
-            Ok(value) => {
-                let Some(elements) = elements else {
-                    // Code that gives nothing: its result is a bare `Error?`.
-                    return Ok(Value::Null);
-                };
-                let values = match self.type_of(inner_type) {
-                    Type::Tuple(_) => self.tuple_items(value),
-                    _ => vec![value],
-                };
-                let mut items: Vec<Value> = values
-                    .into_iter()
-                    .zip(&elements)
-                    .map(|(item, &element)| self.store(item, Some(element)))
-                    .collect();
-                items.push(Value::Null);
-                Ok(self.allocate(Object::Tuple { ty: tuple, items }))
-            }
-            Err(Stop::Throw(thrown)) => {
-                let error = self.materialize(&thrown.error);
-                let Some(elements) = elements else {
-                    return Ok(error);
-                };
-                let mut items = vec![Value::Null; elements.len() - 1];
-                items.push(error);
-                Ok(self.allocate(Object::Tuple { ty: tuple, items }))
-            }
         }
+    }
+
+    /// `try value` when the code gave `value` (spec chapter 9). A result is
+    /// a tuple of the values with the Error last, or the bare `Error?` of
+    /// code that gives nothing. A value that is a result already stays
+    /// one; a tuple gets the Error after its values.
+    pub(crate) fn try_value(&mut self, ty: TypeId, inner: TypeId, value: Value) -> Value {
+        let ty = self.concrete(ty);
+        let inner_type = self.concrete(inner);
+        let (tuple, elements) = self.result_parts(ty);
+        if matches!(self.type_of(inner_type), Type::Result(_)) {
+            return value;
+        }
+        let Some(elements) = elements else {
+            // Code that gives nothing: its result is a bare `Error?`.
+            return Value::Null;
+        };
+        let values = match self.type_of(inner_type) {
+            Type::Tuple(_) => self.tuple_items(value),
+            _ => vec![value],
+        };
+        let mut items: Vec<Value> = values
+            .into_iter()
+            .zip(&elements)
+            .map(|(item, &element)| self.store(item, Some(element)))
+            .collect();
+        items.push(Value::Null);
+        self.allocate(Object::Tuple { ty: tuple, items })
+    }
+
+    /// `try value` when the code threw the exception in flight: a result
+    /// with `null` for every value, and the Error last.
+    pub(crate) fn try_error(&mut self, ty: TypeId) -> Value {
+        let ty = self.concrete(ty);
+        let (tuple, elements) = self.result_parts(ty);
+        let thrown = self
+            .in_flight
+            .last()
+            .expect("an exception in flight")
+            .clone();
+        let error = self.materialize(&thrown.error);
+        self.in_flight.pop();
+        let Some(elements) = elements else {
+            return error;
+        };
+        let mut items = vec![Value::Null; elements.len() - 1];
+        items.push(error);
+        self.allocate(Object::Tuple { ty: tuple, items })
     }
 
     // ----- Fatal errors -----
