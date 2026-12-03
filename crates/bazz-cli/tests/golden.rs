@@ -50,11 +50,14 @@ const IMPLEMENTED: &[&str] = &[
 /// print the bare file name, exactly as the .err files spell it.
 fn bazz(command: &str, program: &Path) -> std::process::Output {
     let file_name = program.file_name().unwrap().to_str().unwrap();
-    Command::new(env!("CARGO_BIN_EXE_bazz"))
-        .args([command, file_name])
-        .current_dir(golden_directory())
-        .output()
-        .expect("the bazz binary starts")
+    let mut bazz = Command::new(env!("CARGO_BIN_EXE_bazz"));
+    bazz.args([command, file_name])
+        .current_dir(golden_directory());
+    // A program that reads its standard input gets `NN-name.in`, if any.
+    if let Ok(input) = fs::File::open(program.with_extension("in")) {
+        bazz.stdin(input);
+    }
+    bazz.output().expect("the bazz binary starts")
 }
 
 /// The diagnostics of a stderr text, one block each. Diagnostics are

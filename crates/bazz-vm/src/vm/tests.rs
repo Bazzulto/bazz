@@ -365,6 +365,9 @@ fn the_golden_programs_survive_a_collection_at_every_allocation() {
             path.extension()
                 .is_some_and(|extension| extension == "bazz")
         })
+        // A program with an `.in` reads the standard input of the process,
+        // which this test does not feed: the golden harness runs it.
+        .filter(|path| !path.with_extension("in").exists())
         // The programs that compile: no `.err`, or one that holds an
         // exception nobody caught or a fatal error.
         .filter(|path| {

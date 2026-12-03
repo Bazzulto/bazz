@@ -1,0 +1,43 @@
+// The sequence of a seed is a promise: it never changes (spec chapter 15).
+var random = new Random(42)
+Console.WriteLine(random.Next())
+Console.WriteLine(random.Next())
+Console.WriteLine(random.Next())
+
+var dice = new Random(42)
+var rolls: List<Int> = []
+for i in 0..10 {
+  rolls.Add(dice.Next(1, 7))
+}
+Console.WriteLine(rolls)
+
+var floats = new Random(42)
+Console.WriteLine(floats.NextFloat())
+Console.WriteLine(floats.NextFloat())
+
+// Two generators with one seed agree, and each keeps its own state.
+var a = new Random(7)
+var b = new Random(7)
+Console.WriteLine(a.Next(100) == b.Next(100))
+a.Next()
+Console.WriteLine(a.Next(1000) == b.Next(1000))
+
+// The edges of the bounds.
+var edge = new Random(0)
+Console.WriteLine(edge.Next(0))
+Console.WriteLine(edge.Next(5, 5))
+Console.WriteLine(edge.Next(-3, -2))
+var seeded = new Random()
+var inside = seeded.Next(10)
+Console.WriteLine(inside >= 0 && inside < 10)
+
+try {
+  edge.Next(-1)
+} catch (e: ArgumentError) {
+  Console.WriteLine(e.Message)
+}
+try {
+  edge.Next(9, 3)
+} catch (e: ArgumentError) {
+  Console.WriteLine(e.Message)
+}

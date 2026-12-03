@@ -14,6 +14,14 @@ fn the_static_functions_are_reached_through_their_types() {
     assert_eq!(type_of(source, "new Error(\"x\")"), "Error");
     assert_eq!(script_codes("var n = Int.Nope(\"1\")\n"), ["E0010"]);
     assert_eq!(script_codes("var c = new Console()\n"), ["E0047"]);
+    assert_eq!(script_codes("var m = new Math()\n"), ["E0047"]);
+    assert_eq!(script_codes("var r = new Random(1)\n"), OK);
+    assert_eq!(type_of("var x = Math.Abs(-2)\n", "Math.Abs(-2)"), "Int");
+    assert_eq!(
+        type_of("var x = Math.Abs(-2.5)\n", "Math.Abs(-2.5)"),
+        "Float"
+    );
+    assert_eq!(type_of("var x = Math.Sqrt(16)\n", "Math.Sqrt(16)"), "Float");
 }
 
 #[test]

@@ -1,0 +1,17 @@
+// Reads lines from the standard input, which the harness takes from
+// 35-readline.in: a \r\n line ending, a last line with no ending, bytes
+// that are not UTF-8, and then the end of the input, repeatedly.
+Console.Write("name? ")
+var first = Console.ReadLine()
+Console.WriteLine("first: {first}")
+var count = 0
+while true {
+  var line = Console.ReadLine()
+  if line == null {
+    break
+  }
+  count += 1
+  Console.WriteLine("{count}: {line} ({line.Length})")
+}
+Console.WriteLine(Console.ReadLine())
+Console.WriteLine(Console.ReadLine())

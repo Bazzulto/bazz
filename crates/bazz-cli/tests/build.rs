@@ -30,11 +30,20 @@ fn bazz(words: &[&str]) -> Output {
 }
 
 fn run(program: &Path, words: &[&str]) -> Output {
-    Command::new(program)
-        .args(words)
-        .current_dir(golden_directory())
-        .output()
-        .expect("the built program starts")
+    run_with_input(program, words, None)
+}
+
+/// Runs `program` with the golden program's `.in` file, if it has one, as
+/// its standard input (tests/README.md).
+fn run_with_input(program: &Path, words: &[&str], golden: Option<&str>) -> Output {
+    let mut command = Command::new(program);
+    command.args(words).current_dir(golden_directory());
+    if let Some(file) = golden.map(|name| golden_directory().join(name).with_extension("in")) {
+        if let Ok(input) = fs::File::open(file) {
+            command.stdin(input);
+        }
+    }
+    command.output().expect("the built program starts")
 }
 
 fn text(bytes: &[u8]) -> String {
@@ -107,7 +116,11 @@ fn every_golden_program_runs_the_same_from_a_bytecode_file() {
     for program in programs {
         let file = scratch(&format!("{program}.bzc"));
         build(&program, &["--bytecode"], &file);
-        let ran = bazz(&["run", file.to_str().unwrap()]);
+        let ran = run_with_input(
+            Path::new(env!("CARGO_BIN_EXE_bazz")),
+            &["run", file.to_str().unwrap()],
+            Some(&program),
+        );
         assert_runs_as_expected(&program, &ran);
     }
 }
@@ -120,7 +133,7 @@ fn every_golden_program_runs_the_same_as_an_executable() {
     for program in runnable_golden_programs() {
         let executable = scratch(program.trim_end_matches(".bazz"));
         build(&program, &[], &executable);
-        assert_runs_as_expected(&program, &run(&executable, &[]));
+        assert_runs_as_expected(&program, &run_with_input(&executable, &[], Some(&program)));
     }
 }
 

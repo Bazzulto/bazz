@@ -276,3 +276,6 @@ fn range(state: &mut [u64; 4], min: i64, max: i64) -> i64 {
     }
     min.wrapping_add(below(state, n) as i64)
 }
+
+#[cfg(test)]
+mod tests;
