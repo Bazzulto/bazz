@@ -38,10 +38,14 @@ pub fn hover(
                 doc: forms.into_iter().find_map(|form| form.doc),
             }
         }
-        Target::Type(ty) | Target::Expression(ty) => Described {
-            header: show_type(analysis, ty),
-            doc: None,
-        },
+        Target::Type(ty) | Target::Expression(ty) => {
+            let header = show_type(analysis, ty);
+            // `unknown` is the checker giving up after an error: not worth a hover.
+            if header == "unknown" {
+                return None;
+            }
+            Described { header, doc: None }
+        }
     };
     Some((described.hover(format), found.span))
 }
