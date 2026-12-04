@@ -138,3 +138,20 @@ fn links_are_relative_between_pages() {
     );
     assert_eq!(relative("shapes/circle.md", "point.md"), "../point.md");
 }
+
+#[test]
+fn a_deprecated_library_member_is_marked_on_its_page() {
+    let source = "namespace Bazzulto\n\n/// A thing.\npublic class Thing {\n  /// Old way.\n  ///\n  /// - Deprecated 0.1: use `Fresh`\n  public function Stale() Int\n}\n";
+    let (file, diagnostics) = bazz_syntax::parser::parse_library(source);
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    let files = [Documented {
+        path: "Bazzulto/Thing.bazz",
+        source,
+        file: &file,
+    }];
+    let page = pages(&files).remove("bazzulto/thing.md").expect("a page");
+    assert!(
+        page.contains("**Deprecated since 0.1:** use `Fresh`"),
+        "{page}"
+    );
+}

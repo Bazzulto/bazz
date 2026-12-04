@@ -39,7 +39,7 @@
 //! `MapError`, spec chapter 9), which no type you can write has, and
 //! `ToInt` of every enum (spec chapter 6).
 
-use bazz_syntax::ast::{self, Item, Member};
+use bazz_syntax::ast::{self, Deprecation, Item, Member};
 
 use crate::library::{self, Declared};
 use crate::symbols::{builtin, ClassInfo, Program, SymbolId, SymbolKind};
@@ -308,7 +308,7 @@ pub(crate) fn enumerable(program: &Program) -> SymbolId {
 
 /// A member of a built-in type: a property such as `Length`, or a method.
 pub(crate) enum LibraryMember {
-    Property(TypeId),
+    Property(TypeId, Option<Deprecation>),
     Method(Callee),
 }
 
@@ -367,7 +367,7 @@ impl Checker<'_> {
     pub(crate) fn object_member(&mut self, name: &str) -> Option<Callee> {
         match self.library_declared_member("Object", &[], name, 0)? {
             LibraryMember::Method(callee) => Some(callee),
-            LibraryMember::Property(_) => None,
+            LibraryMember::Property(..) => None,
         }
     }
 
@@ -463,12 +463,15 @@ impl Checker<'_> {
             .zip(type_arguments.iter().copied())
             .collect();
         Some(match member {
-            Member::Property(property) => LibraryMember::Property(declared_type(
-                &mut self.context.program,
-                declared.file.source,
-                &property.ty,
-                &bindings,
-            )),
+            Member::Property(property) => LibraryMember::Property(
+                declared_type(
+                    &mut self.context.program,
+                    declared.file.source,
+                    &property.ty,
+                    &bindings,
+                ),
+                deprecated(&property.doc),
+            ),
             Member::Method(method) => {
                 LibraryMember::Method(self.declared_callee(declared, method, &bindings))
             }
@@ -530,6 +533,7 @@ impl Checker<'_> {
                 .last()
                 .is_some_and(|last| last.params.is_some()),
             throws: method.throws.is_some(),
+            deprecation: deprecated(&method.doc),
             ..Callee::new(method.name.text(source), parameters, result)
         }
     }
@@ -599,6 +603,11 @@ impl Checker<'_> {
 }
 
 /// A function marked `throws`: a call of it is code that can throw (E0071).
+/// The `- Deprecated` section of a member's doc comment, if it has one.
+fn deprecated(doc: &Option<ast::Doc>) -> Option<Deprecation> {
+    doc.as_ref()?.deprecated.clone()
+}
+
 pub(crate) fn throwing(callee: Callee) -> Callee {
     Callee {
         throws: true,

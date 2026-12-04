@@ -40,7 +40,7 @@ mod typecheck;
 
 use std::collections::HashMap;
 
-use bazz_syntax::ast;
+use bazz_syntax::ast::{self, Deprecation};
 use bazz_syntax::diagnostic::{Diagnostic, Severity};
 use bazz_syntax::parser::parse;
 use bazz_syntax::span::Span;
@@ -138,6 +138,7 @@ pub fn check(files: &[SourceFile]) -> CheckResult {
         imports: Vec::new(),
         file_imports: vec![Vec::new(); parsed.len()],
         import_edges: Vec::new(),
+        library_uses: Vec::new(),
     };
     // The classes the library declares in `Bazzulto` live in the namespace
     // the library already has, so they are found as the rest of it is.
@@ -180,6 +181,10 @@ pub(crate) struct Context {
     /// The top-level imports of each file, by `FileId`.
     pub(crate) file_imports: Vec<Vec<ImportId>>,
     pub(crate) import_edges: Vec<ImportEdge>,
+    /// Uses of deprecated members of the built-in types, `String` or
+    /// `Console`: they have no symbols, so phase C notes each use here
+    /// (file, name, member name, section) for `deprecation.rs`.
+    pub(crate) library_uses: Vec<(FileId, Span, String, Deprecation)>,
 }
 
 impl Context {

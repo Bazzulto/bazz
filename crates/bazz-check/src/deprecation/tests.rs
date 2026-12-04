@@ -109,3 +109,42 @@ fn a_deprecation_never_stops_the_program() {
     let source = "/// - Deprecated: use `Yell`\nfunction Shout() { }\nShout()\n";
     assert!(!crate::tests::run(&[("main.bazz", source)]).has_errors());
 }
+
+// No real member of the library is deprecated yet, so these use the
+// members that `library.rs` adds to `String` and the enums it adds, in
+// the unit tests only.
+
+#[test]
+fn a_deprecated_method_of_a_built_in_type_warns_with_its_text() {
+    let text = rendered(&[("main.bazz", "var s = \"a\".TestOld()\n")]);
+    assert_eq!(
+        text,
+        "warning[W0013]: `TestOld` is deprecated since 0.1
+ --> main.bazz:1:13
+  |
+1 | var s = \"a\".TestOld()
+  |             ^^^^^^^ deprecated
+  |
+  = help: use `Lower`
+"
+    );
+}
+
+#[test]
+fn a_deprecated_property_and_static_function_of_a_built_in_type_warn() {
+    let source = "var n = \"a\".TestOldSize\nvar s = String.TestOldStatic()\n";
+    assert_eq!(script_codes(source), ["W0013", "W0013"]);
+}
+
+#[test]
+fn a_deprecated_library_enum_and_value_warn() {
+    assert_eq!(script_codes("var k = TestKind.Stale\n"), ["W0013"]);
+    assert_eq!(script_codes("var k = TestKind.Fresh\n"), Vec::<&str>::new());
+    assert!(script_codes("var k: TestOldKind? = null\n").contains(&"W0013"));
+}
+
+#[test]
+fn a_deprecated_library_member_used_in_a_deprecated_declaration_is_quiet() {
+    let source = "/// - Deprecated: gone soon\nfunction Old() String { return \"a\".TestOld() }\n";
+    assert_eq!(script_codes(source), Vec::<&str>::new());
+}

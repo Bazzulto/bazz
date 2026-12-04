@@ -37,6 +37,7 @@ pub(crate) fn check_deprecations(files: &[ParsedFile], context: &mut Context) {
     for (file, parsed) in files.iter().enumerate() {
         marked.file(file, &parsed.ast.items, &context.program);
     }
+    marked.builtin_types(&context.program);
     let program = &context.program;
     let mut found = Vec::new();
     for (&(file, span), &symbol) in &program.resolutions {
@@ -47,6 +48,13 @@ pub(crate) fn check_deprecations(files: &[ParsedFile], context: &mut Context) {
         if !declared_here && !marked.inside(file, span) {
             let name = format!("`{}`", program.symbol(symbol).name);
             found.push((file, warning(&name, span, deprecation)));
+        }
+    }
+    // A member of a built-in type has no symbol: phase C noted each use.
+    // The library's own files may use each other's deprecated members.
+    for (file, span, name, deprecation) in &context.library_uses {
+        if !files[*file].library && !marked.inside(*file, *span) {
+            found.push((*file, warning(&format!("`{name}`"), *span, deprecation)));
         }
     }
     for (&(file, span), &index) in &program.constructor_calls {
@@ -167,6 +175,40 @@ impl Marked {
                 Item::Statement(statement) => {
                     if let StatementKind::Const(constant) = &statement.kind {
                         self.mark(file, &constant.doc, symbol(constant.name), constant.span);
+                    }
+                }
+            }
+        }
+    }
+
+    /// A built-in type, `String` or `Console`, is deprecated as a whole:
+    /// its symbol is the one every written use of the name resolves to.
+    fn builtin_types(&mut self, program: &Program) {
+        for declared in crate::library::declarations() {
+            let doc = match declared.item {
+                Item::Class(class) => &class.doc,
+                Item::Interface(interface) => &interface.doc,
+                Item::Enum(enumeration) => &enumeration.doc,
+                _ => continue,
+            };
+            let Some(&symbol) = program.library.get(declared.name()) else {
+                continue;
+            };
+            if let Some(deprecation) = deprecation(doc) {
+                self.symbols.insert(symbol, deprecation);
+            }
+            // The values of a library enum are symbols too.
+            if let Item::Enum(enumeration) = declared.item {
+                let source = declared.file.source;
+                let Some(info) = program.class_info(symbol) else {
+                    continue;
+                };
+                for value in &enumeration.values {
+                    let name = value.name.text(source);
+                    if let (Some(deprecation), Some(&member)) =
+                        (deprecation(&value.doc), info.members.get(name))
+                    {
+                        self.symbols.insert(member, deprecation);
                     }
                 }
             }
