@@ -209,6 +209,10 @@ function syncApi() {
   fs.writeFileSync(path.join(out, "index.md"), PLACEHOLDER);
 }
 
+// The header logo: Starlight wants it under src/, the master lives in assets/logo/.
+fs.mkdirSync(path.join(website, "src/assets"), { recursive: true });
+fs.copyFileSync(path.join(repo, "assets/logo/bazz.svg"), path.join(website, "src/assets/bazz.svg"));
+
 SECTIONS.forEach(syncSection);
 FILES.forEach(syncFile);
 syncApi();

@@ -23,6 +23,7 @@ export default defineConfig({
       title: "Bazz",
       description: "Bazz, the programming language of Bazzulto OS: a language made to be learned from.",
       favicon: "/favicon.svg",
+      head: [{ tag: "link", attrs: { rel: "icon", href: "/bazz/favicon-32.png", sizes: "32x32", type: "image/png" } }],
       social: [{ icon: "github", label: "GitHub", href: "https://github.com/Bazzulto/bazz" }],
       editLink: { baseUrl: "https://github.com/Bazzulto/bazz/edit/main/website/" },
       customCss: ["./src/styles/custom.css"],
