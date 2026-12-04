@@ -17,7 +17,7 @@ assert.deepEqual(bazz.languages, ["bazz"]);
 
 const launch = bazz.configurationAttributes.launch;
 assert.deepEqual(launch.required, ["program"]);
-for (const attribute of ["program", "args", "cwd", "env", "stopOnEntry"]) {
+for (const attribute of ["program", "args", "cwd", "env", "stopOnEntry", "evaluateGetters"]) {
   assert.ok(launch.properties[attribute], `launch attribute ${attribute}`);
 }
 

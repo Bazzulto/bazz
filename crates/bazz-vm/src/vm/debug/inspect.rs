@@ -6,6 +6,7 @@
 //! not called, so looking at a program never changes it. An object is shown
 //! by its type and its first fields instead.
 
+use super::evaluation::Computation;
 use super::{Debugger, Scope, Variable};
 use crate::heap::Handle;
 use crate::object::Object;
@@ -13,12 +14,20 @@ use crate::state::State;
 use crate::value::Value;
 use crate::vm::display::float_text;
 use crate::vm::Machine;
+use bazz_check::symbols::SymbolId;
 
 /// What a `Scope` or a `Variable` with a reference expands to.
 #[derive(Clone, Copy)]
 pub(super) enum Reference {
     Scope(usize, Kind),
     Value(Value),
+    /// The static members of a class.
+    Class(SymbolId),
+    /// The library classes with something safe to read.
+    Library,
+    /// A property that has to run to be shown: expanding it runs it and
+    /// lists the one variable with its value (a lazy variable).
+    Computed(Computation),
 }
 
 #[derive(Clone, Copy)]
@@ -27,6 +36,8 @@ pub(super) enum Kind {
     Locals,
     This,
     Globals,
+    Environment,
+    Statics,
 }
 
 /// How many children of a value are listed: a List of a million items
@@ -36,7 +47,7 @@ const CHILDREN_SHOWN: usize = 1000;
 const TEXT_SHOWN: usize = 1000;
 
 impl<'a> Machine<'a> {
-    pub(super) fn debug_scopes(&self, debugger: &mut Debugger, frame: usize) -> Vec<Scope> {
+    pub(super) fn debug_scopes(&mut self, debugger: &mut Debugger, frame: usize) -> Vec<Scope> {
         let Some(running) = self.frames.get(frame) else {
             return Vec::new();
         };
@@ -52,6 +63,8 @@ impl<'a> Machine<'a> {
         if !self.code.global_symbols.is_empty() {
             kinds.push(("Globals", Kind::Globals));
         }
+        kinds.push(("Environment", Kind::Environment));
+        kinds.push(("Statics", Kind::Statics));
         kinds
             .into_iter()
             .map(|(name, kind)| Scope {
@@ -61,31 +74,112 @@ impl<'a> Machine<'a> {
             .collect()
     }
 
-    fn reference(&self, debugger: &mut Debugger, what: Reference) -> u64 {
+    pub(super) fn reference(&self, debugger: &mut Debugger, what: Reference) -> u64 {
         debugger.references.push(what);
         debugger.references.len() as u64
     }
 
-    pub(super) fn debug_variables(&self, debugger: &mut Debugger, reference: u64) -> Vec<Variable> {
+    pub(super) fn debug_variables(
+        &mut self,
+        debugger: &mut Debugger,
+        reference: u64,
+    ) -> Vec<Variable> {
         let Some(&what) = reference
             .checked_sub(1)
             .and_then(|at| debugger.references.get(at as usize))
         else {
             return Vec::new();
         };
-        let named = match what {
-            Reference::Scope(frame, kind) => self.scope_variables(frame, kind),
-            Reference::Value(value) => self.children(value),
+        let (named, computed) = match what {
+            Reference::Scope(_, Kind::Environment) => {
+                let class = self.find_library_class("Environment");
+                return class.map_or_else(Vec::new, |class| self.class_statics(debugger, class));
+            }
+            Reference::Scope(_, Kind::Statics) => return self.statics_variables(debugger),
+            Reference::Class(class) => return self.class_statics(debugger, class),
+            Reference::Library => {
+                return self
+                    .library_statics()
+                    .into_iter()
+                    .map(|class| self.class_variable(debugger, class))
+                    .collect()
+            }
+            Reference::Computed(what) => {
+                let name = self.program.symbol(what.symbol()).name.clone();
+                return vec![self.computed_variable(debugger, name, what)];
+            }
+            Reference::Scope(frame, kind) => {
+                let this = matches!(kind, Kind::This);
+                let named = self.scope_variables(frame, kind);
+                match (this, self.frames[frame].this) {
+                    (true, Some(this)) => (named, self.getter_variables(debugger, this)),
+                    _ => (named, Vec::new()),
+                }
+            }
+            Reference::Value(value) => {
+                (self.children(value), self.getter_variables(debugger, value))
+            }
         };
-        named
+        let mut shown: Vec<Variable> = named
             .into_iter()
             .take(CHILDREN_SHOWN)
             .map(|(name, value)| self.variable(debugger, name, value))
-            .collect()
+            .collect();
+        shown.extend(computed);
+        shown
+    }
+
+    /// The computed properties of an object, as lazy variables: nothing
+    /// runs until the client expands one.
+    fn getter_variables(&mut self, debugger: &mut Debugger, value: Value) -> Vec<Variable> {
+        if !debugger.settings.getters {
+            return Vec::new();
+        }
+        let mut shown = Vec::new();
+        for property in self.getter_symbols(value) {
+            let name = self.program.symbol(property).name.clone();
+            shown.push(self.lazy_variable(
+                debugger,
+                name,
+                Computation::Getter(Some(value), property),
+            ));
+        }
+        shown
+    }
+
+    /// A class, as a variable to expand into its static members.
+    pub(super) fn class_variable(&self, debugger: &mut Debugger, class: SymbolId) -> Variable {
+        Variable {
+            name: self.program.symbol(class).name.clone(),
+            value: "class".into(),
+            type_name: String::new(),
+            reference: self.reference(debugger, Reference::Class(class)),
+            lazy: false,
+        }
+    }
+
+    /// The Statics scope: the classes of the program with static state,
+    /// and the library's under `Bazzulto`.
+    fn statics_variables(&self, debugger: &mut Debugger) -> Vec<Variable> {
+        let mut shown: Vec<Variable> = self
+            .classes_with_statics()
+            .into_iter()
+            .map(|class| self.class_variable(debugger, class))
+            .collect();
+        shown.push(Variable {
+            name: "Bazzulto".into(),
+            value: "library".into(),
+            type_name: String::new(),
+            reference: self.reference(debugger, Reference::Library),
+            lazy: false,
+        });
+        shown
     }
 
     pub(super) fn variable(&self, debugger: &mut Debugger, name: String, value: Value) -> Variable {
-        let reference = match self.has_children(value) {
+        let expandable = self.has_children(value)
+            || (debugger.settings.getters && !self.getter_symbols(value).is_empty());
+        let reference = match expandable {
             true => self.reference(debugger, Reference::Value(value)),
             false => 0,
         };
@@ -94,12 +188,14 @@ impl<'a> Machine<'a> {
             value: self.summary(value),
             type_name: self.type_name(self.dynamic_type(value)),
             reference,
+            lazy: false,
         }
     }
 
     fn scope_variables(&self, frame: usize, kind: Kind) -> Vec<(String, Value)> {
         let running = &self.frames[frame];
         match kind {
+            Kind::Environment | Kind::Statics => Vec::new(),
             Kind::Globals => self
                 .code
                 .global_symbols
@@ -362,7 +458,7 @@ impl<'a> Machine<'a> {
     }
 
     pub(super) fn debug_evaluate(
-        &self,
+        &mut self,
         debugger: &mut Debugger,
         frame: usize,
         text: &str,
@@ -379,6 +475,19 @@ impl<'a> Machine<'a> {
                 value: self.quote_shown(&text_value),
                 type_name: "String".into(),
                 reference: 0,
+                lazy: false,
+            }),
+            super::expression::Val::Class(class) => {
+                let mut shown = self.class_variable(debugger, class);
+                shown.name = text.to_string();
+                Ok(shown)
+            }
+            super::expression::Val::Namespace(path) => Ok(Variable {
+                name: text.to_string(),
+                value: format!("namespace {path}"),
+                type_name: String::new(),
+                reference: 0,
+                lazy: false,
             }),
         }
     }

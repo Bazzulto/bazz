@@ -76,6 +76,7 @@ impl Client {
         self.link.shared.set(Settings {
             breakpoints,
             caught: false,
+            ..Settings::default()
         });
     }
 
@@ -154,10 +155,20 @@ impl Client {
 /// Runs `source` under the debugger with `drive` as the client. Gives what
 /// the program printed and how it ended.
 fn session(source: &str, drive: impl FnOnce(&mut Client) + Send) -> (String, Result<u8, Failure>) {
-    let mut result = check(&[SourceFile {
+    let main = SourceFile {
         path: MAIN.to_string(),
         source: source.to_string(),
-    }]);
+    };
+    session_of(vec![main], Vec::new(), drive)
+}
+
+/// `session` for several files and a program that gets arguments.
+fn session_of(
+    files: Vec<SourceFile>,
+    arguments: Vec<String>,
+    drive: impl FnOnce(&mut Client) + Send,
+) -> (String, Result<u8, Failure>) {
+    let mut result = check(&files);
     assert!(!result.has_errors(), "the program has errors");
     let (link, host) = channel();
     let mut out = Vec::new();
@@ -175,7 +186,7 @@ fn session(source: &str, drive: impl FnOnce(&mut Client) + Send) -> (String, Res
             &result.files,
             &mut out,
             Options::default(),
-            Vec::new(),
+            arguments,
             host,
         )
         .expect("a debug build");
@@ -339,6 +350,7 @@ fn conditions_and_hit_counts_decide_which_hits_stop() {
                 hit_condition: None,
             }],
             caught: false,
+            ..Settings::default()
         });
         client.start();
         assert_eq!(client.stopped(), (StopReason::Breakpoint, 10));
@@ -356,6 +368,7 @@ fn conditions_and_hit_counts_decide_which_hits_stop() {
                 hit_condition: Some("2".into()),
             }],
             caught: false,
+            ..Settings::default()
         });
         client.start();
         assert_eq!(client.stopped(), (StopReason::Breakpoint, 10));
@@ -403,6 +416,7 @@ fn caught_exceptions_stop_only_when_asked() {
         client.link.shared.set(Settings {
             breakpoints: Vec::new(),
             caught: true,
+            ..Settings::default()
         });
         client.start();
         let Event::Stopped { text, .. } = client.next() else {
@@ -497,4 +511,329 @@ fn a_program_that_is_not_debugged_carries_no_debugger() {
     )
     .expect("runs");
     assert_eq!(out, b"total 12\n");
+}
+
+// ----- Static state and function evaluation -----
+
+const STATICS: &str = "\
+class Config {
+  public static readonly MaxItems: Int = 10
+  public static readonly Label: String = \"cfg\"
+  public static Doubled: Int { get { return MaxItems * 2 } }
+  public static Broken: Int {
+    get {
+      var empty: List<Int> = []
+      return empty[3]
+    }
+  }
+  public static Endless: Int {
+    get {
+      var i = 0
+      while i >= 0 { i += 1 }
+      return i
+    }
+  }
+}
+class Circle {
+  public radius: Int
+  public new(radius: Int) { this.radius = radius }
+  public Area: Int { get { return radius * radius * 3 } }
+  public Diameter: Int => radius * 2
+  public Churn: String {
+    get {
+      var text = \"\"
+      for i in 0..5000 { text = \"{i}\" }
+      return text + \"!\"
+    }
+  }
+}
+var c = new Circle(5)
+var total = Config.MaxItems + c.Area
+Console.WriteLine(\"done {total}\")
+";
+
+const SETTINGS_FILE: &str = "namespace MyApp\npublic class Settings {\n  public static readonly Name: String = \"app\"\n}\n";
+
+fn line_of(source: &str, needle: &str) -> usize {
+    source
+        .lines()
+        .position(|line| line.contains(needle))
+        .expect("the line exists")
+        + 1
+}
+
+/// Runs `STATICS` to its last line and hands the stopped client to `check`.
+fn at_the_end(arguments: &[&str], getters: bool, check: impl FnOnce(&mut Client) + Send) -> String {
+    let files = vec![
+        SourceFile {
+            path: MAIN.to_string(),
+            source: STATICS.to_string(),
+        },
+        SourceFile {
+            path: "MyApp/Settings.bazz".to_string(),
+            source: SETTINGS_FILE.to_string(),
+        },
+    ];
+    let arguments = arguments.iter().map(|word| word.to_string()).collect();
+    let (out, outcome) = session_of(files, arguments, |client| {
+        client.ready();
+        client.link.shared.set(Settings {
+            breakpoints: vec![LineBreakpoint {
+                id: 1,
+                file: 0,
+                line: line_of(STATICS, "Console.WriteLine"),
+                condition: None,
+                hit_condition: None,
+            }],
+            getters,
+            ..Settings::default()
+        });
+        client.start();
+        client.stopped();
+        check(client);
+        client.resume(Resume::Continue);
+    });
+    assert_eq!(outcome, Ok(0));
+    out
+}
+
+fn shown(client: &mut Client, expression: &str) -> String {
+    match client.evaluate(expression) {
+        Ok(variable) => variable.value,
+        Err(message) => format!("error: {message}"),
+    }
+}
+
+#[test]
+fn static_fields_and_computed_static_properties_are_read() {
+    let out = at_the_end(&[], true, |client| {
+        // Read by the program already, and not yet.
+        assert_eq!(shown(client, "Config.MaxItems"), "10");
+        assert_eq!(shown(client, "Config.Label"), "\"cfg\"");
+        assert_eq!(shown(client, "Config.Doubled"), "20");
+        assert_eq!(shown(client, "Config.MaxItems + Config.Doubled"), "30");
+        assert!(shown(client, "Config.Nope").starts_with("error:"));
+    });
+    assert_eq!(out, "done 85\n");
+}
+
+#[test]
+fn a_computed_property_of_an_object_is_evaluated() {
+    at_the_end(&[], true, |client| {
+        assert_eq!(shown(client, "c.Area"), "75");
+        assert_eq!(shown(client, "c.Diameter"), "10");
+        assert_eq!(shown(client, "c.Area + c.Diameter"), "85");
+        assert_eq!(shown(client, "c.radius"), "5");
+    });
+}
+
+#[test]
+fn a_namespace_qualified_name_reaches_a_static() {
+    at_the_end(&[], true, |client| {
+        assert_eq!(shown(client, "MyApp.Settings.Name"), "\"app\"");
+        assert_eq!(shown(client, "MyApp.Settings.Name.Length"), "3");
+        assert!(shown(client, "MyApp.Nothing").starts_with("error:"));
+    });
+}
+
+#[test]
+fn native_statics_of_the_library_are_read_from_the_machine() {
+    at_the_end(&["a", "b"], true, |client| {
+        assert_eq!(shown(client, "Environment.Args"), "[\"a\", \"b\"]");
+        assert_eq!(shown(client, "Environment.Args.Length"), "2");
+        assert_eq!(shown(client, "Environment.Args[0]"), "\"a\"");
+        assert_eq!(shown(client, "Environment.Args[1] == \"b\""), "true");
+        assert_eq!(shown(client, "Bazzulto.Environment.Args.Length"), "2");
+        assert_eq!(shown(client, "Environment.ExitCode"), "0");
+        assert!(shown(client, "Math.PI").starts_with("3.14159"));
+        assert!(shown(client, "Environment.Args[2]").starts_with("error:"));
+        // A method is never called, and a native not on the list is refused.
+        assert!(shown(client, "Environment.Exit").starts_with("error:"));
+    });
+}
+
+#[test]
+fn the_environment_scope_lists_args_and_exit_code() {
+    at_the_end(&["x", "y z"], true, |client| {
+        let environment = client.variables_of("Environment");
+        let names: Vec<&str> = environment.iter().map(|v| v.name.as_str()).collect();
+        assert_eq!(names, ["Args", "ExitCode"]);
+        assert_eq!(environment[0].value, "[\"x\", \"y z\"]");
+        assert_eq!(environment[1].value, "0");
+        let items = client.expand(environment[0].reference);
+        let pairs: Vec<(&str, &str)> = items
+            .iter()
+            .map(|v| (v.name.as_str(), v.value.as_str()))
+            .collect();
+        assert_eq!(pairs, [("[0]", "\"x\""), ("[1]", "\"y z\"")]);
+    });
+}
+
+#[test]
+fn the_statics_scope_lists_the_classes_with_static_state() {
+    at_the_end(&[], true, |client| {
+        let classes = client.variables_of("Statics");
+        let names: Vec<&str> = classes.iter().map(|v| v.name.as_str()).collect();
+        // Circle has none; the library comes last.
+        assert_eq!(names, ["Config", "Settings", "Bazzulto"]);
+        let config = client.expand(classes[0].reference);
+        let find = |name: &str| config.iter().find(|v| v.name == name).expect(name).clone();
+        assert_eq!(find("MaxItems").value, "10");
+        // A computed property waits for a click.
+        let doubled = find("Doubled");
+        assert!(doubled.lazy && doubled.value.is_empty());
+        let answer = client.expand(doubled.reference);
+        assert_eq!(
+            (answer[0].name.as_str(), answer[0].value.as_str()),
+            ("Doubled", "20")
+        );
+        // The library's statics are listed under Bazzulto.
+        let library = client.expand(classes[2].reference);
+        assert!(library.iter().any(|v| v.name == "Environment"));
+        let math = library.iter().find(|v| v.name == "Math").expect("Math");
+        let constants = client.expand(math.reference);
+        assert!(constants
+            .iter()
+            .any(|v| v.name == "PI" && v.value.starts_with("3.14")));
+    });
+}
+
+#[test]
+fn computed_properties_of_an_object_are_lazy_in_the_variables_view() {
+    at_the_end(&[], true, |client| {
+        let globals = client.variables_of("Globals");
+        let circle = globals.iter().find(|v| v.name == "c").expect("c").clone();
+        let children = client.expand(circle.reference);
+        let radius = children
+            .iter()
+            .find(|v| v.name == "radius")
+            .expect("radius");
+        assert_eq!(radius.value, "5");
+        let area = children
+            .iter()
+            .find(|v| v.name == "Area")
+            .expect("Area")
+            .clone();
+        assert!(area.lazy && area.value.is_empty() && area.type_name == "Int");
+        let answer = client.expand(area.reference);
+        assert_eq!(answer.len(), 1);
+        assert_eq!(
+            (answer[0].name.as_str(), answer[0].value.as_str()),
+            ("Area", "75")
+        );
+        assert!(!answer[0].lazy);
+    });
+}
+
+#[test]
+fn a_getter_that_throws_is_an_error_and_the_program_goes_on() {
+    let out = at_the_end(&[], true, |client| {
+        let before = client.stack();
+        let message = shown(client, "Config.Broken");
+        assert!(
+            message.starts_with("error:") && message.contains("IndexError"),
+            "{message}"
+        );
+        assert_eq!(client.stack(), before);
+        assert_eq!(shown(client, "total"), "85");
+        // And it can be asked again.
+        assert!(shown(client, "Config.Broken").contains("IndexError"));
+    });
+    assert_eq!(out, "done 85\n");
+}
+
+#[test]
+fn a_getter_that_never_ends_spends_its_budget_and_the_state_is_intact() {
+    let out = at_the_end(&[], true, |client| {
+        let before = client.stack();
+        let message = shown(client, "Config.Endless");
+        assert!(message.contains("instructions"), "{message}");
+        assert_eq!(client.stack(), before);
+        assert_eq!(shown(client, "c.Area"), "75");
+        assert_eq!(shown(client, "total"), "85");
+        let globals = client.variables_of("Globals");
+        assert_eq!(
+            globals
+                .iter()
+                .find(|v| v.name == "total")
+                .expect("total")
+                .value,
+            "85"
+        );
+    });
+    assert_eq!(out, "done 85\n");
+}
+
+#[test]
+fn evaluate_getters_off_reads_stored_values_only() {
+    let out = at_the_end(&[], false, |client| {
+        let message = shown(client, "c.Area");
+        assert!(message.contains("evaluateGetters"), "{message}");
+        assert!(shown(client, "Config.Doubled").contains("evaluateGetters"));
+        assert!(shown(client, "Config.Label").contains("evaluateGetters"));
+        // Stored values and the library's native ones still work.
+        assert_eq!(shown(client, "c.radius"), "5");
+        assert_eq!(shown(client, "Config.MaxItems"), "10");
+        assert_eq!(shown(client, "Environment.ExitCode"), "0");
+        // The Variables view lists no computed property.
+        let globals = client.variables_of("Globals");
+        let circle = globals.iter().find(|v| v.name == "c").expect("c").clone();
+        let children = client.expand(circle.reference);
+        assert!(children.iter().all(|v| v.name != "Area"));
+        let classes = client.variables_of("Statics");
+        let config = client.expand(classes[0].reference);
+        let doubled = config
+            .iter()
+            .find(|v| v.name == "Doubled")
+            .expect("Doubled");
+        assert!(!doubled.lazy && doubled.value.contains("off"));
+    });
+    assert_eq!(out, "done 85\n");
+}
+
+#[test]
+fn a_collection_inside_a_getter_frees_nothing_the_client_holds() {
+    at_the_end(&[], true, |client| {
+        // `Config.Label` is a String made by an evaluation; `Churn` then
+        // allocates enough to make the collector run.
+        assert_eq!(shown(client, "Config.Label + c.Churn"), "\"cfg4999!\"");
+        let globals = client.variables_of("Globals");
+        let circle = globals.iter().find(|v| v.name == "c").expect("c").clone();
+        let children = client.expand(circle.reference);
+        let churn = children
+            .iter()
+            .find(|v| v.name == "Churn")
+            .expect("Churn")
+            .clone();
+        let first = client.expand(churn.reference);
+        assert_eq!(first[0].value, "\"4999!\"");
+        // The object the client holds is still alive after another run.
+        assert_eq!(shown(client, "c.Churn.Length"), "5");
+        assert_eq!(client.expand(circle.reference)[0].value, "5");
+    });
+}
+
+#[test]
+fn a_condition_may_read_a_property() {
+    let files = vec![SourceFile {
+        path: MAIN.to_string(),
+        source: STATICS.to_string(),
+    }];
+    let (_, outcome) = session_of(files, Vec::new(), |client| {
+        client.ready();
+        client.link.shared.set(Settings {
+            breakpoints: vec![LineBreakpoint {
+                id: 1,
+                file: 0,
+                line: line_of(STATICS, "Console.WriteLine"),
+                condition: Some("c.Area == 75 && Config.Doubled == 20".into()),
+                hit_condition: None,
+            }],
+            ..Settings::default()
+        });
+        client.start();
+        client.stopped();
+        client.resume(Resume::Continue);
+    });
+    assert_eq!(outcome, Ok(0));
 }

@@ -40,10 +40,16 @@
 //! machine runs no Bazz code to answer: a `ToString` that you wrote is not
 //! called to show an object, so looking never changes the program.
 //!
+//! The one exception is *function evaluation* (`evaluation.rs`): a
+//! computed property you ask for by name is run, in a guarded way, and the
+//! machine is put back as it was. It is on by default and the client can
+//! turn it off (`Settings::getters`).
+//!
 //! The client talks to the machine over two channels, and over `Shared`,
 //! a few atomics and the breakpoints, which it can change while the program
 //! runs.
 
+mod evaluation;
 mod expression;
 mod inspect;
 
@@ -100,11 +106,25 @@ pub struct LineBreakpoint {
 }
 
 /// What the client can change while the program runs.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct Settings {
     pub breakpoints: Vec<LineBreakpoint>,
     /// Stop at every exception, not only at the ones nothing catches.
     pub caught: bool,
+    /// May `evaluate` and the Variables view run the code of a property
+    /// (`get { ... }`) or the initial value of a static field? Off, they
+    /// read only what is stored (`evaluation.rs`).
+    pub getters: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Settings {
+        Settings {
+            breakpoints: Vec::new(),
+            caught: false,
+            getters: true,
+        }
+    }
 }
 
 /// The lines of one file that have code, once the program is compiled.
@@ -139,6 +159,10 @@ pub struct Variable {
     pub type_name: String,
     /// Not 0: it has children, which `Command::Variables` lists.
     pub reference: u64,
+    /// A property whose code has not run: `Command::Variables` of its
+    /// `reference` runs it and answers with this variable, now with its
+    /// value (DAP `presentationHint.lazy`).
+    pub lazy: bool,
 }
 
 /// Client to machine.
@@ -369,6 +393,9 @@ pub(crate) struct Debugger {
     reported: usize,
     /// What the client was shown, to expand later (`inspect.rs`).
     references: Vec<inspect::Reference>,
+    /// What function evaluations gave since the last stop: the collector
+    /// must keep it while the client may still expand it.
+    pinned: Vec<crate::value::Value>,
     stop_at: Option<StopAt>,
 }
 
@@ -412,6 +439,7 @@ impl Debugger {
             last: None,
             reported: 0,
             references: Vec::new(),
+            pinned: Vec::new(),
             stop_at: None,
         })
     }
@@ -610,8 +638,15 @@ impl<'a> Machine<'a> {
     }
 
     /// Does the condition of a breakpoint give `true` in the top frame?
-    fn debug_condition(&self, debugger: &mut Debugger, condition: &str) -> Result<bool, String> {
-        match self.evaluate_text(debugger, self.frames.len() - 1, condition)? {
+    fn debug_condition(
+        &mut self,
+        debugger: &mut Debugger,
+        condition: &str,
+    ) -> Result<bool, String> {
+        let outcome = self.evaluate_text(debugger, self.frames.len() - 1, condition);
+        // Nobody keeps what a condition computed.
+        debugger.pinned.clear();
+        match outcome? {
             expression::Val::Value(crate::value::Value::Bool(truth)) => Ok(truth),
             _ => Err("it is not a Bool".into()),
         }
@@ -629,6 +664,7 @@ impl<'a> Machine<'a> {
     ) {
         let _ = self.out.flush();
         debugger.references.clear();
+        debugger.pinned.clear();
         debugger.stop_at = Some(at);
         let _ = debugger.host.events.send(Event::Stopped {
             reason,

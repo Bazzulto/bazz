@@ -273,6 +273,11 @@
                 "type": "boolean",
                 "description": "Stop at the first statement.",
                 "default": false
+              },
+              "evaluateGetters": {
+                "type": "boolean",
+                "description": "Run the code of a property (get { ... }) when you watch, hover or expand it. Off: only stored values are read.",
+                "default": true
               }
             }
           }

@@ -119,6 +119,8 @@ struct Session {
     paths: Vec<Option<PathBuf>>,
     code_lines: Vec<Vec<usize>>,
     stop_on_entry: bool,
+    // The launch attribute `evaluateGetters`: may a computed property run?
+    getters: bool,
     started: bool,
     finished: bool,
     stopped: bool,
@@ -143,6 +145,7 @@ impl Session {
             paths: Vec::new(),
             code_lines: Vec::new(),
             stop_on_entry: false,
+            getters: true,
             started: false,
             finished: false,
             stopped: false,
@@ -387,6 +390,7 @@ impl Session {
             .filter_map(|word| word.as_str().map(str::to_string))
             .collect();
         self.stop_on_entry = arguments.get("stopOnEntry").as_bool().unwrap_or(false);
+        self.getters = arguments.get("evaluateGetters").as_bool().unwrap_or(true);
         let loaded = match launch::load(program) {
             Ok(loaded) => loaded,
             Err(text) => {
@@ -514,6 +518,7 @@ impl Session {
             shared.set(Settings {
                 breakpoints: all,
                 caught: self.caught,
+                getters: self.getters,
             });
         }
     }
@@ -689,12 +694,21 @@ impl Session {
 }
 
 fn variable(variable: bazz_vm::debug::Variable) -> Json {
-    object! {
-        "name": variable.name,
-        "value": variable.value,
-        "type": variable.type_name,
-        "variablesReference": variable.reference,
+    let mut pairs = vec![
+        ("name".to_string(), Json::from(variable.name)),
+        ("value".to_string(), Json::from(variable.value)),
+        ("type".to_string(), Json::from(variable.type_name)),
+        (
+            "variablesReference".to_string(),
+            Json::from(variable.reference),
+        ),
+    ];
+    // A property that has not run: the client shows a button, and a
+    // `variables` request on the reference runs it.
+    if variable.lazy {
+        pairs.push(("presentationHint".into(), object! { "lazy": true }));
     }
+    Json::Object(pairs)
 }
 
 fn percent_encode(text: &str) -> String {

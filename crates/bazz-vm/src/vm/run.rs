@@ -52,19 +52,25 @@ impl<'a> Machine<'a> {
     /// Runs instructions until the entry frame at the top when it starts
     /// returns, and gives its result, or the exception that left it.
     pub(crate) fn execute(&mut self) -> Run<Value> {
-        // Two copies of the loop: the one a program always runs has no
+        // Three copies of the loop: the one a program always runs has no
         // debugger code in it (`debug.rs`, "Zero cost when not debugging").
-        match self.debugger.is_some() {
-            true => self.run_loop::<true>(),
-            false => self.run_loop::<false>(),
+        // The third counts instructions, for the code the debugger runs
+        // itself (`debug/evaluation.rs`); only a stopped debugger has any.
+        match (self.debugger.is_some(), self.fuelled) {
+            (true, _) => self.run_loop::<true, false>(),
+            (false, true) => self.run_loop::<false, true>(),
+            (false, false) => self.run_loop::<false, false>(),
         }
     }
 
-    fn run_loop<const DEBUG: bool>(&mut self) -> Run<Value> {
+    fn run_loop<const DEBUG: bool, const FUEL: bool>(&mut self) -> Run<Value> {
         let code = Rc::clone(&self.code);
         loop {
             if DEBUG {
                 self.debug_instruction();
+            }
+            if FUEL {
+                self.spend_fuel();
             }
             // A signal came: the safe point where its handler runs (spec
             // chapter 23). One relaxed load per instruction.

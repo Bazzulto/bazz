@@ -1055,3 +1055,154 @@ fn a_request_the_adapter_does_not_know_gets_an_error_response() {
     assert!(answer.get("message").str().contains("setVariable"));
     dap.finish();
 }
+
+const STATE: &str = "\
+class Circle {
+  public radius: Int
+  public new(radius: Int) { this.radius = radius }
+  public Area: Int { get { return radius * radius * 3 } }
+  public Endless: Int {
+    get {
+      var i = 0
+      while i >= 0 { i += 1 }
+      return i
+    }
+  }
+}
+var c = new Circle(5)
+Console.WriteLine(\"args {Environment.Args.Length} {c.Area}\")
+";
+
+/// Launches `STATE` with `extra` launch attributes, stopped at its last line.
+fn start_state(name: &str, extra: &str) -> Dap {
+    let path = program(name, STATE);
+    let mut dap = Dap::stdio();
+    dap.initialize(&Client::DEFAULT);
+    let launched = dap.launch(&format!(
+        r#""program":{},"args":["a","b"]{extra}"#,
+        quote(&path.to_string_lossy())
+    ));
+    assert!(launched.get("success").truth(), "{launched:?}");
+    dap.event("initialized");
+    dap.set_breakpoints(&path, &[14]);
+    dap.go();
+    dap.stopped();
+    dap
+}
+
+fn evaluate(dap: &mut Dap, text: &str, context: &str) -> Json {
+    let frame = dap.stack().at(0).get("id").int();
+    dap.request(
+        "evaluate",
+        &format!(
+            r#"{{"expression":{},"frameId":{frame},"context":"{context}"}}"#,
+            quote(text)
+        ),
+    )
+}
+
+#[test]
+fn environment_args_can_be_hovered_watched_and_indexed() {
+    let mut dap = start_state("environment-args", "");
+    // The editor hovers with the context "hover".
+    let args = evaluate(&mut dap, "Environment.Args", "hover");
+    assert!(args.get("success").truth(), "{args:?}");
+    assert_eq!(args.get("body").get("result").str(), r#"["a", "b"]"#);
+    assert_eq!(args.get("body").get("type").str(), "List<String>");
+    let reference = args.get("body").get("variablesReference").int();
+    assert!(reference > 0);
+    assert_eq!(
+        pairs(&dap.expand(reference)),
+        [
+            ("[0]".into(), r#""a""#.into()),
+            ("[1]".into(), r#""b""#.into())
+        ]
+    );
+    for (text, result) in [
+        ("Environment.Args[0]", r#""a""#),
+        ("Environment.Args[1]", r#""b""#),
+        ("Environment.Args.Length", "2"),
+        ("Environment.ExitCode", "0"),
+        ("Bazzulto.Environment.Args.Length", "2"),
+    ] {
+        let answer = evaluate(&mut dap, text, "watch");
+        assert_eq!(answer.get("body").get("result").str(), result, "{text}");
+    }
+    assert!(!evaluate(&mut dap, "Environment.Args[5]", "watch")
+        .get("success")
+        .truth());
+    dap.finish();
+}
+
+#[test]
+fn the_environment_scope_shows_args_and_exit_code() {
+    let mut dap = start_state("environment-scope", "");
+    let environment = dap.variables("Environment");
+    assert_eq!(
+        pairs(&environment),
+        [
+            ("Args".into(), r#"["a", "b"]"#.into()),
+            ("ExitCode".into(), "0".into())
+        ]
+    );
+    let args = find(&environment, "Args");
+    assert_eq!(
+        pairs(&dap.expand(args.get("variablesReference").int())),
+        [
+            ("[0]".into(), r#""a""#.into()),
+            ("[1]".into(), r#""b""#.into())
+        ]
+    );
+    let statics = dap.variables("Statics");
+    assert!(pairs(&statics).iter().any(|(name, _)| name == "Bazzulto"));
+    dap.finish();
+}
+
+#[test]
+fn a_computed_property_is_evaluated_and_listed_lazily() {
+    let mut dap = start_state("getters", "");
+    let area = evaluate(&mut dap, "c.Area", "hover");
+    assert_eq!(area.get("body").get("result").str(), "75");
+    let globals = dap.variables("Globals");
+    let circle = find(&globals, "c");
+    let children = dap.expand(circle.get("variablesReference").int());
+    let lazy = find(&children, "Area");
+    assert!(lazy.get("presentationHint").get("lazy").truth(), "{lazy:?}");
+    let answer = dap.expand(lazy.get("variablesReference").int());
+    assert_eq!(pairs(&answer), [("Area".into(), "75".into())]);
+    // A getter that never ends is stopped, and the session goes on.
+    let endless = evaluate(&mut dap, "c.Endless", "watch");
+    assert!(!endless.get("success").truth());
+    assert!(endless.get("message").str().contains("instructions"));
+    assert_eq!(
+        evaluate(&mut dap, "c.Area", "watch")
+            .get("body")
+            .get("result")
+            .str(),
+        "75"
+    );
+    dap.request("continue", r#"{"threadId":1}"#);
+    let (stdout, _) = dap.output_until_terminated();
+    assert_eq!(stdout, "args 2 75\n");
+    dap.finish();
+}
+
+#[test]
+fn evaluate_getters_false_reads_stored_values_only() {
+    let mut dap = start_state("getters-off", r#","evaluateGetters":false"#);
+    let area = evaluate(&mut dap, "c.Area", "watch");
+    assert!(!area.get("success").truth());
+    assert!(area.get("message").str().contains("evaluateGetters"));
+    assert_eq!(
+        evaluate(&mut dap, "c.radius", "watch")
+            .get("body")
+            .get("result")
+            .str(),
+        "5"
+    );
+    let globals = dap.variables("Globals");
+    let circle = find(&globals, "c");
+    let children = dap.expand(circle.get("variablesReference").int());
+    assert_eq!(pairs(&children), [("radius".into(), "5".into())]);
+    dap.finish();
+}
