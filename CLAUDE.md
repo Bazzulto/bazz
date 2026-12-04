@@ -27,7 +27,15 @@ sized from the system's stack limit (`crates/bazz-vm/src/stack.rs`).
   the tree-walker, is gone). docs/05-interpreter.md explains the runtime,
   docs/06-vm.md the compiler and the machine. `vm/bytecode_file.rs` (with
   `bytecode_file/codec.rs`) writes a compiled program to bytes and reads
-  it back (docs/07-executables.md).
+  it back, in a debug or a release kind: release leaves out the source
+  text, positions and variable names (docs/07-executables.md). The
+  library at run time is `vm/library.rs` with `vm/library/natives/`,
+  one Rust function per member declared in `library/`. Beside the VM,
+  one module per library area, plain Rust with no Bazz values:
+  `time.rs` (chapter 17), `regex.rs` (18), `child.rs` (22, the program
+  `Process.Start` runs), `signal.rs` (23, terminals and signals),
+  `glob.rs` (25), `cmdline.rs` (27) and `state.rs`, what the classes of
+  the library keep in Rust (tables, queues, builders, compiled regexes).
 - `crates/bazz-project/`: projects and solutions (plan in `src/lib.rs`):
   `toml.rs`, `manifest.rs` (the keys), `build.rs` (references, build
   order), `unit.rs` (the files of a project, checked with its references),
@@ -35,8 +43,25 @@ sized from the system's stack limit (`crates/bazz-vm/src/stack.rs`).
 - `crates/bazz-cli/`: the `bazz` binary; `command_line.rs` reads the
   command lines of `run` and `build`, `executable.rs` writes and finds the
   bytecode an executable carries, `projects.rs` holds the project
-  commands; `tests/golden.rs` is the golden harness, `tests/build.rs`
-  tests `bazz build`, `tests/projects.rs` the projects.
+  commands, `doc.rs` is `bazz doc` (Markdown pages from `///` comments,
+  and `--check`, which compiles every example); `tests/golden.rs` is the
+  golden harness, `tests/build.rs` tests `bazz build` (also release and
+  debug), `tests/projects.rs` the projects, `tests/doc_command.rs`
+  `bazz doc`, and `console.rs`, `process.rs`, `signals.rs`,
+  `terminal.rs` and `spec_examples.rs` the library areas and the spec's
+  examples.
+- `library/Bazzulto/`: the standard library, declared in Bazz with `///`
+  docs and no bodies, one file per type (folders for `Collections`,
+  `CommandLine`, `Diagnostics`, `IO`, `Text`). The checker reads its
+  signatures, `bazz doc` its pages, and the VM binds each member by
+  key. A `- Deprecated` section in a doc comment deprecates a member
+  (W0013). `docs/design/standard-library.md` is its scope.
+- `website/`: the Astro site; `npm run build` runs `scripts/sync.mjs`
+  (copies spec and docs, runs `bazz doc --library`), then `astro build`.
+- `.github/workflows/`: `ci.yml` (fmt, clippy, test), `website.yml`
+  (Pages) and `release.yml` (on a `v*` tag: builds `bazz` for macOS and
+  Linux, tarballs with SHA-256, a GitHub release). The tag must equal the
+  workspace `version`, and CHANGELOG.md needs its section.
 - `spec/`: the language reference, 27 numbered chapters, index in
   `README.md`. Chapter 19 is the stability promise: check a change
   against it, and add a line to `CHANGELOG.md` for anything users see.
