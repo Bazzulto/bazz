@@ -11,8 +11,6 @@ Two classes of `Bazzulto`, so you use them without an `import`: `Math`,
 the functions of arithmetic beyond the operators, and `Random`, numbers
 you cannot guess, or that you can repeat when you want to.
 
-Not implemented yet: neither class exists in the compiler today.
-
 ## Math
 
 A class with only static members, as `Console` is: `new Math()` is error

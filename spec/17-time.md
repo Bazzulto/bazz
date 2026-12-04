@@ -46,8 +46,6 @@ Standard Library (BSL): its `Duration`, `DateTime`, `DateTimeLocal`,
 `Timezone` and `Stopwatch`, written the .NET way. `Date` and `Time` are
 .NET's `DateOnly` and `TimeOnly`, with shorter names.
 
-Not implemented yet: none of these types exists in the compiler today.
-
 ## Duration
 
 ```bazz

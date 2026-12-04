@@ -10,6 +10,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 fn golden_directory() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/golden")
@@ -23,6 +24,7 @@ fn scratch(name: &str) -> PathBuf {
 /// print as the `.err` files spell them.
 fn bazz(words: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_bazz"))
+        .env("BAZZ_SCRATCH", unique_scratch())
         .args(words)
         .current_dir(golden_directory())
         .output()
@@ -30,11 +32,30 @@ fn bazz(words: &[&str]) -> Output {
 }
 
 fn run(program: &Path, words: &[&str]) -> Output {
-    Command::new(program)
+    run_with_input(program, words, None)
+}
+
+/// Runs `program` with the golden program's `.in` file, if it has one, as
+/// its standard input (tests/README.md).
+fn run_with_input(program: &Path, words: &[&str], golden: Option<&str>) -> Output {
+    let mut command = Command::new(program);
+    command
+        .env("BAZZ_SCRATCH", unique_scratch())
         .args(words)
-        .current_dir(golden_directory())
-        .output()
-        .expect("the built program starts")
+        .current_dir(golden_directory());
+    if let Some(file) = golden.map(|name| golden_directory().join(name).with_extension("in")) {
+        if let Ok(input) = fs::File::open(file) {
+            command.stdin(input);
+        }
+    }
+    command.output().expect("the built program starts")
+}
+
+/// A folder name no other run of a program in these tests shares: the
+/// programs that write files work in `BAZZ_SCRATCH`.
+fn unique_scratch() -> PathBuf {
+    static COUNT: AtomicUsize = AtomicUsize::new(0);
+    scratch(&format!("work-{}", COUNT.fetch_add(1, Ordering::Relaxed)))
 }
 
 fn text(bytes: &[u8]) -> String {
@@ -107,7 +128,11 @@ fn every_golden_program_runs_the_same_from_a_bytecode_file() {
     for program in programs {
         let file = scratch(&format!("{program}.bzc"));
         build(&program, &["--bytecode"], &file);
-        let ran = bazz(&["run", file.to_str().unwrap()]);
+        let ran = run_with_input(
+            Path::new(env!("CARGO_BIN_EXE_bazz")),
+            &["run", file.to_str().unwrap()],
+            Some(&program),
+        );
         assert_runs_as_expected(&program, &ran);
     }
 }
@@ -120,7 +145,7 @@ fn every_golden_program_runs_the_same_as_an_executable() {
     for program in runnable_golden_programs() {
         let executable = scratch(program.trim_end_matches(".bazz"));
         build(&program, &[], &executable);
-        assert_runs_as_expected(&program, &run(&executable, &[]));
+        assert_runs_as_expected(&program, &run_with_input(&executable, &[], Some(&program)));
     }
 }
 
@@ -143,9 +168,8 @@ fn an_executable_has_a_valid_signature_on_macos() {
 }
 
 /// Every word after an executable's name belongs to its program, even one
-/// that `bazz` would read as a command or a flag: the program runs as if
-/// it had none of them. (`Environment.Args` will hand them to it; until
-/// it exists, the program cannot see them.)
+/// that `bazz` would read as a command or a flag, and `Environment.Args`
+/// hands them to it.
 #[test]
 fn an_executable_passes_its_whole_command_line_to_its_program() {
     let executable = scratch("hello-with-arguments");
@@ -163,6 +187,77 @@ fn an_executable_passes_its_whole_command_line_to_its_program() {
 }
 
 /// A damaged executable or bytecode file is named, and does not run.
+/// A program that prints its arguments and ends with the exit code they
+/// ask for, in a folder of its own.
+fn write_arguments_program(name: &str) -> PathBuf {
+    let folder = scratch(name);
+    let _ = fs::remove_dir_all(&folder);
+    fs::create_dir_all(&folder).unwrap();
+    let source = folder.join("main.bazz");
+    fs::write(
+        &source,
+        "Console.WriteLine(Environment.Args)\nif Environment.Args.Length > 0 {\n  Environment.ExitCode = Environment.Args.Length\n}\n",
+    )
+    .unwrap();
+    source
+}
+
+/// The arguments and the exit code reach a built program, whichever way it
+/// is built and run (spec chapter 16).
+#[test]
+fn arguments_and_the_exit_code_reach_a_built_program() {
+    let source = write_arguments_program("arguments-program");
+    let source = source.to_str().unwrap();
+    let executable = scratch("arguments-program/app");
+    let built = Command::new(env!("CARGO_BIN_EXE_bazz"))
+        .args(["build", source, "-o", executable.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(built.status.success(), "{}", text(&built.stderr));
+    let output = run(&executable, &["run", "--release", "x.bazz"]);
+    assert_eq!(
+        text(&output.stdout),
+        "[\"run\", \"--release\", \"x.bazz\"]\n"
+    );
+    assert_eq!(output.status.code(), Some(3));
+    let output = run(&executable, &[]);
+    assert_eq!(text(&output.stdout), "[]\n");
+    assert_eq!(output.status.code(), Some(0));
+
+    let bytecode = scratch("arguments-program/app.bzc");
+    let built = Command::new(env!("CARGO_BIN_EXE_bazz"))
+        .args([
+            "build",
+            "--bytecode",
+            source,
+            "-o",
+            bytecode.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(built.status.success(), "{}", text(&built.stderr));
+    let output = bazz(&["run", bytecode.to_str().unwrap(), "a", "b"]);
+    assert_eq!(text(&output.stdout), "[\"a\", \"b\"]\n");
+    assert_eq!(output.status.code(), Some(2));
+}
+
+/// `bazz run` passes what follows the program, and ends with the program's
+/// exit code; `--` keeps a `.bazz` word or a flag for the program.
+#[test]
+fn bazz_run_passes_the_arguments_and_the_exit_code() {
+    let source = write_arguments_program("arguments-run");
+    let source = source.to_str().unwrap();
+    let output = bazz(&["run", source, "Ana", "--release", "two.bazz"]);
+    assert_eq!(
+        text(&output.stdout),
+        "[\"Ana\", \"--release\", \"two.bazz\"]\n"
+    );
+    assert_eq!(output.status.code(), Some(3));
+    let output = bazz(&["run", source, "--", "other.bazz"]);
+    assert_eq!(text(&output.stdout), "[\"other.bazz\"]\n");
+    assert_eq!(output.status.code(), Some(1));
+}
+
 #[test]
 fn a_damaged_program_says_so_and_does_not_run() {
     let executable = scratch("damaged-hello");

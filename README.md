@@ -128,6 +128,21 @@ explains projects and solutions.
 
 A single file works too: `bazz run hello.bazz`.
 
+Words after the program are its arguments, which the program reads with
+`Environment.Args`; the library also reads files, keeps collections, does
+math and dates, and matches regular expressions
+([spec chapters 14 to 18](spec/README.md)):
+
+```text
+$ bazz run greet.bazz Ana Bo
+```
+
+```bazz
+for name in Environment.Args {
+  Console.WriteLine("hello, {name}")   // hello, Ana, then hello, Bo
+}
+```
+
 ## Status
 
 The language is designed (read the [spec](spec/README.md)), and programs

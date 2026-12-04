@@ -34,6 +34,7 @@ pub(crate) fn check_or_run(
     arguments: &[&str],
     release: bool,
     dump: bool,
+    program_arguments: Vec<String>,
 ) -> ExitCode {
     let path = match arguments {
         [one] => PathBuf::from(one),
@@ -78,7 +79,12 @@ pub(crate) fn check_or_run(
         );
         ExitCode::SUCCESS
     } else {
-        super::run_program(&mut checked.result, &checked.program.names, options)
+        super::run_program(
+            &mut checked.result,
+            &checked.program.names,
+            options,
+            program_arguments,
+        )
     }
 }
 

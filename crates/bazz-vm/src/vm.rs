@@ -216,7 +216,16 @@ pub(crate) struct Machine<'a> {
     pub(crate) stack_base: usize,
     pub(crate) stack_limit: usize,
     pub(crate) out: &'a mut (dyn Write + Send),
+    /// `Environment.Args`: the words after the program's name.
+    pub(crate) arguments: Vec<String>,
+    /// `Environment.ExitCode`: what the program ends with when its script
+    /// runs to the end.
+    pub(crate) exit_code: i64,
 }
+
+/// The payload `Environment.Exit` unwinds the program's thread with, like
+/// a fatal error does: no `finally` block and no deferred call runs.
+pub(crate) struct Exit(pub(crate) i64);
 
 /// Runs the script of a checked program, writing what it prints to `out`.
 /// An exception nobody caught, or a fatal error, comes back as a
@@ -230,7 +239,20 @@ pub fn run(
     out: &mut (dyn Write + Send),
     options: Options,
 ) -> Result<(), Failure> {
-    run_keeping_heap(program, files, out, options, Heap::new()).0
+    run_with_arguments(program, files, out, options, Vec::new()).map(|_| ())
+}
+
+/// `run` for a program that gets arguments (`Environment.Args`) and ends
+/// with an exit code (spec chapter 16): the code the program ends with,
+/// from `0` to `255`.
+pub fn run_with_arguments(
+    program: &mut Program,
+    files: &[ParsedFile],
+    out: &mut (dyn Write + Send),
+    options: Options,
+    arguments: Vec<String>,
+) -> Result<u8, Failure> {
+    run_keeping_heap(program, files, out, options, Heap::new(), arguments).0
 }
 
 /// The instructions the compiler makes for a checked program, as text: what
@@ -256,12 +278,13 @@ pub(crate) fn run_keeping_heap(
     out: &mut (dyn Write + Send),
     options: Options,
     heap: Heap,
-) -> (Result<(), Failure>, Heap) {
+    arguments: Vec<String>,
+) -> (Result<u8, Failure>, Heap) {
     let (index, common) = classes::prepare(program, files);
     let program: &Program = program;
     on_program_thread(move || {
         let code = compiler::compile(program, files, &index, &common, options);
-        execute(program, index, common, code, out, heap)
+        execute(program, index, common, code, out, heap, arguments)
     })
     .unwrap_or_else(|| (Err(no_thread()), Heap::new()))
 }
@@ -303,7 +326,8 @@ pub(crate) fn execute<'a>(
     code: Compiled,
     out: &'a mut (dyn Write + Send),
     heap: Heap,
-) -> (Result<(), Failure>, Heap) {
+    arguments: Vec<String>,
+) -> (Result<u8, Failure>, Heap) {
     let base = 0u8;
     let stack_base = std::hint::black_box(&base) as *const u8 as usize;
     let mut machine = Machine {
@@ -325,17 +349,22 @@ pub(crate) fn execute<'a>(
         // The same size the thread was made with: asked once, kept.
         stack_limit: crate::stack::program_stack().limit(),
         out,
+        arguments,
+        exit_code: 0,
     };
     // A fatal error unwinds the Rust stack (`exceptions::fatal`); it stops
     // here, where the heap can still be handed back.
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| machine.script()));
     let _ = machine.out.flush();
     let result = match result {
-        Ok(Ok(())) => Ok(()),
+        Ok(Ok(())) => Ok(machine.exit_code as u8),
         Ok(Err(Stop::Throw(thrown))) => Err(machine.uncaught(*thrown)),
         Err(payload) => match payload.downcast::<exceptions::Fatal>() {
             Ok(fatal) => Err(fatal.0),
-            Err(payload) => std::panic::resume_unwind(payload),
+            Err(payload) => match payload.downcast::<Exit>() {
+                Ok(exit) => Ok(exit.0 as u8),
+                Err(payload) => std::panic::resume_unwind(payload),
+            },
         },
     };
     (result, machine.heap)
@@ -476,6 +505,14 @@ impl<'a> Machine<'a> {
         self.allocate(Object::String(text))
     }
 
+    /// The text of a value when it is a String, `None` for any other value.
+    pub(crate) fn heap_string(&self, value: Value) -> Option<String> {
+        match value.handle().map(|handle| self.heap.get(handle)) {
+            Some(Object::String(text)) => Some(text.clone()),
+            _ => None,
+        }
+    }
+
     /// The text of a String value.
     pub(crate) fn string(&self, value: Value) -> &str {
         match value.handle().map(|handle| self.heap.get(handle)) {
@@ -487,3 +524,5 @@ impl<'a> Machine<'a> {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod text_tests;

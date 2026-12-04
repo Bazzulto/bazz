@@ -66,6 +66,10 @@ pub struct ParsedFile {
     pub path: String,
     pub source: String,
     pub ast: ast::File,
+    /// A declaration file of the library, added to every program
+    /// (`library::PROGRAM_SOURCES`): its members have no body, and its
+    /// diagnostics, if it ever had one, would be a mistake of the compiler.
+    pub library: bool,
 }
 
 /// A diagnostic and the file it points into.
@@ -112,6 +116,17 @@ pub fn check(files: &[SourceFile]) -> CheckResult {
             path: source_file.path.clone(),
             source: source_file.source.clone(),
             ast: tree,
+            library: false,
+        });
+    }
+    // The library classes are checked like the program's own files. They
+    // come last, so a `FileId` below `files.len()` is always the program's.
+    for file in library::program_files() {
+        parsed.push(ParsedFile {
+            path: file.path.to_string(),
+            source: file.source.to_string(),
+            ast: file.file.clone(),
+            library: true,
         });
     }
     let mut context = Context {
@@ -121,9 +136,15 @@ pub fn check(files: &[SourceFile]) -> CheckResult {
         script_variables: HashMap::new(),
         namespaces_by_name: HashMap::new(),
         imports: Vec::new(),
-        file_imports: vec![Vec::new(); files.len()],
+        file_imports: vec![Vec::new(); parsed.len()],
         import_edges: Vec::new(),
     };
+    // The classes the library declares in `Bazzulto` live in the namespace
+    // the library already has, so they are found as the rest of it is.
+    let library_namespace = context.program.library_namespace;
+    context
+        .namespaces_by_name
+        .insert("Bazzulto".to_string(), library_namespace);
     collect::collect(&parsed, &mut context);
     hierarchy::resolve_headers(&parsed, &mut context);
     resolve::resolve_bodies(&parsed, &mut context);

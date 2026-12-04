@@ -1,0 +1,113 @@
+namespace Bazzulto
+
+import Bazzulto.Collections
+
+/// What the program got from the system when it started, and what it gives back when it ends.
+///
+/// Remarks: Every member is static. The arguments are the words after the
+/// program's name on the command line; `bazz run greet.bazz Ana Bo` gives
+/// `["Ana", "Bo"]`. The environment variables come from the program that
+/// started this one. The exit code, from `0` to `255`, tells the system
+/// how the program went: `0` means well. Set `ExitCode` and let the script
+/// run to its end when `finally` blocks and `defer` calls must still run;
+/// call `Exit` to stop at once.
+///
+/// Example:
+/// ```bazz
+/// for name in Environment.Args {
+///   Console.WriteLine("hello, {name}")   // hello, Ana, then hello, Bo
+/// }
+/// ```
+public class Environment {
+  /// The arguments given to the program, without its own name.
+  ///
+  /// Remarks: It gives a new List each time you read it.
+  ///
+  /// Example:
+  /// ```bazz
+  /// if Environment.Args.Length == 0 {
+  ///   Console.WriteLine("usage: greet <name>")
+  /// }
+  /// ```
+  public static Args: List<String> { get; }
+
+  /// The value of an environment variable.
+  ///
+  /// - Parameter name: the variable's name, compared as written: `Home` is
+  ///   not `HOME`
+  /// - Returns: its value, or `null` when it is not set
+  ///
+  /// Example:
+  /// ```bazz
+  /// var home = Environment.GetVariable("HOME")
+  /// Console.WriteLine(home != null)   // true
+  /// ```
+  public static function GetVariable(name: String) String?
+
+  /// Every environment variable with its value.
+  ///
+  /// - Returns: a new Dictionary, sorted by name, comparing the characters'
+  ///   codes
+  ///
+  /// Remarks: A Dictionary is in `Bazzulto.Collections`; import it to name
+  /// its type. Changing the Dictionary changes nothing in the environment.
+  ///
+  /// Example:
+  /// ```bazz
+  /// Environment.SetVariable("MODE", "fast")
+  /// var all = Environment.GetVariables()
+  /// Console.WriteLine(all["MODE"])   // fast
+  /// ```
+  public static function GetVariables() Dictionary<String, String>
+
+  /// Sets an environment variable for the rest of the program's run.
+  ///
+  /// - Parameter name: the variable's name; not empty, and without `=` or
+  ///   the character with the code 0
+  /// - Parameter value: the new value, without the character with the code
+  ///   0; `null` removes the variable
+  /// - Throws ArgumentError: for a name or a value the system could not store
+  ///
+  /// Remarks: The shell that started the program never sees the change.
+  ///
+  /// Example:
+  /// ```bazz
+  /// Environment.SetVariable("MODE", "fast")
+  /// Console.WriteLine(Environment.GetVariable("MODE"))   // fast
+  /// ```
+  public static function SetVariable(name: String, value: String?)
+
+  /// The exit code the program ends with when its script runs to the end.
+  ///
+  /// Remarks: It is `0` unless you set it. Setting a code outside `0` to
+  /// `255` throws an `ArgumentError`: the system keeps only 8 bits of it, so
+  /// `256` would turn into `0`, success, without a word.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var errors = 2
+  /// if errors > 0 {
+  ///   Environment.ExitCode = 1
+  /// }
+  /// ```
+  public static ExitCode: Int { get; set; }
+
+  /// Ends the program now, with this exit code.
+  ///
+  /// - Parameter code: the exit code, from `0` to `255`
+  /// - Throws ArgumentError: for a code outside `0` to `255`
+  ///
+  /// Remarks: What the program wrote is written out first, but no `finally`
+  /// block and no deferred call runs, and no `catch` can stop it. To the
+  /// compiler, `Exit` is an ordinary call: the code after it is not
+  /// unreachable, so follow it with an `else` where that matters.
+  ///
+  /// Example:
+  /// ```bazz
+  /// if Environment.Args.Length != 1 {
+  ///   Console.WriteLine("usage: count <file>")
+  ///   Environment.Exit(2)
+  /// }
+  /// ```
+  public static function Exit(code: Int)
+}

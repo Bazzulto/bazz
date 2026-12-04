@@ -1,0 +1,95 @@
+// Durations, dates, times and instants: arithmetic, calendar rules,
+// reading and writing text (spec chapter 17).
+var lap = Duration.FromSeconds(90)
+Console.WriteLine(lap)                                  // 00:01:30
+Console.WriteLine(lap.TotalMinutes)                     // 1.5
+Console.WriteLine(Duration.FromHours(26))               // 1.02:00:00
+Console.WriteLine(Duration.FromMilliseconds(1500))      // 00:00:01.5
+Console.WriteLine(Duration.FromSeconds(5).Negate())     // -00:00:05
+Console.WriteLine(lap.Add(Duration.FromSeconds(30)).Subtract(Duration.Zero))
+Console.WriteLine(lap.CompareTo(Duration.FromHours(1)) < 0)
+Console.WriteLine(lap == Duration.FromMilliseconds(90000))
+
+var moon = new DateTime(1969, 7, 20, 20, 17, 40)
+Console.WriteLine(moon)                                 // 1969-07-20T20:17:40Z
+Console.WriteLine(moon.DayOfWeek)                       // Sunday
+Console.WriteLine(moon.DayOfYear)                       // 201
+Console.WriteLine(moon.AddYears(50))
+Console.WriteLine(moon.AddDays(12))
+Console.WriteLine(moon.AddMonths(-7))
+
+// Month ends and leap days.
+var january = new DateTime(2027, 1, 31, 10, 0, 0)
+Console.WriteLine(january.AddMonths(1))                 // 2027-02-28T10:00:00Z
+Console.WriteLine(new DateTime(2028, 1, 31).AddMonths(1))
+Console.WriteLine(new DateTime(2028, 2, 29).AddYears(1))
+Console.WriteLine(new DateTime(2028, 2, 29).AddYears(4))
+Console.WriteLine(new Date(2028, 3, 31).AddMonths(-1))
+Console.WriteLine(DateTime.IsLeapYear(1900))
+Console.WriteLine(DateTime.IsLeapYear(2000))
+Console.WriteLine(DateTime.DaysInMonth(2028, 2))
+
+// Unix time.
+Console.WriteLine(DateTime.UnixEpoch)
+Console.WriteLine(DateTime.FromUnixSeconds(1800000000))
+Console.WriteLine(DateTime.FromUnixMilliseconds(-1500))
+Console.WriteLine(moon.ToUnixSeconds())
+Console.WriteLine(moon.ToUnixMilliseconds())
+
+// Differences.
+var from = new DateTime(2026, 1, 1)
+Console.WriteLine(new DateTime(2026, 3, 1).Subtract(from))
+Console.WriteLine(from.Subtract(new DateTime(2026, 3, 1)))
+Console.WriteLine(from.Subtract(Duration.FromMilliseconds(250)))
+
+// Dates and times of day.
+var start = new Date(2026, 12, 3)
+var due = start.AddDays(30)
+Console.WriteLine(due)
+Console.WriteLine(due.DayNumber - start.DayNumber)
+Console.WriteLine(start.DayOfWeek)
+Console.WriteLine(Date.FromDayNumber(0))
+var opening = new Time(9, 30, 0)
+Console.WriteLine(opening.Add(Duration.FromHours(16)))          // 01:30:00
+Console.WriteLine(new Time(0, 30, 0).Add(Duration.FromHours(-1)))
+Console.WriteLine(new Time(1, 0, 0).Subtract(new Time(23, 0, 0)))
+Console.WriteLine(new Time(9, 30, 0, 500000000))
+Console.WriteLine(opening.SinceMidnight)
+Console.WriteLine(new DateTime(start, opening))
+Console.WriteLine(new DateTime(start, opening).ToDate() == start)
+Console.WriteLine(new DateTime(start, opening).ToTime() == opening)
+
+// Reading and writing text.
+var parsed = (try DateTime.Parse("2026-12-03 15:05:09.25+01:00")).OrThrow("parse")
+Console.WriteLine(parsed)
+Console.WriteLine(parsed == (try DateTime.Parse(parsed.ToString())).OrThrow("parse"))
+Console.WriteLine((try DateTime.Parse("2026-12-03")).OrThrow("parse"))
+Console.WriteLine((try Date.Parse("2026-12-03")).OrThrow("parse"))
+Console.WriteLine((try Time.Parse("14:05")).OrThrow("parse"))
+Console.WriteLine((try Time.Parse("14:05:09.5")).OrThrow("parse"))
+Console.WriteLine(parsed.Format("%A %d %B %Y, %H:%M:%S.%f %Z %z %j %a %b %y %%"))
+Console.WriteLine(parsed.Millisecond)
+Console.WriteLine(parsed.Nanosecond)
+
+// The wall clock and the stopwatch only promise orders of magnitude.
+Console.WriteLine(DateTime.UtcNow.Year >= 2026)
+var watch = Stopwatch.StartNew()
+Time.Sleep(Duration.FromMilliseconds(15))
+watch.Stop()
+Console.WriteLine(watch.ElapsedMilliseconds >= 15)
+Console.WriteLine(watch.IsRunning)
+var again = watch.ElapsedMilliseconds
+Console.WriteLine(again == watch.ElapsedMilliseconds)
+watch.Reset()
+Console.WriteLine(watch.Elapsed)
+watch.Restart()
+Console.WriteLine(watch.IsRunning)
+Time.Sleep(Duration.Zero)
+
+// The time types are IParsable<T>, so a generic function reads them.
+function ReadAll<T>(lines: List<String>) List<T> throws where T : IParsable<T> {
+  return lines.Map(line => T.Parse(line))
+}
+Console.WriteLine(ReadAll<DateTime>(["2026-01-01", "2026-06-01T12:00:00Z"]))
+Console.WriteLine(ReadAll<Date>(["2026-01-01"]))
+Console.WriteLine(ReadAll<Time>(["07:30"]))

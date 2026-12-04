@@ -41,8 +41,6 @@ their own, as .NET's `System.Collections.Generic`? Names such as `Set`,
 in a namespace you import, they stay out of the way of a program that
 does not use them.
 
-Not implemented yet: none of these classes exists in the compiler today.
-
 ## Keys: Equals and HashCode
 
 A Dictionary finds a key, and a Set finds a value, without looking at

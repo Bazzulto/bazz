@@ -38,10 +38,13 @@ pub mod heap;
 pub mod object;
 pub mod value;
 
+mod regex;
 mod stack;
+mod state;
+mod time;
 mod vm;
 
 pub use vm::{
-    compile_to_bytecode, disassemble, run, Bytecode, Failure, Options, TraceLine, BAZZ_VERSION,
-    FORMAT_VERSION, MAGIC,
+    compile_to_bytecode, disassemble, run, run_with_arguments, Bytecode, Failure, Options,
+    TraceLine, BAZZ_VERSION, FORMAT_VERSION, MAGIC,
 };

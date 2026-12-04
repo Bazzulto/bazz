@@ -1,0 +1,87 @@
+namespace Bazzulto.Text
+
+/// What a search of a Regex found.
+///
+/// Remarks: Only a Regex makes one, from `Match` or `Matches`: there is no
+/// constructor. Positions count characters, not bytes, as a String's do.
+/// Shown as text, a Match is its `Value`.
+///
+/// Example:
+/// ```bazz
+/// import Bazzulto.Text
+///
+/// var regex = (try new Regex("[0-9]+")).OrThrow("bad pattern")
+/// var found = regex.Match("room 42")
+/// if found != null {
+///   Console.WriteLine("{found.Value} at {found.Index}")   // 42 at 5
+/// }
+/// ```
+public class Match {
+  value: String
+  index: Int
+  groups: List<String?>
+
+  /// The text that matched.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Text
+  ///
+  /// var regex = (try new Regex("b+")).OrThrow("bad pattern")
+  /// var found = regex.Match("abbbc")
+  /// if found != null {
+  ///   Console.WriteLine(found.Value)   // bbb
+  /// }
+  /// ```
+  public Value: String { get; }
+
+  /// The position of its first character in the text searched.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Text
+  ///
+  /// var regex = (try new Regex("b+")).OrThrow("bad pattern")
+  /// var found = regex.Match("abbbc")
+  /// if found != null {
+  ///   Console.WriteLine(found.Index)   // 1
+  /// }
+  /// ```
+  public Index: Int { get; }
+
+  /// Its number of characters.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Text
+  ///
+  /// var regex = (try new Regex("b+")).OrThrow("bad pattern")
+  /// var found = regex.Match("abbbc")
+  /// if found != null {
+  ///   Console.WriteLine(found.Length)   // 3
+  /// }
+  /// ```
+  public Length: Int { get; }
+
+  /// The whole match at position `0`, then group 1 to the last group.
+  ///
+  /// Remarks: A group that took no part in the match, such as the second
+  /// one of `(a)|(b)` on `"a"`, is `null`.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Text
+  ///
+  /// var regex = (try new Regex("(a)|(b)")).OrThrow("bad pattern")
+  /// var found = regex.Match("a")
+  /// if found != null {
+  ///   Console.WriteLine(found.Groups)   // ["a", "a", null]
+  /// }
+  /// ```
+  public Groups: List<String?> { get; }
+
+  /// The match as text.
+  ///
+  /// - Returns: its `Value`
+  public override function ToString() String
+}

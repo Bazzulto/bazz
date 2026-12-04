@@ -16,6 +16,7 @@ Each test in `golden/` is a group of files with the same name:
 | `NN-name.bazz` | yes | the program |
 | `NN-name.out` | yes | the exact stdout; empty if the program prints nothing |
 | `NN-name.err` | no | the exact stderr; its presence means the program must fail |
+| `NN-name.in` | no | the standard input of the program; without it, the program reads nothing |
 
 `NN` is a two-digit number, so the tests run in a stable order.
 
@@ -104,6 +105,24 @@ moved to one failure model (spec chapter 9).
   `null` in an arm of its own.
 - `22-pattern-checks` is broken on purpose: one mistake for each
   diagnostic of type patterns, E0082 to E0086.
+- `30-dictionary`, `31-set` and `32-queue-stack` run and print: the
+  collections of `Bazzulto.Collections` (spec chapter 14), their insertion
+  order, loops over a collection that changes, and their errors.
+- `33-random` and `34-math` run and print: `Random` with the seed 42 of
+  spec chapter 15, and every group of `Math` functions.
+- `35-files`, `36-paths` and `37-environment` run and print: a round trip
+  of text, lines and bytes in a folder the program makes itself, `Path`,
+  and the environment variables (spec chapter 16). A program that writes
+  files works in the folder `BAZZ_SCRATCH` names, which the harness sets
+  for each run.
+- `38-dates-and-times`, `39-time-zones` and `40-time-errors` run and print:
+  month-end and leap-year arithmetic, zones given by name or by POSIX
+  rule, the rules for skipped and repeated times, and every error of
+  chapter 17.
+- `41-regex` and `42-string-builder` run and print: captures, `Replace`,
+  `Split`, and `StringBuilder` (spec chapter 18).
+- `43-readline` reads its standard input from `43-readline.in`
+  (spec chapter 13, `Console.ReadLine`).
 
 Diagnostics are printed in source order, errors and warnings mixed, with a
 blank line between two diagnostics. The `.err` files of `08` to `11`,

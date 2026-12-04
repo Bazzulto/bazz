@@ -59,6 +59,10 @@ impl<'a> Flow<'a> {
     /// as one: the compiler keeps its value in a hidden field, which has no
     /// initial value either.
     fn own_fields(&self, file: FileId, class: &ast::Class) -> Vec<(String, SymbolId)> {
+        // A library class is built by Rust, which sets what it holds.
+        if self.files[file].library {
+            return Vec::new();
+        }
         let source = &self.files[file].source;
         let name = |span: Span| {
             let symbol = *self.program.resolutions.get(&(file, span))?;

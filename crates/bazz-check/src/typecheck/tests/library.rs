@@ -14,6 +14,14 @@ fn the_static_functions_are_reached_through_their_types() {
     assert_eq!(type_of(source, "new Error(\"x\")"), "Error");
     assert_eq!(script_codes("var n = Int.Nope(\"1\")\n"), ["E0010"]);
     assert_eq!(script_codes("var c = new Console()\n"), ["E0047"]);
+    assert_eq!(script_codes("var m = new Math()\n"), ["E0047"]);
+    assert_eq!(script_codes("var r = new Random(1)\n"), OK);
+    assert_eq!(type_of("var x = Math.Abs(-2)\n", "Math.Abs(-2)"), "Int");
+    assert_eq!(
+        type_of("var x = Math.Abs(-2.5)\n", "Math.Abs(-2.5)"),
+        "Float"
+    );
+    assert_eq!(type_of("var x = Math.Sqrt(16)\n", "Math.Sqrt(16)"), "Float");
 }
 
 #[test]
@@ -206,4 +214,32 @@ fn typeof_takes_a_type_parameter() {
     let source = "class Box<T> {\n  public function Kind() Type { return typeof(T) }\n}\nfunction Name<T>(x: T) String { return typeof(T).Name }\n";
     assert_eq!(script_codes(source), OK);
     assert_eq!(type_of(source, "typeof(T).Name"), "String");
+}
+
+#[test]
+fn a_library_class_of_static_functions_has_no_instances() {
+    let source = "import Bazzulto.IO\nvar a = new Environment()\nvar b = new File()\n";
+    assert_eq!(script_codes(source), ["E0047", "E0047"]);
+}
+
+#[test]
+fn the_classes_the_library_declares_are_found_without_an_import() {
+    assert_eq!(script_codes("var n: Int = Environment.Args.Length\n"), OK);
+    assert_eq!(script_codes("var n = Bazzulto.Environment.ExitCode\n"), OK);
+    assert_eq!(script_codes("var n = File.Exists(\"a\")\n"), ["E0010"]);
+}
+
+#[test]
+fn a_property_of_another_file_can_be_assigned_when_it_has_a_set() {
+    let files = [
+        ("main.bazz", "var p = new Pen()\np.Width = 2\np.Name = \"x\"\n"),
+        (
+            "Pen.bazz",
+            "public class Pen {\n  public Width: Int { get; set; }\n  public Name: String { get; }\n}\n",
+        ),
+    ];
+    // A message that names the property must not read its name from the
+    // wrong file.
+    let text = rendered(&files);
+    assert!(text.contains("`Name` cannot be assigned"), "{text}");
 }

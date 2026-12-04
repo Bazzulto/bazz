@@ -82,8 +82,7 @@ pub fn run(arguments: &[&str]) -> ExitCode {
         }
     };
     let files: Vec<Documented> = if library {
-        bazz_check::library::files()
-            .iter()
+        bazz_check::library::all_files()
             .map(|file| Documented {
                 path: file.path,
                 source: file.source,

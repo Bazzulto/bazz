@@ -1,0 +1,136 @@
+namespace Bazzulto.IO
+
+/// Works on the text of paths.
+///
+/// Remarks: Every member is static, and none looks at the file system,
+/// except `GetFullPath`, which reads the current directory. The parts of a
+/// path are separated by `/` on every system Bazz runs on.
+///
+/// Example:
+/// ```bazz
+/// import Bazzulto.IO
+///
+/// Console.WriteLine(Path.Combine("docs", "guide.md"))   // docs/guide.md
+/// ```
+public class Path {
+  /// Joins parts with `/`.
+  ///
+  /// - Parameter parts: the parts to join
+  /// - Returns: the parts joined with `/`, adding one only where it is
+  ///   missing; an absolute part starts over from itself, and an empty part
+  ///   is skipped
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.IO
+  ///
+  /// Console.WriteLine(Path.Combine("a", "/b", "c"))   // /b/c
+  /// ```
+  public static function Combine(params parts: List<String>) String
+
+  /// The name after the last `/`.
+  ///
+  /// - Parameter path: the path
+  /// - Returns: `"guide.md"` for `"docs/guide.md"`; `""` when the path ends
+  ///   with `/`
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.IO
+  ///
+  /// Console.WriteLine(Path.GetFileName("docs/guide.md"))   // guide.md
+  /// ```
+  public static function GetFileName(path: String) String
+
+  /// The extension of the file name.
+  ///
+  /// - Parameter path: the path
+  /// - Returns: the text from the last `.`, dot included, such as `".md"`;
+  ///   `""` when there is none
+  ///
+  /// Remarks: A file name has no extension when it has no `.`, when its only
+  /// `.` is its first character, as in `.profile`, or when it ends with the
+  /// `.`.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.IO
+  ///
+  /// Console.WriteLine(Path.GetExtension("a/b.tar.gz"))   // .gz
+  /// ```
+  public static function GetExtension(path: String) String
+
+  /// The file name without its extension.
+  ///
+  /// - Parameter path: the path
+  /// - Returns: `"guide"` for `"docs/guide.md"`
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.IO
+  ///
+  /// Console.WriteLine(Path.GetFileNameWithoutExtension("docs/guide.md"))   // guide
+  /// ```
+  public static function GetFileNameWithoutExtension(path: String) String
+
+  /// The path with another extension.
+  ///
+  /// - Parameter path: the path
+  /// - Parameter extension: the new extension, written with or without its
+  ///   dot; `null` or an empty text removes it
+  /// - Returns: the new path
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.IO
+  ///
+  /// Console.WriteLine(Path.ChangeExtension("a.txt", "md"))   // a.md
+  /// ```
+  public static function ChangeExtension(path: String, extension: String?) String
+
+  /// The path without its last part.
+  ///
+  /// - Parameter path: the path
+  /// - Returns: `"docs"` for `"docs/guide.md"`, `"/"` for `"/notes"`, `""`
+  ///   for `"notes"`, and `null` for `"/"`, which has no directory above it
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.IO
+  ///
+  /// Console.WriteLine(Path.GetDirectoryName("docs/guide.md"))   // docs
+  /// ```
+  public static function GetDirectoryName(path: String) String?
+
+  /// Whether a path is absolute.
+  ///
+  /// - Parameter path: the path
+  /// - Returns: `true` when it starts with `/`
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.IO
+  ///
+  /// Console.WriteLine(Path.IsPathRooted("/home"))   // true
+  /// ```
+  public static function IsPathRooted(path: String) Bool
+
+  /// The absolute form of a path.
+  ///
+  /// - Parameter path: the path
+  /// - Returns: a relative path combined with the current directory; `.`
+  ///   parts and repeated `/` are removed, and `..` parts are kept
+  /// - Throws IOError: when the current directory cannot be read
+  ///
+  /// Remarks: It keeps `..` because `a/link/..` is not always `a`: when
+  /// `link` is a symbolic link to a directory elsewhere, `..` climbs out of
+  /// that directory, and only the file system knows where that is.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.IO
+  ///
+  /// Console.WriteLine((try Path.GetFullPath("/a//./b")).OrElse(""))   // /a/b
+  /// ```
+  public static function GetFullPath(path: String) String throws
+}

@@ -1,0 +1,30 @@
+namespace Bazzulto.Collections
+
+/// The Error a Dictionary throws when you read a key that is not there.
+///
+/// Remarks: It is derived directly from `Error`, so it has the members of
+/// `Error`. A missing key is the failure a program most often wants to
+/// catch on its own, apart from every other thing that can be missing, so
+/// it has a class of its own. The message names the key as it shows inside
+/// a List: `the key "Cy" is not in the Dictionary`.
+///
+/// Example:
+/// ```bazz
+/// import Bazzulto.Collections
+///
+/// var ages = new Dictionary<String, Int>()
+/// try {
+///   Console.WriteLine(ages["Cy"])
+/// } catch (e: KeyNotFoundError) {
+///   Console.WriteLine(e.Message)   // the key "Cy" is not in the Dictionary
+/// }
+/// ```
+public class KeyNotFoundError : Error {
+  /// Makes a KeyNotFoundError with a message, as the library does.
+  ///
+  /// - Parameter message: what went wrong
+  ///
+  /// Remarks: You can throw one yourself when your own table meets the
+  /// same kind of failure, so callers catch it with the library's.
+  public new(message: String)
+}

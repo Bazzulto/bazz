@@ -1,0 +1,208 @@
+namespace Bazzulto
+
+/// A length of time, counted in nanoseconds.
+///
+/// Remarks: A Duration is a struct: two Durations are equal when they are
+/// equally long. It can be negative, as the time from a later instant to an
+/// earlier one is, and it holds any whole number of nanoseconds that fits
+/// in an Int: about 292 years either way. Bazz has no operator overloading,
+/// so you add two Durations with `Add`, not `+`, and compare them with
+/// `CompareTo`: `a.CompareTo(b) < 0` reads "a is shorter than b". Shown as
+/// text, a Duration is its hours, minutes and seconds, two digits each,
+/// with the days first when it holds whole days (`1.02:00:00`) and the
+/// fraction of a second after it (`00:00:01.5`).
+///
+/// Example:
+/// ```bazz
+/// var lap = Duration.FromSeconds(90)
+/// Console.WriteLine(lap)                // 00:01:30
+/// Console.WriteLine(lap.TotalMinutes)   // 1.5
+/// ```
+public struct Duration {
+  nanoseconds: Int
+
+  /// No time at all.
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine(Duration.Zero)   // 00:00:00
+  /// ```
+  public static Zero: Duration { get; }
+
+  /// That many days of 24 hours.
+  ///
+  /// - Parameter days: the number of days
+  /// - Returns: the Duration
+  /// - Throws OverflowError: when it does not fit, with the message
+  ///   `the result does not fit in a Duration`
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine(Duration.FromDays(1))   // 1.00:00:00
+  /// ```
+  public static function FromDays(days: Int) Duration
+
+  /// That many hours.
+  ///
+  /// - Parameter hours: the number of hours
+  /// - Returns: the Duration
+  /// - Throws OverflowError: when it does not fit
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine(Duration.FromHours(2))   // 02:00:00
+  /// ```
+  public static function FromHours(hours: Int) Duration
+
+  /// That many minutes.
+  ///
+  /// - Parameter minutes: the number of minutes
+  /// - Returns: the Duration
+  /// - Throws OverflowError: when it does not fit
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine(Duration.FromMinutes(90))   // 01:30:00
+  /// ```
+  public static function FromMinutes(minutes: Int) Duration
+
+  /// That many seconds.
+  ///
+  /// - Parameter seconds: the number of seconds
+  /// - Returns: the Duration
+  /// - Throws OverflowError: when it does not fit
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine(Duration.FromSeconds(5))   // 00:00:05
+  /// ```
+  public static function FromSeconds(seconds: Int) Duration
+
+  /// That many thousandths of a second.
+  ///
+  /// - Parameter milliseconds: the number of milliseconds
+  /// - Returns: the Duration
+  /// - Throws OverflowError: when it does not fit
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine(Duration.FromMilliseconds(1500))   // 00:00:01.5
+  /// ```
+  public static function FromMilliseconds(milliseconds: Int) Duration
+
+  /// That many billionths of a second.
+  ///
+  /// - Parameter nanoseconds: the number of nanoseconds
+  /// - Returns: the Duration, which always fits
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine(Duration.FromNanoseconds(250000000))   // 00:00:00.25
+  /// ```
+  public static function FromNanoseconds(nanoseconds: Int) Duration
+
+  /// The whole length, in nanoseconds.
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine(Duration.FromSeconds(1).TotalNanoseconds)   // 1000000000
+  /// ```
+  public TotalNanoseconds: Int { get; }
+
+  /// The length in milliseconds, with its fraction.
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine(Duration.FromSeconds(2).TotalMilliseconds)   // 2000.0
+  /// ```
+  public TotalMilliseconds: Float { get; }
+
+  /// The length in seconds, with its fraction.
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine(Duration.FromMilliseconds(1500).TotalSeconds)   // 1.5
+  /// ```
+  public TotalSeconds: Float { get; }
+
+  /// The length in minutes, with its fraction.
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine(Duration.FromSeconds(90).TotalMinutes)   // 1.5
+  /// ```
+  public TotalMinutes: Float { get; }
+
+  /// The length in hours, with its fraction.
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine(Duration.FromMinutes(90).TotalHours)   // 1.5
+  /// ```
+  public TotalHours: Float { get; }
+
+  /// The length in days of 24 hours, with its fraction.
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine(Duration.FromHours(36).TotalDays)   // 1.5
+  /// ```
+  public TotalDays: Float { get; }
+
+  /// The two lengths together.
+  ///
+  /// - Parameter other: the Duration to add
+  /// - Returns: the sum
+  /// - Throws OverflowError: when it does not fit, with the message
+  ///   `the result does not fit in a Duration`
+  ///
+  /// Example:
+  /// ```bazz
+  /// var total = Duration.FromMinutes(1).Add(Duration.FromSeconds(30))
+  /// Console.WriteLine(total)   // 00:01:30
+  /// ```
+  public function Add(other: Duration) Duration
+
+  /// This length minus another.
+  ///
+  /// - Parameter other: the Duration to take away
+  /// - Returns: the difference, negative when `other` is longer
+  /// - Throws OverflowError: when it does not fit
+  ///
+  /// Example:
+  /// ```bazz
+  /// var left = Duration.FromSeconds(5).Subtract(Duration.FromSeconds(10))
+  /// Console.WriteLine(left)   // -00:00:05
+  /// ```
+  public function Subtract(other: Duration) Duration
+
+  /// The same length, with the other sign.
+  ///
+  /// - Returns: the opposite Duration
+  /// - Throws OverflowError: for the most negative Duration, whose
+  ///   opposite does not fit
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine(Duration.FromSeconds(5).Negate())   // -00:00:05
+  /// ```
+  public function Negate() Duration
+
+  /// Compares this length with another.
+  ///
+  /// - Parameter other: the Duration to compare with
+  /// - Returns: below `0` when this one is shorter, `0` when they are
+  ///   equal, above `0` when it is longer
+  ///
+  /// Example:
+  /// ```bazz
+  /// var short = Duration.FromSeconds(1)
+  /// Console.WriteLine(short.CompareTo(Duration.FromSeconds(2)) < 0)   // true
+  /// ```
+  public function CompareTo(other: Duration) Int
+
+  /// The Duration as text.
+  ///
+  /// - Returns: the text, such as `00:01:30`, `1.02:00:00` or `-00:00:05`
+  public override function ToString() String
+}

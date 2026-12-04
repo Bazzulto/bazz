@@ -1,0 +1,35 @@
+namespace Bazzulto.Collections
+
+/// What a `for` loop over a Dictionary or a Set uses: an enumerator that
+/// sees the collection as it is at each step.
+///
+/// Remarks: It remembers the entry it showed last, and goes to the next one
+/// that is still there, so a key removed before the loop reaches it is not
+/// visited, and a key added during the loop is visited last. For a
+/// Dictionary the values are `(key, value)` pairs. You never make one
+/// yourself: the collections give it from `GetEnumerator`.
+///
+/// Example:
+/// ```bazz
+/// import Bazzulto.Collections
+///
+/// var letters = new Set<String>(["a", "b", "c"])
+/// for letter in letters {
+///   if letter == "a" { letters.Remove("b") }
+///   Console.WriteLine(letter)   // a, then c
+/// }
+/// ```
+class TableEnumerator<T> : IEnumerator<T> {
+  table: Object?
+  last: Int
+  current: Object?
+  pairs: Bool
+
+  /// Steps to the next entry.
+  ///
+  /// - Returns: `true` when there is a next entry, now in `Current`
+  public function MoveNext() Bool
+
+  /// The entry the enumerator stands on.
+  public Current: T { get; }
+}

@@ -181,7 +181,7 @@ impl<'a> Machine<'a> {
     pub(crate) fn index_value(&mut self, object: Value, index: Value, span: Span) -> Run<Reply> {
         if self.class_of(object).is_some() {
             self.at = span;
-            return Ok(self.get_indexer(object, index));
+            return self.get_indexer(object, index);
         }
         let Value::Int(position) = index else {
             unreachable!("a List or a String is indexed by an Int (E0043)")
@@ -220,7 +220,7 @@ impl<'a> Machine<'a> {
     ) -> Run<Reply> {
         if self.class_of(object).is_some() {
             self.at = span;
-            return Ok(self.set_indexer(object, index, value));
+            return self.set_indexer(object, index, value);
         }
         let Value::Int(position) = index else {
             unreachable!("a List is indexed by an Int (E0043)")
@@ -322,10 +322,10 @@ impl<'a> Machine<'a> {
     /// `new C(arguments)`: the object, or the first step of building it
     /// (`classes.rs`). A constructor that can fail throws (spec chapter
     /// 6).
-    pub(crate) fn new_object(&mut self, info: &NewInfo, values: Vec<Value>) -> Reply {
+    pub(crate) fn new_object(&mut self, info: &NewInfo, values: Vec<Value>) -> Run<Reply> {
         let ty = self.concrete(info.ty);
         let Type::Class { symbol, .. } = self.type_of(ty) else {
-            return self.library_constructor(ty, info.span, values);
+            return Ok(self.library_constructor(ty, info.span, values));
         };
         let values = match self.constructor_params(symbol, info.constructor) {
             Some((fixed, list)) => self.collect_rest(fixed, list, info.last_argument, values),

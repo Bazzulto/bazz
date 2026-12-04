@@ -171,3 +171,162 @@ pub(crate) fn unset_field(name: &str) -> Fault {
         format!("`{name}` is read before it is set"),
     )
 }
+
+/// `Pop()`, `Peek()`, `Dequeue()` on an empty Queue or Stack (spec chapter 14).
+pub(crate) fn empty(member: &str, collection: &str) -> Fault {
+    fault(
+        BuiltinError::NotFound,
+        format!("{member}() on an empty {collection}"),
+    )
+}
+
+/// `Add` of a key a Dictionary has (spec chapter 14); `key` is shown as
+/// inside a List.
+pub(crate) fn key_added_twice(key: &str) -> Fault {
+    fault(
+        BuiltinError::Argument,
+        format!("the key {key} is already in the Dictionary"),
+    )
+}
+
+/// The indexer or `Insert` of a StringBuilder with a position outside it.
+pub(crate) fn builder_index(index: i64, length: usize) -> Fault {
+    fault(
+        BuiltinError::Index,
+        format!("index {index} is outside the StringBuilder, whose length is {length}"),
+    )
+}
+
+/// `Remove` of a StringBuilder whose characters are not all there.
+pub(crate) fn builder_range(start: i64, end: i64, length: usize) -> Fault {
+    fault(
+        BuiltinError::Index,
+        format!(
+            "the range {start} to {end} is outside the StringBuilder, whose length is {length}"
+        ),
+    )
+}
+
+/// `Remove` of a StringBuilder with a negative count.
+pub(crate) fn negative_count(count: i64) -> Fault {
+    fault(
+        BuiltinError::Argument,
+        format!("the count {count} is negative"),
+    )
+}
+
+/// `new Regex(pattern)` with a pattern that is not one (spec chapter 18).
+/// `pattern` is shown with its quotes; `reason` is the first mistake.
+pub(crate) fn not_a_regex(pattern: &str, reason: &str) -> Fault {
+    fault(
+        BuiltinError::Format,
+        format!("{pattern} is not a Regex: {reason}"),
+    )
+}
+
+/// `ReadAllText` or `ReadAllLines` of a file whose bytes are not UTF-8
+/// (spec chapter 16). `path` is shown with its quotes.
+pub(crate) fn not_utf8(path: &str) -> Fault {
+    fault(BuiltinError::Format, format!("{path} is not UTF-8 text"))
+}
+
+/// A path that does not exist (spec chapter 16).
+pub(crate) fn path_missing(path: &str) -> Fault {
+    fault(BuiltinError::NotFound, format!("{path} does not exist"))
+}
+
+/// `Environment.SetVariable` with a name the system cannot store.
+pub(crate) fn bad_variable_name(name: &str) -> Fault {
+    fault(
+        BuiltinError::Argument,
+        format!("{name} cannot name an environment variable"),
+    )
+}
+
+/// `Environment.SetVariable` with a value that holds the character 0.
+pub(crate) fn bad_variable_value(name: &str) -> Fault {
+    fault(
+        BuiltinError::Argument,
+        format!("the value of {name} holds the character with the code 0"),
+    )
+}
+
+/// `Environment.Exit` or the `set` of `ExitCode` outside `0` to `255`.
+pub(crate) fn exit_code_outside(code: i64) -> Fault {
+    fault(
+        BuiltinError::Argument,
+        format!("the exit code {code} is outside 0 to 255"),
+    )
+}
+
+/// A member of the library given an argument outside what it accepts
+/// (spec chapters 14 to 18): the message is the one of the member's table.
+pub(crate) fn argument(message: impl Into<String>) -> Fault {
+    fault(BuiltinError::Argument, message)
+}
+
+/// A field of a date or a time outside its range: `month 13 is outside 1
+/// to 12` (spec chapter 17, "What can fail").
+pub(crate) fn field_range(field: &str, number: i64, low: i64, high: i64) -> Fault {
+    argument(format!("{field} {number} is outside {low} to {high}"))
+}
+
+/// `Time.Sleep` with a negative Duration; `shown` is the Duration as text.
+pub(crate) fn negative_duration(shown: &str) -> Fault {
+    argument(format!("the duration {shown} is negative"))
+}
+
+/// `Format` with a `%` and a character that is not a directive.
+pub(crate) fn not_a_directive(directive: char) -> Fault {
+    fault(
+        BuiltinError::Format,
+        format!("the pattern has `%{directive}`, which is not a directive"),
+    )
+}
+
+/// `Format` with a `%` at the end of the pattern.
+pub(crate) fn pattern_ends_with_percent() -> Fault {
+    fault(
+        BuiltinError::Format,
+        "the pattern ends with a `%` that starts no directive",
+    )
+}
+
+/// `Timezone.FindById` of a zone that does not exist; `id` is shown with
+/// its quotes.
+pub(crate) fn no_time_zone(id: &str) -> Fault {
+    fault(
+        BuiltinError::NotFound,
+        format!("no time zone is named {id}"),
+    )
+}
+
+/// `Math.Pow` of Ints with a negative exponent (spec chapter 15).
+pub(crate) fn negative_exponent(exponent: i64) -> Fault {
+    fault(
+        BuiltinError::Argument,
+        format!("the exponent {exponent} is negative"),
+    )
+}
+
+/// `Math.Sign` of a `NaN`.
+pub(crate) fn nan_has_no_sign() -> Fault {
+    fault(BuiltinError::Argument, "NaN has no sign")
+}
+
+/// `Math.Clamp` or `Random.Next(min, max)` with the minimum above the
+/// maximum; both are shown as a Float or an Int shows.
+pub(crate) fn minimum_above_maximum(minimum: &str, maximum: &str) -> Fault {
+    fault(
+        BuiltinError::Argument,
+        format!("the minimum {minimum} is greater than the maximum {maximum}"),
+    )
+}
+
+/// `Random.Next(max)` with a negative maximum.
+pub(crate) fn negative_maximum(maximum: i64) -> Fault {
+    fault(
+        BuiltinError::Argument,
+        format!("the maximum {maximum} is negative"),
+    )
+}

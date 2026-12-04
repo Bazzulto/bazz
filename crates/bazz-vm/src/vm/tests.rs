@@ -7,6 +7,8 @@
 use bazz_check::{check, CheckResult, SourceFile, MAIN};
 
 use super::{run_keeping_heap, Failure, Options};
+
+mod io;
 use crate::heap::Heap;
 
 /// Runs `source` as `main.bazz`: what it printed, how it failed, and the
@@ -45,8 +47,14 @@ fn run_files(
 ) -> (String, Option<Failure>, Heap) {
     let mut result = checked(files);
     let mut out = Vec::new();
-    let (outcome, heap) =
-        run_keeping_heap(&mut result.program, &result.files, &mut out, options, heap);
+    let (outcome, heap) = run_keeping_heap(
+        &mut result.program,
+        &result.files,
+        &mut out,
+        options,
+        heap,
+        Vec::new(),
+    );
     (
         String::from_utf8(out).expect("UTF-8 output"),
         outcome.err(),
@@ -365,6 +373,9 @@ fn the_golden_programs_survive_a_collection_at_every_allocation() {
             path.extension()
                 .is_some_and(|extension| extension == "bazz")
         })
+        // A program with an `.in` reads the standard input of the process,
+        // which this test does not feed: the golden harness runs it.
+        .filter(|path| !path.with_extension("in").exists())
         // The programs that compile: no `.err`, or one that holds an
         // exception nobody caught or a fatal error.
         .filter(|path| {
@@ -1242,3 +1253,5 @@ fn an_exception_in_a_guard_points_at_the_guard() {
     let (class, _, line, column) = exception_of(source);
     assert_eq!((class.as_str(), line, column), ("DivideByZeroError", 4, 14));
 }
+
+mod collections;

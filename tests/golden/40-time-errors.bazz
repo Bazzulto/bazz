@@ -1,0 +1,69 @@
+// Every way the time types fail, with its class and message (spec
+// chapter 17, "What can fail").
+function Attempt(label: String, action: () throws => Object?) {
+  try {
+    Console.WriteLine("{label}: {action()}")
+  } catch (e: Error) {
+    // `.OrThrow(...)` wraps the Error of a `try`: show the one inside.
+    var inner = e.Inner
+    if inner != null {
+      Console.WriteLine("{label}: {typeof(inner).Name}: {inner.Message}")
+    } else {
+      Console.WriteLine("{label}: {typeof(e).Name}: {e.Message}")
+    }
+  }
+}
+
+Attempt("month", () => new DateTime(2026, 13, 1))
+Attempt("february", () => new DateTime(2026, 2, 30))
+Attempt("day of a leap february", () => new Date(2028, 2, 30))
+Attempt("year", () => new Date(0, 1, 1))
+Attempt("hour", () => new DateTime(2026, 1, 1, 24, 0, 0))
+Attempt("minute", () => new Time(1, 60, 0))
+Attempt("second", () => new Time(1, 0, 60))
+Attempt("nanosecond", () => new Time(1, 0, 0, 1000000000))
+Attempt("days in month", () => DateTime.DaysInMonth(2026, 0))
+Attempt("leap year", () => DateTime.IsLeapYear(10000))
+
+Attempt("add past the end", () => new DateTime(9999, 12, 31).AddDays(1))
+Attempt("add before the start", () => new DateTime(1, 1, 1).AddSeconds(-1))
+Attempt("add years", () => new DateTime(9999, 6, 1).AddYears(1))
+Attempt("add months", () => new Date(1, 1, 1).AddMonths(-1))
+Attempt("add days to a date", () => new Date(9999, 12, 31).AddDays(1))
+Attempt("add years to a date", () => new Date(9999, 1, 1).AddYears(1))
+Attempt("subtract", () => new DateTime(9999, 12, 31).Subtract(new DateTime(1, 1, 1)))
+Attempt("subtract a duration", () => new DateTime(1, 1, 1).Subtract(Duration.FromSeconds(1)))
+Attempt("duration days", () => Duration.FromDays(200000))
+Attempt("duration add", () => Duration.FromDays(100000).Add(Duration.FromDays(100000)))
+Attempt("duration subtract", () => Duration.FromDays(-100000).Subtract(Duration.FromDays(100000)))
+Attempt("duration negate", () => Duration.FromNanoseconds(-9223372036854775807 - 1).Negate())
+Attempt("local out of range", () => new DateTimeLocal(new Date(1, 1, 1), new Time(0, 0, 0), (try Timezone.FindById("JST-9")).OrElse(Timezone.Utc)))
+
+Attempt("unix seconds", () => DateTime.FromUnixSeconds(300000000000))
+Attempt("unix milliseconds", () => DateTime.FromUnixMilliseconds(-70000000000000))
+Attempt("day number", () => Date.FromDayNumber(3652059))
+Attempt("negative day number", () => Date.FromDayNumber(-1))
+
+Attempt("date form", () => (try Date.Parse("3/12/2026")).OrThrow("x"))
+Attempt("date that does not exist", () => (try Date.Parse("2026-02-30")).OrThrow("x"))
+Attempt("time form", () => (try Time.Parse("2pm")).OrThrow("x"))
+Attempt("time that does not exist", () => (try Time.Parse("24:00")).OrThrow("x"))
+Attempt("instant form", () => (try DateTime.Parse("3/12/2026")).OrThrow("x"))
+Attempt("instant with spaces", () => (try DateTime.Parse(" 2026-12-03")).OrThrow("x"))
+Attempt("instant that does not exist", () => (try DateTime.Parse("2026-02-30")).OrThrow("x"))
+Attempt("time of day that does not exist", () => (try DateTime.Parse("2026-12-03T24:00:00")).OrThrow("x"))
+Attempt("offset that moves out of range", () => (try DateTime.Parse("0001-01-01T00:00:00+01:00")).OrThrow("x"))
+
+Attempt("directive", () => new DateTime(2026, 1, 1).Format("%q"))
+Attempt("percent at the end", () => new DateTime(2026, 1, 1).Format("100%"))
+Attempt("local directive", () => new DateTime(2026, 1, 1).ToLocal(Timezone.Utc).Format("%E"))
+
+Attempt("zone", () => (try Timezone.FindById("Mars/Base")).OrThrow("x"))
+Attempt("empty zone", () => (try Timezone.FindById("")).OrThrow("x"))
+Attempt("zone outside the folder", () => (try Timezone.FindById("../../etc/passwd")).OrThrow("x"))
+
+try {
+  Time.Sleep(Duration.FromSeconds(-1))
+} catch (e: ArgumentError) {
+  Console.WriteLine("sleep: {e.Message}")
+}

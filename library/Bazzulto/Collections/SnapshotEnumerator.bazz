@@ -1,0 +1,31 @@
+namespace Bazzulto.Collections
+
+/// What a `for` loop over a Queue or a Stack uses: an enumerator over a
+/// copy of the values, made when the loop starts.
+///
+/// Remarks: A loop over a copy ends even when its body adds to the
+/// collection it goes over, as a breadth-first search does. You never make
+/// one yourself: the collections give it from `GetEnumerator`.
+///
+/// Example:
+/// ```bazz
+/// import Bazzulto.Collections
+///
+/// var pile = new Stack<Int>([1, 2])
+/// for n in pile {
+///   pile.Push(n + 10)   // the loop still ends: it saw 2 and 1 only
+/// }
+/// Console.WriteLine(pile.Count)   // 4
+/// ```
+class SnapshotEnumerator<T> : IEnumerator<T> {
+  items: List<T>
+  position: Int
+
+  /// Steps to the next value.
+  ///
+  /// - Returns: `true` when there is a next value, now in `Current`
+  public function MoveNext() Bool
+
+  /// The value the enumerator stands on.
+  public Current: T { get; }
+}

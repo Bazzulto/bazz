@@ -114,14 +114,19 @@ flags:
 
 fn main() -> ExitCode {
     match executable::embedded_bytecode() {
-        Ok(Some(bytecode)) => return run_bytecode(&bytecode, &this_executable()),
+        Ok(Some(bytecode)) => {
+            // An executable has no flags of its own: every word is the
+            // program's (spec chapter 16).
+            let arguments = env::args().skip(1).collect();
+            return run_bytecode(&bytecode, &this_executable(), arguments);
+        }
         Ok(None) => {}
         Err(reason) => return fail(&format!("bazz: cannot run {}: {reason}", this_executable())),
     }
     let arguments: Vec<String> = env::args().skip(1).collect();
     let flag = |name: &str| arguments.iter().any(|argument| argument == name);
     // A project or a solution, or nothing at all: the one in this folder.
-    if let Some(command @ ("check" | "run")) = arguments.first().map(String::as_str) {
+    if let Some(command @ "check") = arguments.first().map(String::as_str) {
         let rest: Vec<&str> = arguments[1..]
             .iter()
             .map(String::as_str)
@@ -133,6 +138,7 @@ fn main() -> ExitCode {
                 &rest,
                 flag("--release"),
                 flag("--dump-bytecode"),
+                Vec::new(),
             );
         }
     }
@@ -189,11 +195,21 @@ fn run_command(words: &[String]) -> ExitCode {
     let Some(line) = RunLine::read(words) else {
         return usage_error();
     };
-    // TODO(library): `Environment.Args` hands `line.arguments` to the
-    // program, once `Environment` exists (spec chapter 16).
     let options = Options {
         release: line.release,
     };
+    let arguments: Vec<String> = line.arguments.iter().map(|word| word.to_string()).collect();
+    // A project or a solution, or nothing at all: the one in this folder.
+    if projects::applies(&line.program) {
+        let program: Vec<&str> = line.program.clone();
+        return projects::check_or_run(
+            "run",
+            &program,
+            line.release,
+            line.dump_bytecode,
+            arguments,
+        );
+    }
     if line.is_bytecode() {
         let file = line.program[0];
         if line.release || line.dump_bytecode {
@@ -201,7 +217,7 @@ fn run_command(words: &[String]) -> ExitCode {
             return ExitCode::from(2);
         }
         return match fs::read(file) {
-            Ok(bytecode) => run_bytecode(&bytecode, file),
+            Ok(bytecode) => run_bytecode(&bytecode, file, arguments),
             Err(error) => fail(&format!("bazz: cannot read {file}: {error}")),
         };
     }
@@ -214,7 +230,7 @@ fn run_command(words: &[String]) -> ExitCode {
             );
             ExitCode::SUCCESS
         }
-        Ok((mut result, names)) => run_program(&mut result, &names, options),
+        Ok((mut result, names)) => run_program(&mut result, &names, options, arguments),
         Err(message) => fail(&message),
     }
 }
@@ -222,18 +238,16 @@ fn run_command(words: &[String]) -> ExitCode {
 /// Runs a program from its bytecode: a `.bzc` file, or the bytecode an
 /// executable carries. It prints and ends exactly as `bazz run` of the
 /// source does. `file` names the bytecode in an error.
-fn run_bytecode(bytecode: &[u8], file: &str) -> ExitCode {
-    // TODO(library): the program's arguments, every word after the
-    // executable's name, go to `Environment.Args` (spec chapter 16).
+fn run_bytecode(bytecode: &[u8], file: &str, arguments: Vec<String>) -> ExitCode {
     let program = match Bytecode::load(bytecode) {
         Ok(program) => program,
         Err(reason) => return fail(&format!("bazz: cannot run {file}: {reason}")),
     };
     let mut out = BufWriter::new(io::stdout());
-    let outcome = program.run(&mut out);
+    let outcome = program.run_with_arguments(&mut out, arguments);
     let _ = out.flush();
     match outcome {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(code) => ExitCode::from(code),
         Err(failure) => {
             eprint!("{failure}");
             ExitCode::FAILURE
@@ -303,12 +317,23 @@ fn build_command(words: &[String]) -> ExitCode {
 /// buffer is flushed before a failure is printed, so the output comes
 /// first. The program runs on a thread of its own (`bazz_vm::run`), so the
 /// writer is the shared `Stdout`, not a lock held by this thread.
-fn run_program(result: &mut CheckResult, names: &[String], options: Options) -> ExitCode {
+fn run_program(
+    result: &mut CheckResult,
+    names: &[String],
+    options: Options,
+    arguments: Vec<String>,
+) -> ExitCode {
     let mut out = BufWriter::new(io::stdout());
-    let outcome = bazz_vm::run(&mut result.program, &result.files, &mut out, options);
+    let outcome = bazz_vm::run_with_arguments(
+        &mut result.program,
+        &result.files,
+        &mut out,
+        options,
+        arguments,
+    );
     let _ = out.flush();
     match outcome {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(code) => ExitCode::from(code),
         Err(failure) => {
             let sources: Vec<&str> = result
                 .files
@@ -325,8 +350,15 @@ fn run_program(result: &mut CheckResult, names: &[String], options: Options) -> 
 /// with a blank line between two of them. Returns the result and the name
 /// to print for each file.
 fn check_program(arguments: &[&str]) -> Result<(CheckResult, Vec<String>), String> {
-    let (files, shown_names) = read_program(arguments)?;
+    let (files, mut shown_names) = read_program(arguments)?;
     let result = check(&files);
+    // The library's own files come after the program's; a diagnostic in one
+    // would be a bug of `bazz`, and this at least says where.
+    shown_names.extend(
+        result.files[files.len()..]
+            .iter()
+            .map(|file| file.path.clone()),
+    );
     let rendered: Vec<String> = result
         .diagnostics
         .iter()

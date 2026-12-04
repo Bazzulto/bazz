@@ -1,0 +1,177 @@
+namespace Bazzulto
+
+/// An instant together with a time zone: what a clock on the wall of that
+/// place shows.
+///
+/// Remarks: A DateTime's `ToLocal` makes one. It is a struct: two
+/// DateTimeLocals are equal when their instants are equal and their zones
+/// are the same Timezone object. To do arithmetic, take the `Utc` instant,
+/// add to it, and make a new DateTimeLocal with `ToLocal(zone)`: the
+/// place's offset may be different at the new instant. Shown as text, it is
+/// the local date and time, then the offset instead of the `Z`:
+/// `2026-12-03T15:05:09+01:00`. `DateTime.Parse` reads that text back as the
+/// same instant.
+///
+/// Example:
+/// ```bazz
+/// var madrid = (try Timezone.FindById("CET-1")).OrElse(Timezone.Utc)
+/// var call = new DateTimeLocal(new Date(2027, 1, 15), new Time(10, 0, 0), madrid)
+/// Console.WriteLine(call)       // 2027-01-15T10:00:00+01:00
+/// Console.WriteLine(call.Utc)   // 2027-01-15T09:00:00Z
+/// ```
+public struct DateTimeLocal {
+  instant: DateTime
+  place: Timezone
+
+  /// Makes the instant when the clocks of a zone show a day and a time.
+  ///
+  /// - Parameter date: the day the clocks show
+  /// - Parameter time: the time of day the clocks show
+  /// - Parameter zone: the zone whose clocks they are
+  /// - Throws OverflowError: when the instant falls outside the range of a
+  ///   DateTime, with the message `the result does not fit in a DateTime`
+  ///
+  /// Remarks: When the clocks jump, there is still one instant. A time the
+  /// clocks skip (02:30 on the night they go from 02:00 to 03:00) is moved
+  /// later by the length of the jump, so it gives the instant the clocks
+  /// show as 03:30. A time the clocks show twice gives the earlier of the
+  /// two instants, with the offset the place had before the change. These
+  /// are the rules of Java's `ZonedDateTime`. Why not throw? A program that
+  /// sets an alarm for 02:30 every day would fail once a year, on a night
+  /// nobody tests.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var zone = (try Timezone.FindById("EST5EDT,M3.2.0,M11.1.0")).OrElse(Timezone.Utc)
+  /// var skipped = new DateTimeLocal(new Date(2027, 3, 14), new Time(2, 30, 0), zone)
+  /// Console.WriteLine(skipped)   // 2027-03-14T03:30:00-04:00
+  /// ```
+  public new(date: Date, time: Time, zone: Timezone)
+
+  /// The current instant in `Timezone.Local`.
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine(DateTimeLocal.Now.Year > 2000)   // true
+  /// ```
+  public static Now: DateTimeLocal { get; }
+
+  /// The instant itself.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var at = new DateTime(2026, 12, 3).ToLocal(Timezone.Utc)
+  /// Console.WriteLine(at.Utc)   // 2026-12-03T00:00:00Z
+  /// ```
+  public Utc: DateTime { get; }
+
+  /// The time zone.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var at = new DateTime(2026, 12, 3).ToLocal(Timezone.Utc)
+  /// Console.WriteLine(at.Zone.AbbreviationAt(at.Utc))   // UTC
+  /// ```
+  public Zone: Timezone { get; }
+
+  /// How far the zone is ahead of UTC at this instant.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var at = new DateTime(2026, 12, 3).ToLocal(Timezone.Utc)
+  /// Console.WriteLine(at.Offset)   // 00:00:00
+  /// ```
+  public Offset: Duration { get; }
+
+  /// The zone's abbreviation at this instant, such as `"CET"`.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var at = new DateTime(2026, 12, 3).ToLocal(Timezone.Utc)
+  /// Console.WriteLine(at.Abbreviation)   // UTC
+  /// ```
+  public Abbreviation: String { get; }
+
+  /// Whether daylight saving time is in effect at this instant.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var at = new DateTime(2026, 12, 3).ToLocal(Timezone.Utc)
+  /// Console.WriteLine(at.IsDaylightSaving)   // false
+  /// ```
+  public IsDaylightSaving: Bool { get; }
+
+  /// The year of the place's calendar.
+  public Year: Int { get; }
+
+  /// The month of the place's calendar, `1` to `12`.
+  public Month: Int { get; }
+
+  /// The day of the month of the place's calendar.
+  public Day: Int { get; }
+
+  /// The hour the place's clocks show.
+  public Hour: Int { get; }
+
+  /// The minute the place's clocks show.
+  public Minute: Int { get; }
+
+  /// The second the place's clocks show.
+  public Second: Int { get; }
+
+  /// The thousandths of the second.
+  public Millisecond: Int { get; }
+
+  /// The billionths of the second.
+  public Nanosecond: Int { get; }
+
+  /// The day of the week in the place.
+  public DayOfWeek: DayOfWeek { get; }
+
+  /// The day of the year in the place, `1` to `366`.
+  public DayOfYear: Int { get; }
+
+  /// The day the place's calendar shows.
+  ///
+  /// - Returns: the Date
+  ///
+  /// Example:
+  /// ```bazz
+  /// var tokyo = (try Timezone.FindById("JST-9")).OrElse(Timezone.Utc)
+  /// var at = new DateTime(2026, 12, 3, 20, 0, 0).ToLocal(tokyo)
+  /// Console.WriteLine(at.ToDate())   // 2026-12-04
+  /// ```
+  public function ToDate() Date
+
+  /// The time of day the place's clocks show.
+  ///
+  /// - Returns: the Time
+  ///
+  /// Example:
+  /// ```bazz
+  /// var tokyo = (try Timezone.FindById("JST-9")).OrElse(Timezone.Utc)
+  /// var at = new DateTime(2026, 12, 3, 20, 0, 0).ToLocal(tokyo)
+  /// Console.WriteLine(at.ToTime())   // 05:00:00
+  /// ```
+  public function ToTime() Time
+
+  /// Writes the place's clock with a pattern, as `DateTime.Format` does.
+  ///
+  /// - Parameter pattern: the pattern; `%Z` and `%z` write the zone's
+  ///   abbreviation and offset
+  /// - Returns: the text
+  /// - Throws FormatError: for a `%` that starts no directive
+  ///
+  /// Example:
+  /// ```bazz
+  /// var tokyo = (try Timezone.FindById("JST-9")).OrElse(Timezone.Utc)
+  /// var at = new DateTime(2026, 12, 3, 20, 0, 0).ToLocal(tokyo)
+  /// Console.WriteLine(at.Format("%H:%M %Z %z"))   // 05:00 JST +0900
+  /// ```
+  public function Format(pattern: String) String
+
+  /// The local date and time with the offset.
+  ///
+  /// - Returns: the text, such as `2026-12-03T15:05:09+01:00`
+  public override function ToString() String
+}

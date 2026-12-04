@@ -9,8 +9,8 @@
 //!
 //! - a file: more `.bazz` files may follow, up to the first word that
 //!   is not one, which starts the arguments;
-//! - a folder, or a `.bzc` bytecode file (spec chapter 20): the program is
-//!   that one word;
+//! - a folder, a `.bzc` bytecode file (spec chapter 20), a project or a
+//!   solution: the program is that one word;
 //! - `--` ends the program early, and is not passed on.
 //!
 //! `bazz build` has no arguments to pass on, so its flags may go anywhere
@@ -30,8 +30,9 @@ pub struct RunLine<'a> {
 }
 
 impl<'a> RunLine<'a> {
-    /// Sorts the words after `run`. `None` when there is no program, or a
-    /// flag before it that `bazz run` does not know: a usage error.
+    /// Sorts the words after `run`. `None` for a flag before the program
+    /// that `bazz run` does not know: a usage error. With no program at
+    /// all, `program` is empty.
     pub fn read(words: &'a [String]) -> Option<RunLine<'a>> {
         let mut line = RunLine {
             release: false,
@@ -41,17 +42,22 @@ impl<'a> RunLine<'a> {
         };
         let mut words = words.iter().map(String::as_str);
         let first = loop {
-            match words.next()? {
-                "--release" => line.release = true,
-                "--dump-bytecode" => line.dump_bytecode = true,
-                flag if flag.starts_with('-') => return None,
-                program => break program,
+            match words.next() {
+                Some("--release") => line.release = true,
+                Some("--dump-bytecode") => line.dump_bytecode = true,
+                Some(flag) if flag.starts_with('-') => return None,
+                Some(program) => break program,
+                // No program: the project or solution of the current
+                // folder, which gets no arguments.
+                None => return Some(line),
             }
         };
         line.program.push(first);
         let is_source = |word: &str| word.ends_with(".bazz");
         let mut rest = words.peekable();
-        if !Path::new(first).is_dir() && !first.ends_with(BYTECODE_EXTENSION) {
+        // More files follow a source file only; a folder, a bytecode file,
+        // a project or a solution is the whole program.
+        if is_source(first) {
             while let Some(&word) = rest.peek() {
                 if !is_source(word) {
                     break;

@@ -173,7 +173,24 @@ impl<'a, 'i> Compiler<'a, 'i> {
     /// (so the listing of `--dump-bytecode` is always the same), then the
     /// script.
     fn declarations(&mut self) {
+        // The program's files, then the script, then the library's files:
+        // the listing of `--dump-bytecode` leaves the library out, and keeps
+        // the script last of what it shows.
+        for library in [false, true] {
+            if library {
+                if let Some(main) = self.files.iter().position(|f| f.path == bazz_check::MAIN) {
+                    self.compiled.script = Some(self.script(main));
+                }
+            }
+            self.declare_files(library);
+        }
+    }
+
+    fn declare_files(&mut self, library: bool) {
         for (file, parsed) in self.files.iter().enumerate() {
+            if parsed.library != library {
+                continue;
+            }
             let symbol = |span: Span| self.program.resolutions.get(&(file, span)).copied();
             for item in &parsed.ast.items {
                 match item {
@@ -210,9 +227,6 @@ impl<'a, 'i> Compiler<'a, 'i> {
                 }
             }
         }
-        if let Some(main) = self.files.iter().position(|f| f.path == bazz_check::MAIN) {
-            self.compiled.script = Some(self.script(main));
-        }
     }
 
     fn function(&mut self, file: FileId, function: &'a ast::Function) {
@@ -235,6 +249,8 @@ impl<'a, 'i> Compiler<'a, 'i> {
         for member in &class.members {
             match member {
                 Member::Method(method) => self.function(file, method),
+                // Rust builds the objects of the library's classes.
+                Member::Constructor(_) if self.files[file].library => {}
                 Member::Constructor(constructor) => {
                     let parameters = self.parameter_symbols(file, &constructor.parameters);
                     let unit = self.unit(

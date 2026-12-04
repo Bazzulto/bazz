@@ -35,12 +35,20 @@ impl Checker<'_> {
         let ty = self.written(written);
         let (symbol, abstract_kind) = match self.get(ty) {
             Type::Class { symbol, .. } => {
-                let is_abstract = self
-                    .tables
-                    .classes
-                    .get(&symbol)
-                    .is_some_and(|(_, class)| class.is_abstract);
-                let is_library = !self.tables.classes.contains_key(&symbol);
+                let found = self.tables.classes.get(&symbol);
+                let is_abstract = found.is_some_and(|(_, class)| class.is_abstract);
+                // A class of the library files whose members are all
+                // static, such as `Math`, has no objects (spec chapter 15).
+                let is_library = found.is_none_or(|&(file, class)| {
+                    self.files[file].library
+                        && class.members.iter().all(|member| match member {
+                            ast::Member::Method(function) => function.is_static,
+                            ast::Member::Property(property) => property.is_static,
+                            ast::Member::Field(field) => field.is_static,
+                            ast::Member::Const(_) => true,
+                            _ => false,
+                        })
+                });
                 let kind = match (is_abstract, is_library) {
                     (true, _) => Some("an abstract class"),
                     (_, true) => Some("a library class with only static functions"),
@@ -245,6 +253,10 @@ impl Checker<'_> {
         class: &ast::Class,
         constructor: Option<&ast::Constructor>,
     ) {
+        // Rust builds the classes of the library, base included.
+        if self.files[self.file].library {
+            return;
+        }
         let Some(symbol) = self.symbol_at(class.name) else {
             return;
         };

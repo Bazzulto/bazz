@@ -128,6 +128,23 @@ impl<'a> Machine<'a> {
         native(self, call)
     }
 
+    /// A member of a class declared in the library's files, which has no
+    /// body: a method, a property (read with no arguments, written with
+    /// one), an indexer (read with its index, written with the index and
+    /// the value). The Rust function is found by its key, the class and the
+    /// member's name, like any other member of the library.
+    pub(crate) fn native_member(
+        &mut self,
+        member: SymbolId,
+        this: Option<Value>,
+        arguments: Vec<Value>,
+    ) -> Run<Reply> {
+        let symbol = self.program.symbol(member);
+        let (owner, name) = (symbol.parent, symbol.name.clone());
+        let (at, ty) = (self.at, self.common.object);
+        self.native(owner, this, &name, at, ty, arguments)
+    }
+
     /// `Color.FromInt(n)`, the one static member of every enum.
     fn enum_from_int_native(
         &mut self,

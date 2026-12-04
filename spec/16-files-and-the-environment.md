@@ -41,10 +41,6 @@ crates of the Bazzulto Standard Library (BSL), written the .NET way:
 library calls the BSL. On any other system it calls that system, through
 Rust's standard library. What this chapter describes is the same on both.
 
-Not implemented yet: none of these classes exists in the compiler today.
-`bazz run` reads its command line as this chapter says, but without
-`Environment` a program cannot see its arguments yet.
-
 ## Paths
 
 A **path** is a String that names a file or a directory: `notes.txt`,
@@ -207,7 +203,7 @@ which reads the current directory.
 | `GetFileName` | `static GetFileName(path: String) String` | the text after the last `/`: `"guide.md"` for `"docs/guide.md"`; `""` when the path ends with `/` |
 | `GetExtension` | `static GetExtension(path: String) String` | the extension of the file name, from its last `.`, dot included: `".md"`; `""` when there is none |
 | `GetFileNameWithoutExtension` | `static GetFileNameWithoutExtension(path: String) String` | the file name without its extension: `"guide"` |
-| `ChangeExtension` | `static ChangeExtension(path: String, extension: String?) String` | the path with another extension, written with or without its dot; `null` removes it: `Path.ChangeExtension("a.txt", "md")` is `"a.md"` |
+| `ChangeExtension` | `static ChangeExtension(path: String, extension: String?) String` | the path with another extension, written with or without its dot; `null` or an empty text removes it: `Path.ChangeExtension("a.txt", "md")` is `"a.md"` |
 | `GetDirectoryName` | `static GetDirectoryName(path: String) String?` | the path without its last part: `"docs"` for `"docs/guide.md"`, `"/"` for `"/notes"`, `""` for `"notes"`, and `null` for `"/"`, which has no directory above it |
 | `IsPathRooted` | `static IsPathRooted(path: String) Bool` | whether the path is absolute: whether it starts with `/` |
 | `GetFullPath` | `static GetFullPath(path: String) String throws` | the absolute path: a relative one is combined with the current directory; `.` parts and repeated `/` are removed, and `..` parts are kept |

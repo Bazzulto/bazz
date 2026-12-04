@@ -25,6 +25,14 @@ use bazz_check::symbols::SymbolId;
 use bazz_check::types::{Type, TypeId};
 use bazz_syntax::span::Span;
 
+mod collections;
+mod console;
+mod io;
+mod math;
+mod support;
+mod text;
+mod time;
+
 use super::super::numbers::parse;
 use super::super::{Machine, Reply, Run};
 use crate::object::Object;
@@ -129,6 +137,12 @@ pub(crate) fn table() -> &'static HashMap<String, Native> {
         for name in ["Name", "Fields", "Base"] {
             bind(format!("Type.{name}"), type_property);
         }
+        collections::bind(&mut bind);
+        text::bind(&mut bind);
+        io::bind(&mut bind);
+        time::bind(&mut bind);
+        console::bind(&mut bind);
+        math::bind(&mut bind);
         bind("Console.WriteLine".into(), console_write);
         bind("Console.Write".into(), console_write);
         bind("Debug.Assert".into(), debug_assert);

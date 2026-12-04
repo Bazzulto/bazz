@@ -42,7 +42,8 @@ for a template read while the program runs).
 
 ## More of the library
 
-Chapters 13 to 18 describe the library of v1. These parts are decided to
+Chapters 13 to 18 describe the library of v1, and the compiler implements
+all of it. These parts are decided to
 come later, each when what it needs exists:
 
 - **Streams** in `Bazzulto.IO`: `FileStream`, `StreamReader`,

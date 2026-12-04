@@ -1,0 +1,254 @@
+namespace Bazzulto.IO
+
+/// Reads and writes whole files.
+///
+/// Remarks: Every member is static: each call opens the file, does its
+/// work and closes it, so you never forget to close one. Text is UTF-8
+/// everywhere. Every member except `Exists` is marked `throws`, because the
+/// world outside the program can change at any moment: a `NotFoundError`
+/// when a path does not exist, an `IOError` for any other failure of the
+/// file system, and a `FormatError` when a file is not UTF-8 text. A
+/// symbolic link is followed, except by `Delete` and `Move`, which act on
+/// the link itself.
+///
+/// Example:
+/// ```bazz
+/// import Bazzulto.IO
+///
+/// var text = (try File.ReadAllText("settings.txt")).OrElse("")
+/// Console.WriteLine(text.Length)
+/// ```
+public class File {
+  /// Whether a path names a file.
+  ///
+  /// - Parameter path: the path to look at
+  /// - Returns: `true` for a file; `false` for a directory, for a path that
+  ///   does not exist, and for one the program may not look at
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.IO
+  ///
+  /// Console.WriteLine(File.Exists("/no/such/file"))   // false
+  /// ```
+  public static function Exists(path: String) Bool
+
+  /// Reads the whole file as text.
+  ///
+  /// - Parameter path: the file to read
+  /// - Returns: the text; a UTF-8 byte order mark at the start is skipped
+  /// - Throws NotFoundError: when the path does not exist
+  /// - Throws IOError: for a directory and the other failures of the file
+  ///   system
+  /// - Throws FormatError: when the bytes are not UTF-8 text; read the file
+  ///   with `ReadAllBytes`
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.IO
+  ///
+  /// var text, err = try File.ReadAllText("notes.txt")
+  /// if err != null {
+  ///   Console.WriteLine(err.Message)
+  /// }
+  /// ```
+  public static function ReadAllText(path: String) String throws
+
+  /// Reads the lines of a file.
+  ///
+  /// - Parameter path: the file to read
+  /// - Returns: the lines without their line endings
+  /// - Throws NotFoundError: when the path does not exist
+  /// - Throws IOError: for any other failure of the file system
+  /// - Throws FormatError: when the bytes are not UTF-8 text
+  ///
+  /// Remarks: The text is split at each `"\n"`, and a `"\r"` just before it
+  /// is dropped, so files written on Windows read the same. A line ending
+  /// at the very end of the file does not start one more, empty, line, and
+  /// an empty file has no lines.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.IO
+  ///
+  /// var lines = (try File.ReadAllLines("notes.txt")).OrElse([])
+  /// Console.WriteLine(lines.Length)
+  /// ```
+  public static function ReadAllLines(path: String) List<String> throws
+
+  /// Reads the bytes of a file.
+  ///
+  /// - Parameter path: the file to read
+  /// - Returns: every byte of the file
+  /// - Throws NotFoundError: when the path does not exist
+  /// - Throws IOError: for any other failure of the file system
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.IO
+  ///
+  /// var bytes = (try File.ReadAllBytes("logo.png")).OrElse([])
+  /// Console.WriteLine(bytes.Length)
+  /// ```
+  public static function ReadAllBytes(path: String) List<Byte> throws
+
+  /// Makes a file hold exactly a text, creating it when it does not exist.
+  ///
+  /// - Parameter path: the file to write
+  /// - Parameter text: what the file will hold, written as UTF-8 with no
+  ///   byte order mark
+  /// - Throws NotFoundError: when a directory on the way does not exist
+  /// - Throws IOError: for a directory and the other failures of the file
+  ///   system
+  ///
+  /// Remarks: When it returns, every program that reads the file sees the
+  /// new text. It is not on the disk yet, and the write is not atomic.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.IO
+  ///
+  /// var err = try File.WriteAllText("hello.txt", "hello")
+  /// if err != null { Console.WriteLine(err.Message) }
+  /// ```
+  public static function WriteAllText(path: String, text: String) throws
+
+  /// Makes a file hold the lines, each followed by `"\n"`.
+  ///
+  /// - Parameter path: the file to write
+  /// - Parameter lines: the lines to write; the last one ends with `"\n"` too
+  /// - Throws NotFoundError: when a directory on the way does not exist
+  /// - Throws IOError: for any other failure of the file system
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.IO
+  ///
+  /// var err = try File.WriteAllLines("names.txt", ["Ana", "Bo"])
+  /// if err != null { Console.WriteLine(err.Message) }
+  /// ```
+  public static function WriteAllLines(path: String, lines: IEnumerable<String>) throws
+
+  /// Makes a file hold exactly these bytes.
+  ///
+  /// - Parameter path: the file to write
+  /// - Parameter bytes: what the file will hold
+  /// - Throws NotFoundError: when a directory on the way does not exist
+  /// - Throws IOError: for any other failure of the file system
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.IO
+  ///
+  /// var data: List<Byte> = [1.ToByte(), 2.ToByte()]
+  /// var err = try File.WriteAllBytes("data.bin", data)
+  /// if err != null { Console.WriteLine(err.Message) }
+  /// ```
+  public static function WriteAllBytes(path: String, bytes: List<Byte>) throws
+
+  /// Adds a text at the end of a file, creating it when it does not exist.
+  ///
+  /// - Parameter path: the file to add to
+  /// - Parameter text: what to add
+  /// - Throws NotFoundError: when a directory on the way does not exist
+  /// - Throws IOError: for any other failure of the file system
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.IO
+  ///
+  /// var err = try File.AppendAllText("log.txt", "started\n")
+  /// if err != null { Console.WriteLine(err.Message) }
+  /// ```
+  public static function AppendAllText(path: String, text: String) throws
+
+  /// Copies a file to a new one.
+  ///
+  /// - Parameter source: the file to copy
+  /// - Parameter destination: the new file
+  /// - Throws NotFoundError: when `source` does not exist
+  /// - Throws IOError: when `destination` already exists, and for any other
+  ///   failure of the file system
+  ///
+  /// Remarks: With a third argument, `overwrite`, a file at `destination`
+  /// can be replaced.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.IO
+  ///
+  /// var err = try File.Copy("a.txt", "b.txt")
+  /// if err != null { Console.WriteLine(err.Message) }
+  /// ```
+  public static function Copy(source: String, destination: String) throws
+
+  /// Copies a file, and replaces the destination when `overwrite` is true.
+  ///
+  /// - Parameter source: the file to copy
+  /// - Parameter destination: the new file
+  /// - Parameter overwrite: whether a file at `destination` may be replaced
+  /// - Throws NotFoundError: when `source` does not exist
+  /// - Throws IOError: when `destination` exists and `overwrite` is false,
+  ///   and for any other failure of the file system
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.IO
+  ///
+  /// var err = try File.Copy("a.txt", "b.txt", true)
+  /// if err != null { Console.WriteLine(err.Message) }
+  /// ```
+  public static function Copy(source: String, destination: String, overwrite: Bool) throws
+
+  /// Moves or renames a file.
+  ///
+  /// - Parameter source: the file to move; a symbolic link moves itself
+  /// - Parameter destination: where it goes
+  /// - Throws NotFoundError: when `source` does not exist
+  /// - Throws IOError: when `destination` already exists, and for any other
+  ///   failure of the file system
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.IO
+  ///
+  /// var err = try File.Move("draft.txt", "final.txt")
+  /// if err != null { Console.WriteLine(err.Message) }
+  /// ```
+  public static function Move(source: String, destination: String) throws
+
+  /// Deletes a file.
+  ///
+  /// - Parameter path: the file to delete; a symbolic link deletes itself,
+  ///   never what it points to
+  /// - Throws NotFoundError: when it does not exist
+  /// - Throws IOError: for a directory and the other failures of the file
+  ///   system
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.IO
+  ///
+  /// var err = try File.Delete("old.txt")
+  /// if err != null { Console.WriteLine(err.Message) }
+  /// ```
+  public static function Delete(path: String) throws
+
+  /// When the file was last changed.
+  ///
+  /// - Parameter path: the file to ask about
+  /// - Returns: the instant of its last change, in UTC; a file system that
+  ///   keeps no times gives `1970-01-01T00:00:00Z`
+  /// - Throws NotFoundError: when it does not exist
+  /// - Throws IOError: for the other failures of the file system
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.IO
+  ///
+  /// var err = try File.WriteAllText("note.txt", "hi")
+  /// var when = (try File.GetLastWriteTimeUtc("note.txt")).OrThrow("no time")
+  /// Console.WriteLine(when.Year >= 2026)   // true
+  /// ```
+  public static function GetLastWriteTimeUtc(path: String) DateTime throws
+}

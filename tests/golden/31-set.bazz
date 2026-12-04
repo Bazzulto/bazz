@@ -1,0 +1,34 @@
+import Bazzulto.Collections
+
+var seen = new Set<String>()
+for name in ["Ana", "Bo", "Ana", "Cy", "Bo"] {
+  if !seen.Add(name) {
+    Console.WriteLine("{name} again")
+  }
+}
+Console.WriteLine(seen)
+Console.WriteLine(seen.Count)
+
+seen.Remove("Ana")
+seen.Add("Ana")
+Console.WriteLine(seen.ToList())
+
+var numbers = new Set<Int>([1, 2, 3, 4, 5])
+numbers.ExceptWith([2, 4])
+Console.WriteLine(numbers)
+numbers.UnionWith([9, 1, 8])
+Console.WriteLine(numbers)
+numbers.IntersectWith(new Set<Int>([8, 9, 3]))
+Console.WriteLine(numbers)
+
+// A value added during the loop is visited last; a removed one is skipped.
+var letters = new Set<String>(["a", "b", "c"])
+for letter in letters {
+  if letter == "a" {
+    letters.Remove("b")
+    letters.Add("d")
+  }
+  Console.WriteLine(letter)
+}
+letters.Clear()
+Console.WriteLine(letters)

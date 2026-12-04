@@ -1,0 +1,177 @@
+namespace Bazzulto
+
+/// A day on the calendar, with no time of day and no place.
+///
+/// Remarks: A Date is a birthday, a due date, a holiday: the same day
+/// everywhere. Why not a DateTime at midnight? Because a DateTime is an
+/// instant, and midnight UTC on December 3 is still December 2 in New
+/// York. A Date is a struct: two Dates are equal when they are the same
+/// day. It follows the Gregorian calendar of DateTime, from `0001-01-01` to
+/// `9999-12-31`, and is shown as `2026-12-03`. It is an `IParsable<Date>`.
+///
+/// Example:
+/// ```bazz
+/// var start = new Date(2026, 12, 3)
+/// var due = start.AddDays(30)
+/// Console.WriteLine(due)                               // 2027-01-02
+/// Console.WriteLine(due.DayNumber - start.DayNumber)   // 30
+/// ```
+public struct Date : IParsable<Date> {
+  days: Int
+
+  /// Makes a day.
+  ///
+  /// - Parameter year: `1` to `9999`
+  /// - Parameter month: `1` to `12`
+  /// - Parameter day: `1` to the days of the month
+  /// - Throws ArgumentError: when a field is outside its range, such as
+  ///   `day 30 is outside 1 to 28`
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine(new Date(2026, 12, 3))   // 2026-12-03
+  /// ```
+  public new(year: Int, month: Int, day: Int)
+
+  /// The day that many days after `0001-01-01`.
+  ///
+  /// - Parameter dayNumber: the days since `0001-01-01`, which is day `0`
+  /// - Throws ConversionError: when it is outside the range of a Date, with
+  ///   the message `<value> does not fit in a Date`
+  ///
+  /// Example:
+  /// ```bazz
+  /// Console.WriteLine(Date.FromDayNumber(0))   // 0001-01-01
+  /// ```
+  public static function FromDayNumber(dayNumber: Int) Date
+
+  /// Reads a Date from text.
+  ///
+  /// - Parameter text: exactly `2026-12-03`: four digits, two and two
+  /// - Throws FormatError: when the text has another form, such as
+  ///   `"3/12/2026" is not a Date`
+  /// - Throws ConversionError: when the day does not exist, such as
+  ///   `"2026-02-30" does not fit in a Date`
+  ///
+  /// Example:
+  /// ```bazz
+  /// var day = try Date.Parse("2026-12-03")
+  /// Console.WriteLine(day.OrThrow("bad date").Year)   // 2026
+  /// ```
+  public static function Parse(text: String) Date throws
+
+  /// The year, `1` to `9999`.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var x = new Date(2026, 12, 3)
+  /// Console.WriteLine(x.Year)   // 2026
+  /// ```
+  public Year: Int { get; }
+
+  /// The month, `1` (January) to `12`.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var x = new Date(2026, 12, 3)
+  /// Console.WriteLine(x.Month)   // 12
+  /// ```
+  public Month: Int { get; }
+
+  /// The day of the month, `1` to `31`.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var x = new Date(2026, 12, 3)
+  /// Console.WriteLine(x.Day)   // 3
+  /// ```
+  public Day: Int { get; }
+
+  /// The day of the week.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var x = new Date(2026, 12, 3)
+  /// Console.WriteLine(x.DayOfWeek)   // Thursday
+  /// ```
+  public DayOfWeek: DayOfWeek { get; }
+
+  /// The day of the year, `1` to `366`.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var x = new Date(2026, 12, 3)
+  /// Console.WriteLine(x.DayOfYear)   // 337
+  /// ```
+  public DayOfYear: Int { get; }
+
+  /// The days since `0001-01-01`, which is day `0`.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var x = new Date(2026, 12, 3)
+  /// Console.WriteLine(x.DayNumber)   // 739952
+  /// ```
+  public DayNumber: Int { get; }
+
+  /// The day that many days later, or earlier when negative.
+  /// - Parameter days: the number of days
+  /// - Returns: the new day
+  /// - Throws OverflowError: when the result is outside the range of a
+  ///   Date, with the message `the result does not fit in a Date`
+  ///
+  /// Example:
+  /// ```bazz
+  /// var x = new Date(2026, 12, 3)
+  /// Console.WriteLine(x.AddDays(30))   // 2027-01-02
+  /// ```
+  public function AddDays(days: Int) Date
+
+  /// The same day that many months later.
+  /// - Parameter months: the number of months, negative for earlier
+  /// - Returns: the new day
+  /// - Throws OverflowError: when the result is outside the range of a
+  ///   Date, with the message `the result does not fit in a Date`
+  ///
+  /// Remarks: A day the month does not have becomes its last day, as for a
+  /// DateTime.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var x = new Date(2026, 12, 3)
+  /// Console.WriteLine(new Date(2027, 1, 31).AddMonths(1))   // 2027-02-28
+  /// ```
+  public function AddMonths(months: Int) Date
+
+  /// The same day that many years later.
+  /// - Parameter years: the number of years, negative for earlier
+  /// - Returns: the new day
+  /// - Throws OverflowError: when the result is outside the range of a
+  ///   Date, with the message `the result does not fit in a Date`
+  ///
+  /// Remarks: It is `AddMonths(years * 12)`.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var x = new Date(2026, 12, 3)
+  /// Console.WriteLine(new Date(2028, 2, 29).AddYears(1))   // 2029-02-28
+  /// ```
+  public function AddYears(years: Int) Date
+
+  /// Compares this day with another.
+  /// - Parameter other: the day to compare with
+  /// - Returns: below `0` when this day is earlier, `0` when it is the same
+  ///   day, above `0` when it is later
+  ///
+  /// Example:
+  /// ```bazz
+  /// var x = new Date(2026, 12, 3)
+  /// Console.WriteLine(x.CompareTo(new Date(2027, 1, 1)) < 0)   // true
+  /// ```
+  public function CompareTo(other: Date) Int
+
+  /// The Date as text.
+  ///
+  /// - Returns: the text, such as `2026-12-03`
+  public override function ToString() String
+}

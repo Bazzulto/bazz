@@ -1,0 +1,22 @@
+import Bazzulto.IO
+
+var path = "docs/guides/intro.tar.gz"
+Console.WriteLine(Path.GetFileName(path))                    // intro.tar.gz
+Console.WriteLine(Path.GetExtension(path))                   // .gz
+Console.WriteLine(Path.GetFileNameWithoutExtension(path))    // intro.tar
+Console.WriteLine(Path.GetDirectoryName(path))               // docs/guides
+Console.WriteLine(Path.ChangeExtension(path, "zip"))         // docs/guides/intro.tar.zip
+Console.WriteLine(Path.ChangeExtension("notes.txt", null))   // notes
+Console.WriteLine(Path.Combine("docs", "a.md"))              // docs/a.md
+Console.WriteLine(Path.Combine("docs/", "a.md"))             // docs/a.md
+Console.WriteLine(Path.Combine("docs", "/etc", "hosts"))     // /etc/hosts
+Console.WriteLine(Path.GetDirectoryName("/"))                // null
+Console.WriteLine(Path.GetDirectoryName("/notes"))           // /
+Console.WriteLine("[{Path.GetExtension(".profile")}]")       // []
+Console.WriteLine(Path.IsPathRooted("/home/user"))           // true
+Console.WriteLine(Path.IsPathRooted("home/user"))            // false
+try {
+  Console.WriteLine(Path.GetFullPath("/a//./b/../c/"))       // /a/b/../c
+} catch (e: IOError) {
+  Console.WriteLine(e.Message)
+}

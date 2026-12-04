@@ -115,6 +115,12 @@ impl<'a> Machine<'a> {
                     let text = self.call_function(method, Some(value), Vec::new())?;
                     return Ok(self.string(text).to_string());
                 }
+                // The classes of the library write their own text in Rust.
+                if let Some(method) = self.native_method(class, "ToString") {
+                    self.at = at;
+                    let text = self.call_function(method, Some(value), Vec::new())?;
+                    return Ok(self.string(text).to_string());
+                }
                 // An object of a class derived from `Error` shows as an
                 // Error does: its message.
                 if let Some(part) = self.error_part(value) {
@@ -136,13 +142,15 @@ impl<'a> Machine<'a> {
             Object::Closure { ty, .. } => Ok(self.type_name(*ty)),
             Object::Bound { method, .. } => Ok(self.program.symbol(*method).name.clone()),
             Object::Native { name, .. } => Ok(name.clone()),
-            Object::Cell(_) => unreachable!("a cell is never a value"),
+            Object::Cell(_) | Object::State(_) => {
+                unreachable!("a cell or a library state is never a value")
+            }
         }
     }
 
     /// A String as it shows inside another value: in quotes, with the
     /// characters that need it escaped.
-    fn quote(&self, text: &str) -> String {
+    pub(crate) fn quote(&self, text: &str) -> String {
         let mut quoted = String::new();
         self.push_text(&mut quoted, "\"");
         let mut buffer = [0; 4];
@@ -191,6 +199,17 @@ impl<'a> Machine<'a> {
                         function.has_body && function.parameters == parameters
                     })
             })
+    }
+
+    /// The method `name` of a class of the library that Rust runs, such as
+    /// the `ToString` of a Dictionary.
+    pub(crate) fn native_method(
+        &self,
+        class: bazz_check::symbols::SymbolId,
+        name: &str,
+    ) -> Option<bazz_check::symbols::SymbolId> {
+        let method = self.find_member(class, name)?;
+        self.index.natives.contains(&method).then_some(method)
     }
 
     /// The type as people write it: `List<Int>`, `{ name: String }`.
@@ -328,7 +347,10 @@ impl<'a> Machine<'a> {
                 | Object::Instance { ty, .. }
                 | Object::Anonymous { ty, .. }
                 | Object::Closure { ty, .. } => *ty,
-                Object::Bound { .. } | Object::Native { .. } | Object::Cell(_) => common.object,
+                Object::Bound { .. }
+                | Object::Native { .. }
+                | Object::Cell(_)
+                | Object::State(_) => common.object,
             },
         }
     }

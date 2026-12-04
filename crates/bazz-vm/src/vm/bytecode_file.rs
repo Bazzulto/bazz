@@ -218,6 +218,16 @@ impl Bytecode {
     /// nobody caught, or a fatal error, comes back as the text to print on
     /// stderr, exactly as `bazz run` prints it (`Failure::render`).
     pub fn run(self, out: &mut (dyn Write + Send)) -> Result<(), String> {
+        self.run_with_arguments(out, Vec::new()).map(|_| ())
+    }
+
+    /// `run` for a program that gets arguments and ends with an exit code
+    /// (spec chapter 16).
+    pub fn run_with_arguments(
+        self,
+        out: &mut (dyn Write + Send),
+        arguments: Vec<String>,
+    ) -> Result<u8, String> {
         let Bytecode {
             files,
             program,
@@ -226,9 +236,10 @@ impl Bytecode {
             code,
         } = self;
         let program = &program;
-        let outcome =
-            on_program_thread(move || execute(program, index, common, code, out, Heap::new()).0)
-                .unwrap_or_else(|| Err(no_thread()));
+        let outcome = on_program_thread(move || {
+            execute(program, index, common, code, out, Heap::new(), arguments).0
+        })
+        .unwrap_or_else(|| Err(no_thread()));
         outcome.map_err(|failure| {
             let sources: Vec<&str> = files.iter().map(|(_, source)| source.as_str()).collect();
             let names: Vec<String> = files.iter().map(|(name, _)| name.clone()).collect();

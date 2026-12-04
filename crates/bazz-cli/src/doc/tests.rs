@@ -40,8 +40,7 @@ fn snapshot_pages() -> BTreeMap<String, String> {
         .map(|(path, source, file)| Documented { path, source, file })
         .collect();
     let mut pages = pages(&files);
-    let library: Vec<Documented> = bazz_check::library::files()
-        .iter()
+    let library: Vec<Documented> = bazz_check::library::all_files()
         .map(|file| Documented {
             path: file.path,
             source: file.source,
@@ -88,8 +87,7 @@ fn the_pages_are_the_same_every_time() {
 
 #[test]
 fn every_library_example_compiles() {
-    let library: Vec<Documented> = bazz_check::library::files()
-        .iter()
+    let library: Vec<Documented> = bazz_check::library::all_files()
         .map(|file| Documented {
             path: file.path,
             source: file.source,

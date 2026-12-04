@@ -1,0 +1,174 @@
+namespace Bazzulto.Collections
+
+/// Values taken out in the opposite order they went in: last in, first out.
+///
+/// Remarks: A Stack is an `IEnumerable<T>` from the newest value to the
+/// oldest, the order in which `Pop` would take them. A `for` loop goes over
+/// a copy made when the loop starts, so you can `Push` inside the loop and
+/// it still ends. Shown as text, a Stack is a List of its values in that
+/// same order. Like every collection it is a class: two Stacks are equal
+/// only when they are the same object.
+///
+/// Example:
+/// ```bazz
+/// import Bazzulto.Collections
+///
+/// var undo = new Stack<String>()
+/// undo.Push("type a")
+/// undo.Push("type b")
+/// Console.WriteLine(undo.Pop())   // type b: the last in is the first out
+/// ```
+public class Stack<T> : IEnumerable<T> {
+  items: Object?
+
+  /// Makes an empty Stack.
+  public new()
+
+  /// Makes a Stack of the items pushed in their order.
+  ///
+  /// - Parameter items: the values to push; the last one ends on top
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Collections
+  ///
+  /// var stack = new Stack<Int>([1, 2, 3])
+  /// Console.WriteLine(stack.Peek())   // 3
+  /// ```
+  public new(items: IEnumerable<T>)
+
+  /// How many values the Stack holds.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Collections
+  ///
+  /// Console.WriteLine(new Stack<Int>([4, 5]).Count)   // 2
+  /// ```
+  public Count: Int { get; }
+
+  /// Puts a value on top.
+  ///
+  /// - Parameter item: the value to push
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Collections
+  ///
+  /// var stack = new Stack<Int>()
+  /// stack.Push(7)
+  /// Console.WriteLine(stack.Count)   // 1
+  /// ```
+  public function Push(item: T)
+
+  /// Removes the value on top and returns it.
+  ///
+  /// - Returns: the newest value
+  /// - Throws NotFoundError: when the Stack is empty, with the message
+  ///   `Pop() on an empty Stack`
+  ///
+  /// Remarks: It is not marked `throws`: an empty Stack is a mistake in the
+  /// program, like an index outside a List. Check `Count` first, or use
+  /// `PopOrNull`.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Collections
+  ///
+  /// var stack = new Stack<String>(["a", "b"])
+  /// Console.WriteLine(stack.Pop())   // b
+  /// ```
+  public function Pop() T
+
+  /// The value on top, left in place.
+  ///
+  /// - Returns: the newest value
+  /// - Throws NotFoundError: when the Stack is empty, with the message
+  ///   `Peek() on an empty Stack`
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Collections
+  ///
+  /// var stack = new Stack<String>(["a", "b"])
+  /// Console.WriteLine(stack.Peek())   // b
+  /// Console.WriteLine(stack.Count)    // 2
+  /// ```
+  public function Peek() T
+
+  /// As `Pop`, but `null` when the Stack is empty.
+  ///
+  /// - Returns: the newest value, or `null`
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Collections
+  ///
+  /// var stack = new Stack<Int>()
+  /// Console.WriteLine(stack.PopOrNull())   // null
+  /// ```
+  public function PopOrNull() T?
+
+  /// As `Peek`, but `null` when the Stack is empty.
+  ///
+  /// - Returns: the newest value, or `null`
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Collections
+  ///
+  /// var stack = new Stack<Int>()
+  /// Console.WriteLine(stack.PeekOrNull())   // null
+  /// ```
+  public function PeekOrNull() T?
+
+  /// Whether a value is in the Stack.
+  ///
+  /// - Parameter item: the value to look for
+  /// - Returns: `true` when some value `Equals` it
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Collections
+  ///
+  /// Console.WriteLine(new Stack<Int>([1, 2]).Contains(2))   // true
+  /// ```
+  public function Contains(item: T) Bool
+
+  /// The values, as a new List.
+  ///
+  /// - Returns: a new List, newest first; changing it changes nothing in
+  ///   the Stack
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Collections
+  ///
+  /// Console.WriteLine(new Stack<Int>([1, 2, 3]).ToList())   // [3, 2, 1]
+  /// ```
+  public function ToList() List<T>
+
+  /// Removes every value.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Collections
+  ///
+  /// var stack = new Stack<Int>([1, 2])
+  /// stack.Clear()
+  /// Console.WriteLine(stack.Count)   // 0
+  /// ```
+  public function Clear()
+
+  /// An enumerator over a copy of the values, newest first.
+  ///
+  /// - Returns: an enumerator that goes over the values once
+  ///
+  /// Remarks: `for` calls it for you.
+  public function GetEnumerator() IEnumerator<T>
+
+  /// The values as a List shows them, newest first.
+  ///
+  /// - Returns: the text, such as `[3, 2, 1]`
+  public override function ToString() String
+}

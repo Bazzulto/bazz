@@ -23,8 +23,14 @@ use crate::value::Value;
 /// Every unit of `compiled`, in the order the compiler made them.
 pub(crate) fn listing(compiled: &Compiled, program: &Program, files: &[ParsedFile]) -> String {
     let mut text = String::new();
-    for (number, unit) in compiled.units.iter().enumerate() {
-        if number > 0 {
+    // The library's own units are not the program's: leave them out.
+    let shown = compiled
+        .units
+        .iter()
+        .enumerate()
+        .filter(|(_, unit)| !files[unit.file].library);
+    for (position, (number, unit)) in shown.enumerate() {
+        if position > 0 {
             text.push('\n');
         }
         let _ = unit_listing(&mut text, number, unit, program, files);

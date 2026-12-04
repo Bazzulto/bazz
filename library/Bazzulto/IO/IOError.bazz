@@ -1,0 +1,31 @@
+namespace Bazzulto.IO
+
+/// The Error the library throws when the file system fails in a way other than a missing path.
+///
+/// Remarks: It is derived directly from `Error`, with the members and the
+/// constructor of `Error`. `File` and `Directory` throw it for a file that
+/// already exists, a permission that is missing, a disk that is full and
+/// the other failures of the file system; a path that does not exist throws
+/// a `NotFoundError` instead. `Console.ReadLine` throws it when the
+/// standard input cannot be read. The message names the path, shown with
+/// its quotes as a String inside a List is.
+///
+/// Example:
+/// ```bazz
+/// import Bazzulto.IO
+///
+/// try {
+///   File.WriteAllText("/", "text")
+/// } catch (e: IOError) {
+///   Console.WriteLine("could not write: {e.Message}")
+/// }
+/// ```
+public class IOError : Error {
+  /// Makes an IOError with a message, as the library does.
+  ///
+  /// - Parameter message: what went wrong
+  ///
+  /// Remarks: You can throw one yourself when your code meets the same
+  /// kind of failure, so callers catch it with the library's.
+  public new(message: String)
+}

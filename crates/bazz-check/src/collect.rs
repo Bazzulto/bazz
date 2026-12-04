@@ -102,7 +102,7 @@ impl<'a> Collector<'a> {
             self.naming(segment, &naming::NAMESPACE);
         }
         let segments: Vec<&str> = path.segments.iter().map(|&s| self.text(s)).collect();
-        if segments[0] == "Bazzulto" {
+        if segments[0] == "Bazzulto" && !self.files[self.file].library {
             self.reserved_namespace(&segments, path.span);
         }
         self.check_folder(&segments, path.span);
