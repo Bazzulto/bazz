@@ -33,6 +33,16 @@ fn the_library_pages_are_written_one_per_type() {
     assert!(string.starts_with("---\ntitle: \"String\"\n"), "{string}");
     let index = fs::read_to_string(out.join("bazzulto/index.md")).expect("the index");
     assert!(index.contains("[String](./string.md)"), "{index}");
+    let (errors, classes) = (
+        index.find("## Errors").expect("Errors"),
+        index.find("## Classes").expect("Classes"),
+    );
+    let argument_error = index.find("[ArgumentError]").expect("ArgumentError");
+    assert!(
+        errors < argument_error && argument_error < classes,
+        "{index}"
+    );
+    assert!(index.find("[String]").unwrap() > classes, "{index}");
     let _ = fs::remove_dir_all(out);
 }
 

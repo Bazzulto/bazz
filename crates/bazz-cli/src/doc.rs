@@ -15,8 +15,8 @@
 //!   with the namespace's dots as folders: `bazzulto/string.md`,
 //!   `bazzulto/collections/dictionary.md`. A type of the global namespace
 //!   (`main.bazz`) is at `<out>/<type>.md`;
-//! - one `index.md` per namespace, next to its types, listing them with
-//!   their summaries, and the functions and constants of the namespace;
+//! - one `index.md` per namespace, next to its types, listing them by
+//!   kind (Errors, Classes, Structs, Interfaces, Enums) with their summaries, and the functions and constants of the namespace;
 //! - each page starts with YAML frontmatter: `title`, `description` (the
 //!   first sentence of the summary) and `sidebar.label`;
 //! - code blocks are fenced as ` ```bazz `, and a type named on a page
@@ -1014,7 +1014,9 @@ fn index_page(
         format!("The types, functions and constants of the namespace {namespace}.")
     };
     let mut text = frontmatter(title, &description);
+    let errors = error_names(types);
     for (kind, heading) in [
+        ("error", "Errors"),
         ("class", "Classes"),
         ("struct", "Structs"),
         ("interface", "Interfaces"),
@@ -1022,7 +1024,14 @@ fn index_page(
     ] {
         let listed: Vec<&&TypePage> = types
             .iter()
-            .filter(|page| type_kind(page.item) == kind)
+            .filter(|page| {
+                let is_error = errors.contains(page.name);
+                match kind {
+                    "error" => is_error,
+                    "class" => !is_error && type_kind(page.item) == kind,
+                    _ => type_kind(page.item) == kind,
+                }
+            })
             .collect();
         if listed.is_empty() {
             continue;
@@ -1061,6 +1070,46 @@ fn index_page(
         }
     }
     finish(text)
+}
+
+/// The classes of a namespace that are Errors, listed apart from the
+/// other classes: those with `Error` for a base, directly or through
+/// another class of the namespace, and those whose base is named
+/// `...Error` (a base in another namespace cannot be followed from here,
+/// and the library names every Error that way).
+fn error_names<'a>(types: &[&TypePage<'a>]) -> std::collections::HashSet<&'a str> {
+    let base_names = |page: &TypePage| -> Vec<String> {
+        match page.item {
+            Item::Class(class) if !class.is_struct => class
+                .bases
+                .iter()
+                .filter_map(|base| match &base.kind {
+                    ast::TypeKind::Named { path, .. } => path
+                        .segments
+                        .last()
+                        .map(|segment| segment.text(page.source).to_string()),
+                    _ => None,
+                })
+                .collect(),
+            _ => Vec::new(),
+        }
+    };
+    let mut errors = std::collections::HashSet::new();
+    loop {
+        let before = errors.len();
+        for page in types {
+            let is_error = page.name == "Error"
+                || base_names(page)
+                    .iter()
+                    .any(|base| base.ends_with("Error") || errors.contains(base.as_str()));
+            if is_error {
+                errors.insert(page.name);
+            }
+        }
+        if errors.len() == before {
+            return errors;
+        }
+    }
 }
 
 fn type_kind(item: &Item) -> &'static str {
