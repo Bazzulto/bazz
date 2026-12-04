@@ -124,3 +124,18 @@ fn build_without_a_program_or_an_output_name_is_a_usage_error() {
         assert_eq!(BuildLine::read(&words(line)), None, "bazz build {line}");
     }
 }
+
+/// `bazz run -- list`: no program, so the project of this folder runs and
+/// `list` is its argument, as `bazz help` promises.
+#[test]
+fn run_with_no_program_passes_the_words_after_the_dashes() {
+    assert_eq!(run("--"), Some((false, vec![], vec![])));
+    assert_eq!(
+        run("-- list --all"),
+        Some((false, vec![], vec!["list".into(), "--all".into()]))
+    );
+    assert_eq!(
+        run("--release -- list"),
+        Some((true, vec![], vec!["list".into()]))
+    );
+}
