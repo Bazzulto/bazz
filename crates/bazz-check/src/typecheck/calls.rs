@@ -20,7 +20,7 @@
 //! (E0046). Then each constraint is checked (E0034), at the call, so the
 //! error points at your code and not inside the generic one.
 
-use bazz_syntax::ast::{Expression, ExpressionKind};
+use bazz_syntax::ast::{Deprecation, Expression, ExpressionKind};
 use bazz_syntax::diagnostic::Diagnostic;
 use bazz_syntax::span::Span;
 
@@ -61,6 +61,9 @@ pub(crate) struct Callee {
     /// A library method that takes a function, such as `Map`: a call
     /// throws when a function it is given can throw.
     pub(crate) rethrows: bool,
+    /// The `- Deprecated` section of a library method's doc comment: a
+    /// use of it gets W0013 (`deprecation.rs`).
+    pub(crate) deprecation: Option<Deprecation>,
 }
 
 impl Callee {
@@ -75,6 +78,7 @@ impl Callee {
             constructor: None,
             throws: false,
             rethrows: false,
+            deprecation: None,
         }
     }
 

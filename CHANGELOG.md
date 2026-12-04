@@ -24,8 +24,23 @@ How to use this file:
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-03
+
+The first release: the language, its library and the `bazz` command as
+the [spec](spec/README.md) describes them. Before 1.0 the
+[stability promise](spec/19-stability.md#versions) does not hold yet.
+
 ### Added
 
+- `bazz build --release` holds no source text, no file names, no
+  positions and no variable names, and a runtime error of such a program
+  prints its class and message and says it is a release build, with no
+  stack trace; a debug build, the default, keeps them
+  ([chapter 20](spec/20-building-programs.md#release-and-debug-builds)).
+- `bazz doc` lists the Errors of a namespace apart from its classes on the
+  namespace page.
+- Release archives of `bazz` for macOS and Linux, with their SHA-256
+  checksums, built from each `v*` tag.
 - `Bazzulto.Collections`: `Dictionary<TKey, TValue>`, `Set<T>`, `Queue<T>`,
   `Stack<T>` and `KeyNotFoundError`, with insertion order and loops that
   see changes ([chapter 14](spec/14-collections.md)).
@@ -78,7 +93,8 @@ How to use this file:
 - The stability promise of Bazz 1.0
   ([chapter 19](spec/19-stability.md)).
 - The `- Deprecated` section of a doc comment, and warning W0013 for every
-  use of a deprecated declaration
+  use of a deprecated declaration, also one of the library's, such as a
+  member of `String` or a constructor of `IndexError`
   ([chapter 19](spec/19-stability.md#deprecation)).
 
 ### Fixed

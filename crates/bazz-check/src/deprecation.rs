@@ -8,6 +8,13 @@
 //! `Program::constructor_calls`. So this pass does not look anything up:
 //! it finds the deprecated declarations, then reads those two tables.
 //!
+//! The members of the built-in types (`String`, `List`, `Console`...) have
+//! no symbols, so they are not among the resolutions: phase C notes each use
+//! of a deprecated one in `Context::library_uses` (`typecheck/members.rs`),
+//! and this pass turns the notes into warnings the same way. The library's
+//! types as a whole and the values of its enums are symbols, and are marked
+//! like yours (`builtin_types`).
+//!
 //! Why a pass of its own, and not a check in each place a name is used?
 //! A name is used in a dozen places (a call, a type, a pattern, an
 //! import...), and each would need the same question. Here it is asked
@@ -37,6 +44,7 @@ pub(crate) fn check_deprecations(files: &[ParsedFile], context: &mut Context) {
     for (file, parsed) in files.iter().enumerate() {
         marked.file(file, &parsed.ast.items, &context.program);
     }
+    marked.builtin_types(&context.program);
     let program = &context.program;
     let mut found = Vec::new();
     for (&(file, span), &symbol) in &program.resolutions {
@@ -47,6 +55,13 @@ pub(crate) fn check_deprecations(files: &[ParsedFile], context: &mut Context) {
         if !declared_here && !marked.inside(file, span) {
             let name = format!("`{}`", program.symbol(symbol).name);
             found.push((file, warning(&name, span, deprecation)));
+        }
+    }
+    // A member of a built-in type has no symbol: phase C noted each use.
+    // The library's own files may use each other's deprecated members.
+    for (file, span, label, deprecation) in &context.library_uses {
+        if !files[*file].library && !marked.inside(*file, *span) {
+            found.push((*file, warning(label, *span, deprecation)));
         }
     }
     for (&(file, span), &index) in &program.constructor_calls {
@@ -167,6 +182,40 @@ impl Marked {
                 Item::Statement(statement) => {
                     if let StatementKind::Const(constant) = &statement.kind {
                         self.mark(file, &constant.doc, symbol(constant.name), constant.span);
+                    }
+                }
+            }
+        }
+    }
+
+    /// A built-in type, `String` or `Console`, is deprecated as a whole:
+    /// its symbol is the one every written use of the name resolves to.
+    fn builtin_types(&mut self, program: &Program) {
+        for declared in crate::library::declarations() {
+            let doc = match declared.item {
+                Item::Class(class) => &class.doc,
+                Item::Interface(interface) => &interface.doc,
+                Item::Enum(enumeration) => &enumeration.doc,
+                _ => continue,
+            };
+            let Some(&symbol) = program.library.get(declared.name()) else {
+                continue;
+            };
+            if let Some(deprecation) = deprecation(doc) {
+                self.symbols.insert(symbol, deprecation);
+            }
+            // The values of a library enum are symbols too.
+            if let Item::Enum(enumeration) = declared.item {
+                let source = declared.file.source;
+                let Some(info) = program.class_info(symbol) else {
+                    continue;
+                };
+                for value in &enumeration.values {
+                    let name = value.name.text(source);
+                    if let (Some(deprecation), Some(&member)) =
+                        (deprecation(&value.doc), info.members.get(name))
+                    {
+                        self.symbols.insert(member, deprecation);
                     }
                 }
             }

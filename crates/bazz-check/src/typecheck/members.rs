@@ -17,7 +17,7 @@
 //! the member's type is *substituted*: `T` is replaced with the argument
 //! the value's type gives it.
 
-use bazz_syntax::ast::{Expression, ExpressionKind};
+use bazz_syntax::ast::{Deprecation, Expression, ExpressionKind};
 use bazz_syntax::diagnostic::Diagnostic;
 use bazz_syntax::span::Span;
 
@@ -69,7 +69,10 @@ impl Checker<'_> {
             Some(SymbolKind::BuiltinType) => {
                 let ty = self.name_of(qualifier.expect("a type")).to_string();
                 match self.library_static(&ty, self.text(name)) {
-                    Some(callee) => Member::Method(callee),
+                    Some(callee) => {
+                        self.note_deprecated(name, &callee.deprecation);
+                        Member::Method(callee)
+                    }
                     None => {
                         let text = self.text(name);
                         self.report(
@@ -127,7 +130,10 @@ impl Checker<'_> {
                     Some(member) => self.instance_member(receiver, member, name),
                     None if matches!(self.get(receiver), Type::Enum(_)) => {
                         match self.library_member(receiver, text, arguments) {
-                            Some(LibraryMember::Method(callee)) => Member::Method(callee),
+                            Some(LibraryMember::Method(callee)) => {
+                                self.note_deprecated(name, &callee.deprecation);
+                                Member::Method(callee)
+                            }
                             _ => self.not_a_member(receiver, name),
                         }
                     }
@@ -136,8 +142,7 @@ impl Checker<'_> {
                     None if self.context.program.is_error_class(symbol) => {
                         let error = self.common.error;
                         match self.library_member(error, text, arguments) {
-                            Some(LibraryMember::Property(ty)) => Member::Value(ty),
-                            Some(LibraryMember::Method(callee)) => Member::Method(callee),
+                            Some(member) => self.library_result(name, member),
                             None => self.not_a_member(receiver, name),
                         }
                     }
@@ -156,8 +161,7 @@ impl Checker<'_> {
             _ => {}
         }
         match self.library_member(receiver, text, arguments) {
-            Some(LibraryMember::Property(ty)) => Member::Value(ty),
-            Some(LibraryMember::Method(callee)) => Member::Method(callee),
+            Some(member) => self.library_result(name, member),
             None => match self.get(receiver) {
                 Type::Nullable(inner) => {
                     self.may_be_null(object, receiver);
@@ -165,6 +169,43 @@ impl Checker<'_> {
                 }
                 _ => self.not_a_member(receiver, name),
             },
+        }
+    }
+
+    /// A member of a built-in type as the checker's `Member`; a use of a
+    /// deprecated one is noted for W0013.
+    fn library_result(&mut self, name: Span, member: LibraryMember) -> Member {
+        match member {
+            LibraryMember::Property(ty, deprecation) => {
+                self.note_deprecated(name, &deprecation);
+                Member::Value(ty)
+            }
+            LibraryMember::Method(callee) => {
+                self.note_deprecated(name, &callee.deprecation);
+                Member::Method(callee)
+            }
+        }
+    }
+
+    /// Writes down a use of a deprecated library member. The built-in
+    /// types have no symbols, so `deprecation.rs` cannot find the use
+    /// among the resolutions: it reads these notes instead.
+    fn note_deprecated(&mut self, name: Span, deprecation: &Option<Deprecation>) {
+        let label = format!("`{}`", self.text(name));
+        self.note_deprecated_use(name, label, deprecation);
+    }
+
+    /// `label` is how the warning names the use: `` `Upper` ``, or `this
+    /// constructor of `Error``.
+    pub(crate) fn note_deprecated_use(
+        &mut self,
+        span: Span,
+        label: String,
+        deprecation: &Option<Deprecation>,
+    ) {
+        if let Some(deprecation) = deprecation {
+            let note = (self.file, span, label, deprecation.clone());
+            self.context.library_uses.push(note);
         }
     }
 

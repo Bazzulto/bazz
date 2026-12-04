@@ -24,6 +24,13 @@ use super::signatures::Constructor;
 use super::Checker;
 
 impl Checker<'_> {
+    /// Notes a use of a deprecated constructor of a built-in class, which
+    /// has no symbol for `deprecation.rs` to find (W0013).
+    fn note_constructor_deprecation(&mut self, callee: &Callee, span: Span) {
+        let label = format!("this constructor of `{}`", callee.name);
+        self.note_deprecated_use(span, label, &callee.deprecation);
+    }
+
     /// `new C(arguments)`, of type `C`. An abstract class and an interface
     /// have no instances (E0047).
     pub(crate) fn new_object(
@@ -61,6 +68,7 @@ impl Checker<'_> {
             Type::Enum(_) => (None, Some("an enum")),
             _ => match self.library_constructor(ty) {
                 Some(callee) => {
+                    self.note_constructor_deprecation(&callee, span);
                     self.check_arguments(&callee, &[], arguments, span);
                     return ty;
                 }
@@ -190,6 +198,7 @@ impl Checker<'_> {
         if let Some(callee) = self.library_constructor(base) {
             // `base(message)` of a class derived from `Error` or one of
             // its built-in classes (spec chapter 9).
+            self.note_constructor_deprecation(&callee, span);
             self.base_called = true;
             return Some(vec![callee]);
         }

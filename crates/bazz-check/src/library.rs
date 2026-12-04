@@ -154,6 +154,55 @@ const TEST_ENUMS: (&str, &str) = (
     "namespace Bazzulto\n\npublic open enum TestOpenKind { First, Second }\n\npublic enum TestClosedSide { Left, Right }\n",
 );
 
+/// Deprecated members only the checker's unit tests see (W0013 for the
+/// library, spec chapter 19): no real member of the library is deprecated
+/// yet. `String` gets a method, a property and a static function,
+/// `OverflowError` a deprecated constructor, and the enums below have a
+/// deprecated value and are deprecated as a whole.
+#[cfg(test)]
+const TEST_DEPRECATED_STRING_MEMBERS: &str = "
+  /// A method for the tests.
+  ///
+  /// - Deprecated 0.1: use `Lower`
+  public function TestOld() String
+
+  /// A property for the tests.
+  ///
+  /// - Deprecated 0.1: use `Length`
+  public TestOldSize: Int { get; }
+
+  /// A static function for the tests.
+  ///
+  /// - Deprecated: use `Format`
+  public static function TestOldStatic() String
+}
+";
+
+#[cfg(test)]
+const TEST_DEPRECATED_ENUMS: (&str, &str) = (
+    "Bazzulto/TestDeprecated.bazz",
+    "namespace Bazzulto\n\n/// An enum for the tests.\npublic enum TestKind {\n  /// A value for the tests.\n  ///\n  /// - Deprecated 0.1: use `Fresh`\n  Stale,\n  /// A value for the tests.\n  Fresh\n}\n\n/// An enum for the tests.\n///\n/// - Deprecated 0.1: use `TestKind`\npublic enum TestOldKind {\n  /// A value for the tests.\n  One\n}\n",
+);
+
+/// The text of a declaration file; in the unit tests, `String` also
+/// declares the deprecated members above.
+#[cfg(test)]
+fn test_source(path: &'static str, source: &'static str) -> &'static str {
+    if path == "Bazzulto/OverflowError.bazz" {
+        let old = "  public new(message: String)";
+        let new = "  ///\n  /// - Deprecated 0.1: use `Error`\n  public new(message: String)";
+        return Box::leak(source.replace(old, new).into_boxed_str());
+    }
+    if path != "Bazzulto/String.bazz" {
+        return source;
+    }
+    let body = source
+        .trim_end()
+        .strip_suffix('}')
+        .expect("a class ends with }");
+    Box::leak(format!("{body}{TEST_DEPRECATED_STRING_MEMBERS}").into_boxed_str())
+}
+
 /// A program declaration file, parsed.
 pub fn program_files() -> &'static [LibraryFile] {
     static FILES: OnceLock<Vec<LibraryFile>> = OnceLock::new();
@@ -200,7 +249,13 @@ pub fn files() -> &'static [LibraryFile] {
     FILES.get_or_init(|| {
         let sources = SOURCES.iter();
         #[cfg(test)]
-        let sources = sources.chain(std::iter::once(&TEST_ENUMS));
+        let sources = sources.chain([&TEST_ENUMS, &TEST_DEPRECATED_ENUMS]);
+        #[cfg(test)]
+        let sources: Vec<(&str, &str)> = sources
+            .map(|&(path, source)| (path, test_source(path, source)))
+            .collect();
+        #[cfg(test)]
+        let sources = sources.iter();
         parse_all(sources)
     })
 }

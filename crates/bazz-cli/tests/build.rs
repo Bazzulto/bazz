@@ -349,3 +349,75 @@ fn a_solution_builds_to_the_executable_of_its_exe() {
     assert!(built.status.success(), "{}", text(&built.stderr));
     assert_eq!(text(&run(&output, &[]).stdout), expected);
 }
+
+/// A program that fails at line 4, with words in it that only its source
+/// holds: a comment, a function, a parameter and a variable.
+fn write_marked_program(name: &str) -> PathBuf {
+    let directory = scratch(name);
+    fs::create_dir_all(&directory).unwrap();
+    let source = directory.join("marked.bazz");
+    fs::write(
+        &source,
+        "// remarkablecomment\nfunction Pick(parameterzz: List<Int>) Int {\n  var localzz = 3\n  return parameterzz[localzz]\n}\nConsole.WriteLine(Pick([1]))\n",
+    )
+    .unwrap();
+    source
+}
+
+fn holds(file: &Path, needle: &str) -> bool {
+    let bytes = fs::read(file).unwrap();
+    bytes
+        .windows(needle.len())
+        .any(|window| window == needle.as_bytes())
+}
+
+/// Release keeps no source text and no variable names, and its errors say
+/// it is a release build; debug keeps both and shows file and line.
+#[test]
+fn a_release_build_holds_no_source_and_a_debug_build_shows_file_and_line() {
+    let source = write_marked_program("marked-program");
+    let source = source.to_str().unwrap();
+    for (flags, extension) in [(&[][..], ""), (&["--bytecode"][..], ".bzc")] {
+        let debug = scratch(&format!("marked-debug{extension}"));
+        let release = scratch(&format!("marked-release{extension}"));
+        let mut words = vec!["build", source, "-o", debug.to_str().unwrap()];
+        words.extend_from_slice(flags);
+        assert!(bazz(&words).status.success());
+        let mut words = vec![
+            "build",
+            "--release",
+            source,
+            "-o",
+            release.to_str().unwrap(),
+        ];
+        words.extend_from_slice(flags);
+        assert!(bazz(&words).status.success());
+
+        for needle in ["remarkablecomment", "parameterzz", "localzz"] {
+            assert!(holds(&debug, needle), "debug{extension} lacks {needle}");
+            assert!(
+                !holds(&release, needle),
+                "release{extension} holds {needle}"
+            );
+        }
+
+        let (debug_run, release_run) = match flags.is_empty() {
+            true => (run(&debug, &[]), run(&release, &[])),
+            false => (
+                bazz(&["run", debug.to_str().unwrap()]),
+                bazz(&["run", release.to_str().unwrap()]),
+            ),
+        };
+        let debug_error = text(&debug_run.stderr);
+        assert!(debug_error.contains("marked.bazz:4:"), "{debug_error}");
+        assert_eq!(debug_run.status.code(), Some(1));
+        let release_error = text(&release_run.stderr);
+        assert!(
+            release_error.starts_with("uncaught IndexError: index 3 is outside the list"),
+            "{release_error}"
+        );
+        assert!(release_error.contains("release build"), "{release_error}");
+        assert!(!release_error.contains("marked.bazz"), "{release_error}");
+        assert_eq!(release_run.status.code(), Some(1));
+    }
+}

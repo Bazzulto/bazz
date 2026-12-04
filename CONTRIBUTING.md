@@ -63,6 +63,22 @@ The top of that file says how. After 1.0, a change must also keep the
 promise of [spec chapter 19](spec/19-stability.md): if it could break a
 program that compiles today, it waits for 2.0, or deprecates first.
 
+## Releasing
+
+The owner makes a release in four steps. Nothing in them is automatic
+but the last.
+
+1. Rename `[Unreleased]` in [CHANGELOG.md](CHANGELOG.md) to the version and
+   the date, and open a new, empty `[Unreleased]`.
+2. Set `version` in `[workspace.package]` of `Cargo.toml` to the same
+   number, and let `Cargo.lock` follow.
+3. Merge that, then tag the merge commit `vMAJOR.MINOR.PATCH`, as in
+   `v0.1.0`, and push the tag.
+4. [release.yml](.github/workflows/release.yml) builds `bazz` for macOS
+   (arm64 and x86_64) and Linux (x86_64 and arm64, static), and attaches
+   the tarballs, each with its SHA-256, to a GitHub release whose notes
+   are the changelog section. It stops if the tag and `Cargo.toml` differ.
+
 ## Commits
 
 - **Atomic**: one logical change per commit. A commit that fixes a bug and

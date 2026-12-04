@@ -846,6 +846,13 @@ reads the answers already written in `resolutions` and
 `constructor_calls`. Each entry that leads to a marked symbol, away from
 its own declaration and outside other deprecated code, is a use.
 
+The library gets the same rule. Most of it is declared in files the
+checker reads like yours, so those uses are in `resolutions` too. The
+built-in types, such as `String` and `List`, have no symbols for their
+members: phase C writes down each use of a deprecated member in
+`Context::library_uses`, and phase E turns those notes into warnings.
+`bazz doc` shows the section on the member's page.
+
 ## The checker's error codes
 
 | Code | Meaning | Phase |
