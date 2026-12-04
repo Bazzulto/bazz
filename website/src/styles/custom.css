@@ -46,7 +46,6 @@
 }
 .hub-columns > div > h3 {
   margin-top: 0 !important;
-  margin-top: 0;
   font-size: var(--sl-text-lg);
 }
 .hub-columns ul {
