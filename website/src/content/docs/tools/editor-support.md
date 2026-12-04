@@ -187,4 +187,4 @@ plugin) and every other client need the same three facts:
 If something does not work, run `bazz lsp` by hand in a terminal: it waits
 for messages and prints nothing, which is how you know the command starts.
 Then look at your editor's LSP log. How the server works inside is in
-[the language server](/bazz/compiler/09-language-server/).
+[the language server](/bazz/compiler/10-language-server/).

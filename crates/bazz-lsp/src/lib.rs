@@ -11,7 +11,7 @@
 //! The server owns no language knowledge. It asks the compiler's crates:
 //! `bazz_check::check` for diagnostics and for the tables that say what a
 //! name is and what type an expression has, `bazz_project` for the files
-//! of a project, and `bazz_syntax` for the tree. docs/09-language-server.md
+//! of a project, and `bazz_syntax` for the tree. docs/10-language-server.md
 //! tells the story.
 //!
 //! The modules:

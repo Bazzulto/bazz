@@ -23,7 +23,7 @@ export interface Menu {
 const normalize = (id: string) => id.replace(/(^|\/)index$/, "").replace(/^\/|\/$/g, "");
 
 const RESOURCE_PAGES = ["spec/12-roadmap", "spec/19-stability", "compiler/glossary"];
-const TOOL_PAGES = ["spec/20-building-programs", "spec/21-projects-and-solutions", "compiler/07-executables", "compiler/08-projects", "compiler/09-language-server"];
+const TOOL_PAGES = ["spec/20-building-programs", "spec/21-projects-and-solutions", "compiler/07-executables", "compiler/08-projects", "compiler/10-language-server", "compiler/11-editor-extension"];
 const SECTION_OF_FOLDER: Record<string, Section> = {
   spec: "Language",
   api: "APIs",

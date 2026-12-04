@@ -32,6 +32,8 @@ the graph of references.
 **Bytecode.** A list of simple instructions for a virtual machine, such as
 `push 2` or `multiply`. Simpler and faster to run than a tree.
 
+**Capabilities.** The list of things a client and a server say they can do, exchanged when an LSP session starts: which position encoding, whether hover can be Markdown, whether completion can use snippets.
+
 **Captured variable.** A variable a lambda uses that is declared outside
 the lambda. It lives in a cell, so the lambda and the code around it
 share it.
@@ -78,6 +80,16 @@ documentation, in Markdown, kept by the compiler with the declaration.
 **Environment variable.** A named text a program gets from the program that started it, such as `HOME`.
 
 **Exit code.** The number from 0 to 255 a program hands the system when it ends; 0 means it went well.
+
+**Extension host.** The process of an editor that runs its extensions. The Bazz extension runs there and starts `bazz lsp` as a child process.
+
+**JSON-RPC.** A way to call a function in another process by sending JSON messages: a request with an `id` is answered by a response with the same `id`; a notification has no answer. LSP uses it.
+
+**Language client.** The part of an editor that speaks LSP to a language server: it sends the text you type and shows the answers.
+
+**Language server.** A program that answers an editor's questions about code (where is the error, what does this name mean, what can I type here) over the Language Server Protocol. `bazz lsp` is Bazz's.
+
+**LSP (Language Server Protocol).** The protocol between an editor and a language server: JSON-RPC messages over a pipe, with a fixed set of questions such as hover, completion and go to definition.
 
 **Member key.** The name of a library member as the type and the member,
 `"String.Upper"` or `"Error.new"` for a constructor. bazz-vm binds one
@@ -229,6 +241,8 @@ grammar.
 **Pattern.** What an arm of a `switch`, or an `is` test, compares a value
 with: a constant, an enum value, a type, or `_` for anything.
 
+**Position encoding.** What a column counts in an LSP position: UTF-8 bytes, UTF-16 units or Unicode characters. The compiler counts bytes; the server converts.
+
 **Pratt parsing.** A way to parse operators with one loop and a table of
 binding powers, instead of one function per precedence level. Also called
 precedence climbing.
@@ -329,6 +343,8 @@ a parameter, a local variable, a namespace.
 
 **Synchronize.** After a syntax error, skip tokens to a place where parsing
 can start fresh: the next `;`, or the `}` of the current block.
+
+**TextMate grammar.** A JSON file of regular expressions that colors code. It colors by the shape of the text only, so it never knows what a name means; that is the language server's job.
 
 **Time zone.** The rules a place's clocks follow: its offset from UTC and its daylight saving time.
 

@@ -60,7 +60,7 @@
 //!
 //! `bazz lsp` serves the Language Server Protocol on standard input and
 //! output, so an editor can show diagnostics, hover, completion and more
-//! (the crate `bazz-lsp`, docs/09-language-server.md).
+//! (the crate `bazz-lsp`, docs/10-language-server.md).
 //!
 //! # The version
 //!

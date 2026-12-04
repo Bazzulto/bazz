@@ -53,7 +53,7 @@ sized from the system's stack limit (`crates/bazz-vm/src/stack.rs`).
   says what is under the cursor from the checker's tables, `index.rs` walks
   one tree for docs and scopes, and `hover.rs`, `definition.rs`,
   `completion.rs`, `signature.rs`, `outline.rs` and `diagnostics.rs` are
-  the features. docs/09-language-server.md explains it;
+  the features. docs/10-language-server.md explains it;
   `crates/bazz-cli/tests/lsp.rs` drives every feature over stdio.
 - `crates/bazz-cli/`: the `bazz` binary; `command_line.rs` reads the
   command lines of `run` and `build`, `executable.rs` writes and finds the
