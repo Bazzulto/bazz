@@ -11,14 +11,9 @@
   --sl-color-accent-high: #2a1873;
 }
 
-/* Two bars on top at desktop width, one at phone width. */
+/* One bar on top, at every width. */
 :root {
   --sl-nav-height: 3.5rem;
-}
-@media (min-width: 50rem) {
-  :root {
-    --sl-nav-height: 7rem;
-  }
 }
 
 /* The documentation hub (home page): cards, then columns of links. */
