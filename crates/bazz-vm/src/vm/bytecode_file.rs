@@ -21,6 +21,15 @@
 //! stack trace shows a line and a column, and a span is a byte offset in
 //! that text.
 //!
+//! # Release and debug
+//!
+//! A debug build holds all of that. A release build holds none of the
+//! positions: no file text or name, every span written as 0..0, and the
+//! variables and parameters without their names. A runtime error then
+//! prints its class and message and says it is a release build
+//! (`Failure::render_release`), with no stack trace. The `FILE` section
+//! says which kind a file is.
+//!
 //! # The layout
 //!
 //! ```text
@@ -30,7 +39,8 @@
 //! body length           u64
 //! body checksum         u64, FNV-1a of the body
 //! body                  five sections, in this order:
-//!   FILE  the name and the text of every file
+//!   FILE  release or debug, then the name and the text of every file
+//!         (none in a release build)
 //!   SYMB  the symbols, the namespaces and the library's names
 //!   TYPE  the types, and the type and signature of each symbol
 //!   INDX  the index of declarations, and the types the machine names
@@ -61,7 +71,7 @@ mod codec;
 use std::collections::HashMap;
 use std::io::Write;
 
-use bazz_check::symbols::{Namespace, NamespaceId, Program, Symbol, SymbolId};
+use bazz_check::symbols::{Namespace, NamespaceId, Program, Symbol, SymbolId, SymbolKind};
 use bazz_check::types::{Signature, TypeId, TypeTable};
 use bazz_check::ParsedFile;
 
@@ -75,7 +85,7 @@ pub const MAGIC: &[u8; 8] = b"BAZZCODE";
 
 /// The version of the layout above. It changes when the layout does; the
 /// bazz version, checked too, already changes with every release.
-pub const FORMAT_VERSION: u32 = 1;
+pub const FORMAT_VERSION: u32 = 2;
 
 /// The version of this `bazz`, which a file must have been written by.
 pub const BAZZ_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -100,10 +110,28 @@ pub fn compile_to_bytecode(
     let program: &Program = program;
     let code = on_program_thread(|| compiler::compile(program, files, &index, &common, options))
         .ok_or_else(|| no_thread().render(&[], &[]))?;
-    let files: Vec<(String, String)> = names
+    // A release build keeps no file name and no text: a runtime error has
+    // no line to show, so the machine needs neither.
+    let files: Vec<(String, String)> = match options.release {
+        true => Vec::new(),
+        false => names
+            .iter()
+            .cloned()
+            .zip(files.iter().map(|file| file.source.clone()))
+            .collect(),
+    };
+    // Nor does it keep the name of a variable or a parameter: a slot
+    // number reads and writes them, never a name.
+    let symbols: Vec<Symbol> = program
+        .symbols
         .iter()
-        .cloned()
-        .zip(files.iter().map(|file| file.source.clone()))
+        .map(|symbol| match (options.release, &symbol.kind) {
+            (true, SymbolKind::Variable | SymbolKind::Parameter) => Symbol {
+                name: String::new(),
+                ..symbol.clone()
+            },
+            _ => symbol.clone(),
+        })
         .collect();
     let mut library: Vec<(String, SymbolId)> = program
         .library
@@ -113,12 +141,16 @@ pub fn compile_to_bytecode(
     library.sort();
 
     let mut sections: [Writer; 5] = Default::default();
-    let [file, symbols, types, index_section, code_section] = &mut sections;
+    for section in &mut sections {
+        section.strip_positions = options.release;
+    }
+    let [file, symbol_section, types, index_section, code_section] = &mut sections;
+    options.release.encode(file);
     files.encode(file);
-    program.symbols.encode(symbols);
-    program.namespaces.encode(symbols);
-    library.encode(symbols);
-    program.library_namespace.encode(symbols);
+    symbols.encode(symbol_section);
+    program.namespaces.encode(symbol_section);
+    library.encode(symbol_section);
+    program.library_namespace.encode(symbol_section);
     program.types.encode(types);
     program.symbol_types.encode(types);
     program.signatures.encode(types);
@@ -157,7 +189,10 @@ pub(crate) fn checksum(bytes: &[u8]) -> u64 {
 
 /// A program read from a bytecode file, ready to run.
 pub struct Bytecode {
-    /// How each file is shown in a stack trace, and its text.
+    /// A release build: no file text, no stack trace.
+    release: bool,
+    /// How each file is shown in a stack trace, and its text; empty in a
+    /// release build.
     files: Vec<(String, String)>,
     program: Program,
     index: Index,
@@ -229,6 +264,7 @@ impl Bytecode {
         arguments: Vec<String>,
     ) -> Result<u8, String> {
         let Bytecode {
+            release,
             files,
             program,
             index,
@@ -241,6 +277,9 @@ impl Bytecode {
         })
         .unwrap_or_else(|| Err(no_thread()));
         outcome.map_err(|failure| {
+            if release {
+                return failure.render_release();
+            }
             let sources: Vec<&str> = files.iter().map(|(_, source)| source.as_str()).collect();
             let names: Vec<String> = files.iter().map(|(name, _)| name.clone()).collect();
             failure.render(&sources, &names)
@@ -265,7 +304,12 @@ fn read_sections(mut sections: Vec<(std::borrow::Cow<str>, Reader)>) -> Result<B
     let [file, symbols, types, index, code] = &mut sections[..] else {
         unreachable!("one reader per section")
     };
-    let files = whole(file, Vec::<(String, String)>::decode)?;
+    let (release, files) = whole(file, |reader| {
+        Ok((
+            bool::decode(reader)?,
+            Vec::<(String, String)>::decode(reader)?,
+        ))
+    })?;
     let (symbols, namespaces, library, library_namespace) = whole(symbols, |reader| {
         Ok((
             Vec::<Symbol>::decode(reader)?,
@@ -313,6 +357,7 @@ fn read_sections(mut sections: Vec<(std::borrow::Cow<str>, Reader)>) -> Result<B
         type_arguments: HashMap::new(),
     };
     Ok(Bytecode {
+        release,
         files,
         program,
         index,

@@ -49,7 +49,8 @@ const SAMPLE: &str = "class Box<T> {\n  public readonly item: T\n  public new(it
 
 /// Every golden program that checks without errors prints, from its
 /// bytecode, byte for byte what it prints when compiled in memory, and
-/// fails with the same text, in a debug and in a release build.
+/// fails with the same text. A release build prints the same headline and
+/// says it is a release build, with no stack trace.
 #[test]
 fn every_golden_program_runs_the_same_from_its_bytecode() {
     let golden = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/golden");
@@ -65,12 +66,24 @@ fn every_golden_program_runs_the_same_from_its_bytecode() {
         }
         for options in [Options { release: false }, Options { release: true }] {
             let bytes = bytes_of(&source, options);
-            assert_eq!(
-                run_from_bytes(&bytes),
-                run_directly(&source, options),
-                "{}",
-                path.display()
-            );
+            let (out, failure) = run_from_bytes(&bytes);
+            let (direct_out, direct_failure) = run_directly(&source, options);
+            assert_eq!(out, direct_out, "{}", path.display());
+            let failure = match (options.release, failure) {
+                (true, Some(text)) => {
+                    assert!(text.contains("release build"), "{text}");
+                    assert!(!text.contains("main.bazz"), "{text}");
+                    text.lines().next().map(|headline| format!("{headline}\n"))
+                }
+                (_, failure) => failure,
+            };
+            let direct_failure = match options.release {
+                true => {
+                    direct_failure.and_then(|text| text.lines().next().map(|l| format!("{l}\n")))
+                }
+                false => direct_failure,
+            };
+            assert_eq!(failure, direct_failure, "{}", path.display());
         }
         ran += 1;
     }
@@ -123,7 +136,7 @@ fn a_file_of_another_version_is_refused() {
     bytes[MAGIC.len()] = 9;
     assert_eq!(
         load_error(&bytes),
-        "it has format version 9, and this bazz reads version 1"
+        "it has format version 9, and this bazz reads version 2"
     );
 
     let mut bytes = bytes_of(SAMPLE, Options::default());
@@ -191,4 +204,73 @@ fn find(bytes: &[u8], needle: &[u8]) -> usize {
         .windows(needle.len())
         .rposition(|window| window == needle)
         .expect("found")
+}
+
+/// A source with a name and a comment nobody else uses.
+const MARKED: &str = "// remarkablecomment\nfunction Halve(parameterzz: Int) Int {\n  var localzz = parameterzz / 2\n  return localzz\n}\nvar globalzz = Halve(8)\nConsole.WriteLine(globalzz)\nvar xs = [1]\nConsole.WriteLine(xs[globalzz])\n";
+
+fn contains(bytes: &[u8], needle: &str) -> bool {
+    bytes
+        .windows(needle.len())
+        .any(|window| window == needle.as_bytes())
+}
+
+#[test]
+fn a_release_build_holds_no_source_no_file_name_and_no_variable_names() {
+    let debug = bytes_of(MARKED, Options::default());
+    let release = bytes_of(MARKED, Options { release: true });
+    for needle in [
+        "remarkablecomment",
+        "parameterzz",
+        "localzz",
+        "globalzz",
+        "main.bazz",
+    ] {
+        let kind = if needle == "main.bazz" || needle == "remarkablecomment" {
+            "text"
+        } else {
+            "name"
+        };
+        assert!(
+            contains(&debug, needle),
+            "a debug build keeps the {kind} {needle}"
+        );
+        assert!(
+            !contains(&release, needle),
+            "a release build keeps the {kind} {needle}"
+        );
+    }
+    assert!(release.len() < debug.len());
+}
+
+#[test]
+fn a_release_build_is_deterministic_and_checked() {
+    let first = bytes_of(MARKED, Options { release: true });
+    assert_eq!(first, bytes_of(MARKED, Options { release: true }));
+    let mut damaged = first.clone();
+    let last = damaged.len() - 1;
+    damaged[last] ^= 1;
+    assert_eq!(
+        load_error(&damaged),
+        "it is damaged: its checksum does not match its contents"
+    );
+}
+
+#[test]
+fn a_release_failure_names_its_class_and_message_and_says_it_is_a_release_build() {
+    let (out, failure) = run_from_bytes(&bytes_of(MARKED, Options { release: true }));
+    assert_eq!(String::from_utf8(out).unwrap(), "4\n");
+    assert_eq!(
+        failure.as_deref(),
+        Some("uncaught IndexError: index 4 is outside the list, whose length is 1\nnote: this is a release build, so it has no stack trace; build it without --release to see where\n")
+    );
+}
+
+#[test]
+fn a_debug_failure_shows_file_line_and_column() {
+    let (_, failure) = run_from_bytes(&bytes_of(MARKED, Options::default()));
+    assert_eq!(
+        failure.as_deref(),
+        Some("uncaught IndexError: index 4 is outside the list, whose length is 1\n  at the script (main.bazz:9:19)\n")
+    );
 }

@@ -144,15 +144,29 @@ impl Failure {
         }
     }
 
+    fn headline(&self) -> String {
+        match self {
+            Failure::Uncaught { class, message, .. } => format!("uncaught {class}: {message}"),
+            Failure::Fatal { message, .. } => format!("fatal error: {message}"),
+        }
+    }
+
+    /// What `bazz` prints for a program built with `--release`: the
+    /// headline and a note, since a release build has no source text and
+    /// no positions to make a stack trace from (spec chapter 20).
+    pub fn render_release(&self) -> String {
+        let headline = self.headline();
+        format!(
+            "{headline}\nnote: this is a release build, so it has no stack trace; build it without --release to see where\n"
+        )
+    }
+
     /// The text `bazz` prints on stderr, in the format of spec chapter
     /// 10: the headline, then one `at` line per call, innermost first.
     /// `sources` holds the text of each file, by `FileId`, and `names` is
     /// how each file is shown, as diagnostics show it.
     pub fn render(&self, sources: &[&str], names: &[String]) -> String {
-        let headline = match self {
-            Failure::Uncaught { class, message, .. } => format!("uncaught {class}: {message}"),
-            Failure::Fatal { message, .. } => format!("fatal error: {message}"),
-        };
+        let headline = self.headline();
         let lines: Vec<String> = self
             .trace()
             .iter()

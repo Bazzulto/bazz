@@ -160,12 +160,18 @@ const TEST_ENUMS: (&str, &str) = (
 /// enum of its own has a deprecated value and is deprecated as a whole.
 #[cfg(test)]
 const TEST_DEPRECATED_STRING_MEMBERS: &str = "
+  /// A method for the tests.
+  ///
   /// - Deprecated 0.1: use `Lower`
   public function TestOld() String
 
+  /// A property for the tests.
+  ///
   /// - Deprecated 0.1: use `Length`
   public TestOldSize: Int { get; }
 
+  /// A static function for the tests.
+  ///
   /// - Deprecated: use `Format`
   public static function TestOldStatic() String
 }
@@ -174,7 +180,7 @@ const TEST_DEPRECATED_STRING_MEMBERS: &str = "
 #[cfg(test)]
 const TEST_DEPRECATED_ENUMS: (&str, &str) = (
     "Bazzulto/TestDeprecated.bazz",
-    "namespace Bazzulto\n\npublic enum TestKind {\n  /// - Deprecated 0.1: use `Fresh`\n  Stale,\n  Fresh\n}\n\n/// - Deprecated 0.1: use `TestKind`\npublic enum TestOldKind { One }\n",
+    "namespace Bazzulto\n\n/// An enum for the tests.\npublic enum TestKind {\n  /// A value for the tests.\n  ///\n  /// - Deprecated 0.1: use `Fresh`\n  Stale,\n  /// A value for the tests.\n  Fresh\n}\n\n/// An enum for the tests.\n///\n/// - Deprecated 0.1: use `TestKind`\npublic enum TestOldKind {\n  /// A value for the tests.\n  One\n}\n",
 );
 
 /// The text of a declaration file; in the unit tests, `String` also

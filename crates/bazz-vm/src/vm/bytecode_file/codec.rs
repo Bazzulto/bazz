@@ -49,6 +49,9 @@ use crate::value::Value;
 #[derive(Default)]
 pub(crate) struct Writer {
     pub(crate) bytes: Vec<u8>,
+    /// A release build: every `Span` is written as 0..0, so the file holds
+    /// no position of the source (`compile_to_bytecode`).
+    pub(crate) strip_positions: bool,
 }
 
 impl Writer {
@@ -393,7 +396,22 @@ macro_rules! codec_enum {
     };
 }
 
-codec_struct!(Span { start, end });
+impl Codec for Span {
+    fn encode(&self, writer: &mut Writer) {
+        let (start, end) = match writer.strip_positions {
+            true => (0, 0),
+            false => (self.start, self.end),
+        };
+        start.encode(writer);
+        end.encode(writer);
+    }
+    fn decode(reader: &mut Reader) -> Result<Self, String> {
+        Ok(Span {
+            start: Codec::decode(reader)?,
+            end: Codec::decode(reader)?,
+        })
+    }
+}
 
 codec_enum!(BinaryOperator {
     0 => Or, 1 => And, 2 => Equal, 3 => NotEqual, 4 => Less, 5 => LessEqual, 6 => Greater,
