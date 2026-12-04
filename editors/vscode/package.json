@@ -1,7 +1,7 @@
 {
   "name": "bazz",
   "displayName": "Bazz",
-  "description": "Language support for Bazz, the programming language of Bazzulto OS: highlighting, snippets, diagnostics, hover, completion, and run and check tasks.",
+  "description": "Language support for Bazz, the programming language of Bazzulto OS: highlighting, snippets, diagnostics, hover, completion, run and check tasks, and debugging.",
   "version": "0.1.0",
   "publisher": "bazzulto",
   "license": "MIT",
@@ -21,14 +21,16 @@
   },
   "categories": [
     "Programming Languages",
-    "Snippets"
+    "Snippets",
+    "Debuggers"
   ],
   "keywords": [
     "bazz",
     "bazzulto",
     "language server",
     "lsp",
-    "snippets"
+    "snippets",
+    "debugger"
   ],
   "galleryBanner": {
     "color": "#1e1e2e",
@@ -38,7 +40,9 @@
   "activationEvents": [
     "onLanguage:bazz",
     "workspaceContains:**/*.bazzproj",
-    "workspaceContains:**/*.bazzsln"
+    "workspaceContains:**/*.bazzsln",
+    "onDebugResolve:bazz",
+    "onDebugDynamicConfigurations:bazz"
   ],
   "contributes": {
     "languages": [
@@ -220,16 +224,95 @@
           }
         ]
       }
+    ],
+    "breakpoints": [
+      {
+        "language": "bazz"
+      }
+    ],
+    "debuggers": [
+      {
+        "type": "bazz",
+        "label": "Bazz",
+        "languages": [
+          "bazz"
+        ],
+        "configurationAttributes": {
+          "launch": {
+            "required": [
+              "program"
+            ],
+            "properties": {
+              "program": {
+                "type": "string",
+                "description": "A .bazz file, a folder, a .bazzproj or .bazzsln, or a debug .bzc file.",
+                "default": "${workspaceFolder}"
+              },
+              "args": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "The program's arguments.",
+                "default": []
+              },
+              "cwd": {
+                "type": "string",
+                "description": "The folder the program runs in.",
+                "default": "${workspaceFolder}"
+              },
+              "env": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "description": "Environment variables for the program.",
+                "default": {}
+              },
+              "stopOnEntry": {
+                "type": "boolean",
+                "description": "Stop at the first statement.",
+                "default": false
+              }
+            }
+          }
+        },
+        "initialConfigurations": [
+          {
+            "type": "bazz",
+            "request": "launch",
+            "name": "Debug Bazz program",
+            "program": "${workspaceFolder}",
+            "cwd": "${workspaceFolder}",
+            "args": []
+          }
+        ],
+        "configurationSnippets": [
+          {
+            "label": "Bazz: Launch",
+            "description": "Debug a Bazz program",
+            "body": {
+              "type": "bazz",
+              "request": "launch",
+              "name": "Debug Bazz program",
+              "program": "^\"\\${workspaceFolder}\"",
+              "cwd": "^\"\\${workspaceFolder}\"",
+              "args": []
+            }
+          }
+        ]
+      }
     ]
   },
   "scripts": {
     "compile": "node scripts/build.mjs",
     "watch": "node scripts/build.mjs --watch",
     "lint": "eslint src scripts test && tsc --noEmit",
-    "test": "npm run test:grammar && npm run test:snippets && npm run test:matcher",
+    "test": "npm run test:grammar && npm run test:snippets && npm run test:matcher && npm run test:debugger",
     "test:grammar": "vscode-tmgrammar-test -g syntaxes/bazz.tmLanguage.json -g syntaxes/bazz-project.tmLanguage.json \"test/grammar/*.bazz\" \"test/grammar/*.bazzproj\"",
     "test:snippets": "node test/snippets.test.mjs",
     "test:matcher": "node test/matcher.test.mjs",
+    "test:debugger": "node test/debugger.test.mjs",
     "package": "node scripts/build.mjs --minify && vsce package --no-dependencies --out bazz-0.1.0.vsix",
     "vscode:prepublish": "node scripts/build.mjs --minify"
   },
