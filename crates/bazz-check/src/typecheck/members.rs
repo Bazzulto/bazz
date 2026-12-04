@@ -191,13 +191,20 @@ impl Checker<'_> {
     /// types have no symbols, so `deprecation.rs` cannot find the use
     /// among the resolutions: it reads these notes instead.
     fn note_deprecated(&mut self, name: Span, deprecation: &Option<Deprecation>) {
+        let label = format!("`{}`", self.text(name));
+        self.note_deprecated_use(name, label, deprecation);
+    }
+
+    /// `label` is how the warning names the use: `` `Upper` ``, or `this
+    /// constructor of `Error``.
+    pub(crate) fn note_deprecated_use(
+        &mut self,
+        span: Span,
+        label: String,
+        deprecation: &Option<Deprecation>,
+    ) {
         if let Some(deprecation) = deprecation {
-            let note = (
-                self.file,
-                name,
-                self.text(name).to_string(),
-                deprecation.clone(),
-            );
+            let note = (self.file, span, label, deprecation.clone());
             self.context.library_uses.push(note);
         }
     }

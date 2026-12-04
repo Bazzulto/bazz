@@ -183,7 +183,7 @@ pub(crate) struct Context {
     pub(crate) import_edges: Vec<ImportEdge>,
     /// Uses of deprecated members of the built-in types, `String` or
     /// `Console`: they have no symbols, so phase C notes each use here
-    /// (file, name, member name, section) for `deprecation.rs`.
+    /// (file, span, how to name it, section) for `deprecation.rs`.
     pub(crate) library_uses: Vec<(FileId, Span, String, Deprecation)>,
 }
 

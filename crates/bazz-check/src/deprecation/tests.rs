@@ -148,3 +148,17 @@ fn a_deprecated_library_member_used_in_a_deprecated_declaration_is_quiet() {
     let source = "/// - Deprecated: gone soon\nfunction Old() String { return \"a\".TestOld() }\n";
     assert_eq!(script_codes(source), Vec::<&str>::new());
 }
+
+#[test]
+fn a_deprecated_constructor_of_a_built_in_class_warns_for_new_and_base() {
+    let text = rendered(&[("main.bazz", "var e = new OverflowError(\"no\")\n")]);
+    assert!(
+        text.starts_with(
+            "warning[W0013]: this constructor of `OverflowError` is deprecated since 0.1\n"
+        ),
+        "{text}"
+    );
+    assert!(text.contains("= help: use `Error`"), "{text}");
+    let derived = "class Mine : OverflowError {\n  public new() { base(\"x\") }\n}\n";
+    assert_eq!(script_codes(derived), ["W0013"]);
+}

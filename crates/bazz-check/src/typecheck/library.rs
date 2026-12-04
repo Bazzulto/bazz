@@ -357,6 +357,7 @@ impl Checker<'_> {
             .collect();
         Some(Callee {
             throws: constructor.throws.is_some(),
+            deprecation: deprecated(&constructor.doc),
             ..Callee::new(&self.show(ty), parameters, self.common.nothing)
         })
     }

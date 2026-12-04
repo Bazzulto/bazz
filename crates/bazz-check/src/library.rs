@@ -156,8 +156,9 @@ const TEST_ENUMS: (&str, &str) = (
 
 /// Deprecated members only the checker's unit tests see (W0013 for the
 /// library, spec chapter 19): no real member of the library is deprecated
-/// yet. `String` gets a method, a property and a static function, and an
-/// enum of its own has a deprecated value and is deprecated as a whole.
+/// yet. `String` gets a method, a property and a static function,
+/// `OverflowError` a deprecated constructor, and the enums below have a
+/// deprecated value and are deprecated as a whole.
 #[cfg(test)]
 const TEST_DEPRECATED_STRING_MEMBERS: &str = "
   /// A method for the tests.
@@ -187,6 +188,11 @@ const TEST_DEPRECATED_ENUMS: (&str, &str) = (
 /// declares the deprecated members above.
 #[cfg(test)]
 fn test_source(path: &'static str, source: &'static str) -> &'static str {
+    if path == "Bazzulto/OverflowError.bazz" {
+        let old = "  public new(message: String)";
+        let new = "  ///\n  /// - Deprecated 0.1: use `Error`\n  public new(message: String)";
+        return Box::leak(source.replace(old, new).into_boxed_str());
+    }
     if path != "Bazzulto/String.bazz" {
         return source;
     }

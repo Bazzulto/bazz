@@ -8,6 +8,13 @@
 //! `Program::constructor_calls`. So this pass does not look anything up:
 //! it finds the deprecated declarations, then reads those two tables.
 //!
+//! The members of the built-in types (`String`, `List`, `Console`...) have
+//! no symbols, so they are not among the resolutions: phase C notes each use
+//! of a deprecated one in `Context::library_uses` (`typecheck/members.rs`),
+//! and this pass turns the notes into warnings the same way. The library's
+//! types as a whole and the values of its enums are symbols, and are marked
+//! like yours (`builtin_types`).
+//!
 //! Why a pass of its own, and not a check in each place a name is used?
 //! A name is used in a dozen places (a call, a type, a pattern, an
 //! import...), and each would need the same question. Here it is asked
@@ -52,9 +59,9 @@ pub(crate) fn check_deprecations(files: &[ParsedFile], context: &mut Context) {
     }
     // A member of a built-in type has no symbol: phase C noted each use.
     // The library's own files may use each other's deprecated members.
-    for (file, span, name, deprecation) in &context.library_uses {
+    for (file, span, label, deprecation) in &context.library_uses {
         if !files[*file].library && !marked.inside(*file, *span) {
-            found.push((*file, warning(&format!("`{name}`"), *span, deprecation)));
+            found.push((*file, warning(label, *span, deprecation)));
         }
     }
     for (&(file, span), &index) in &program.constructor_calls {

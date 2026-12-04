@@ -78,7 +78,8 @@ How to use this file:
 - The stability promise of Bazz 1.0
   ([chapter 19](spec/19-stability.md)).
 - The `- Deprecated` section of a doc comment, and warning W0013 for every
-  use of a deprecated declaration
+  use of a deprecated declaration, also one of the library's, such as a
+  member of `String` or a constructor of `IndexError`
   ([chapter 19](spec/19-stability.md#deprecation)).
 
 ### Fixed
