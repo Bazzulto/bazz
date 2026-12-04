@@ -22,6 +22,9 @@ that answers it in practice.
 8. [Projects and solutions](08-projects.md): how `bazz` finds the files
    of a program made of several projects, and in which order it checks
    them.
+9. [The debugger](09-debugger.md): how `bazz debug` stops the machine,
+   speaks the Debug Adapter Protocol to any editor, and shows what the
+   program holds.
 
 The page for the next stage (native AArch64 code) is added when it is
 built.
