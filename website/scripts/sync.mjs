@@ -139,7 +139,11 @@ function writeApiIndex(out) {
 // `bazz doc` links pages as relative files (`./error.md`, `../string.md`),
 // which also work on GitHub. On the site a page lives at a route, so turn
 // each relative `.md` link into the route of the file it names (an
-// `index.md` is its folder's route), keeping the anchor.
+// `index.md` is its folder's route), keeping the anchor. A doc comment may
+// also link out of the API into the spec (`../../../spec/27-command-line.md`
+// from `library/Bazzulto/CommandLine/`): the API tree sits one level below
+// the site root, as `library/` does below the repo root, so such a link
+// leaves `api/` and names a site section.
 function rewriteApiLinks(dir, root = dir) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const file = path.join(dir, entry.name);
@@ -151,6 +155,7 @@ function rewriteApiLinks(dir, root = dir) {
     const text = fs.readFileSync(file, "utf8").replace(/\]\(((?:\.{1,2}\/)[^)\s#]*\.md)(#[^)\s]*)?\)/g, (_, link, anchor = "") => {
       const target = path.relative(root, path.resolve(path.dirname(file), link)).split(path.sep).join("/");
       const route = target.replace(/(^|\/)index\.md$/, "$1").replace(/\.md$/, "/");
+      if (route.startsWith("../")) return `](${BASE}/${route.slice(3)}${anchor})`;
       return `](${BASE}/api/${route}${anchor})`;
     });
     fs.writeFileSync(file, text);
