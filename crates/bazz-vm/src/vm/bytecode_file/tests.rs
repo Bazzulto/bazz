@@ -136,7 +136,7 @@ fn a_file_of_another_version_is_refused() {
     bytes[MAGIC.len()] = 9;
     assert_eq!(
         load_error(&bytes),
-        "it has format version 9, and this bazz reads version 2"
+        "it has format version 9, and this bazz reads version 3"
     );
 
     let mut bytes = bytes_of(SAMPLE, Options::default());

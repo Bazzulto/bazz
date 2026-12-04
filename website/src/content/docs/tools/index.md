@@ -15,6 +15,7 @@ current folder.
 | `bazz check [program]` | checks a program and prints what is wrong with it | [11](/bazz/spec/11-namespaces-and-visibility/) |
 | `bazz run [program] [arguments]` | checks a program and runs it | [16](/bazz/spec/16-files-and-the-environment/#how-a-program-gets-its-arguments) |
 | `bazz build <program> [-o <output>]` | checks a program and writes an executable that runs it | [20](/bazz/spec/20-building-programs/) |
+| `bazz debug [--port <number>]` | serves the Debug Adapter Protocol, so an editor can debug a program ([Debugging](/bazz/tools/debugging/)) | [20](/bazz/spec/20-building-programs/#debugging) |
 | `bazz new console\|library <Name>` | makes a project in the new folder `<Name>` | [21](/bazz/spec/21-projects-and-solutions/#commands) |
 | `bazz new sln <Name>` | makes the solution file `<Name>.bazzsln` | [21](/bazz/spec/21-projects-and-solutions/#commands) |
 | `bazz sln add <project>...` | adds project files to the solution of this folder | [21](/bazz/spec/21-projects-and-solutions/#commands) |

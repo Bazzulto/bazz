@@ -77,6 +77,13 @@ the class and the message and a note, since there is no line to point at
 instruction needs to know. The format version is 2 because of the new
 byte.
 
+Version 3 added what a debugger reads, for a debug build only
+(`bazz debug`, spec [chapter 20](../spec/20-building-programs.md#debugging)):
+per unit, where each statement starts and which variables are alive
+between which instructions, and the variable of each global. A release
+build clears it, like the positions. A file that holds it can be debugged;
+one that does not is refused.
+
 ## The layout
 
 ```mermaid

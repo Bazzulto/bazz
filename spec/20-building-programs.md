@@ -20,7 +20,9 @@ This chapter covers:
 - what a built program guarantees: it behaves exactly as `bazz run` of
   its source;
 - which versions of `bazz` read a bytecode file;
-- how a build chooses the system it is for.
+- how a build chooses the system it is for;
+- `bazz debug`, which runs a program under a debugger that any editor can
+  drive.
 
 ## bazz build
 
@@ -143,12 +145,149 @@ same stack trace as `bazz run`; only `bazz build --release` leaves it out.
 Names of classes, functions and members stay because the program reads
 them while it runs, for the text of an object, `typeof` and a trace.
 
+## Debugging
+
+```text
+bazz debug [--port <number>]
+```
+
+`bazz debug` runs a program under a debugger. It does not read a command
+line of its own: an editor starts it and talks to it in the **Debug
+Adapter Protocol** (DAP), the language editors and debuggers share, so one
+`bazz debug` serves every editor that speaks DAP. The editor says which
+program to run, in its `launch` request.
+
+By default `bazz debug` talks on its standard input and output. With
+`--port <number>` it listens on that port of `127.0.0.1` for one client,
+for editors that connect to a socket; port `0` picks a free port, and
+`bazz debug` prints `bazz debug: listening on 127.0.0.1:<port>` first. It
+never listens beyond the local machine, because a client can launch
+programs. Either way one `bazz debug` serves one session and ends with it.
+
+### What a debug build must carry
+
+A debugger stops at a **statement**, shows a **line** and names the
+**variables**. A debug build ([Release and debug builds](#release-and-debug-builds))
+holds all three: the text of each file and the position of each
+statement, and the names and scopes of the variables of each function. A
+release build holds none of them, so it cannot be debugged: a `.bzc` file
+built with `--release` is refused with `this is a release build, which
+keeps no source text, positions or variable names: build it without
+--release to debug it`, and a program given as source is always a debug
+build. Running without a debugger costs nothing: the machine runs a loop
+that has no debugger code in it.
+
+### The launch request
+
+A `launch` request has these attributes; only `program` is required.
+
+| Attribute | Type | Meaning |
+|-----------|------|---------|
+| `program` | String | a `.bazz` file, a folder, a `.bazzproj` or `.bazzsln`, or a `.bzc` file, as for `bazz run`; a relative path is taken from `cwd` |
+| `args` | List of String | the program's arguments (`Environment.Args`) |
+| `cwd` | String | the folder to run in |
+| `env` | Object | environment variables to set; `null` removes one |
+| `stopOnEntry` | Bool | stop at the first statement |
+
+A program with an error is not launched: its diagnostics arrive as
+`output` events on `stderr` and the request fails.
+
+### The requests it answers
+
+`initialize`, `launch`, `setBreakpoints`, `setExceptionBreakpoints`,
+`configurationDone`, `threads`, `stackTrace`, `scopes`, `variables`,
+`continue`, `next`, `stepIn`, `stepOut`, `pause`, `evaluate`, `terminate`
+and `disconnect`. Any other request fails with a message that names it.
+`bazz debug` honours what the client says in `initialize`:
+`linesStartAt1` and `columnsStartAt1` (lines and columns start at 0 or 1)
+and `pathFormat` (`path` or `uri`). It sends the `initialized` event once
+the program is compiled, so a client can set its breakpoints on lines
+that are known.
+
+There is one thread, `1`.
+
+### Breakpoints and stepping
+
+- A **line breakpoint** stops before the first statement of its line. A
+  line with no statement moves to the nearest later line that has one, and
+  the answer says which; a line after the last statement is not verified.
+- A **condition** is an expression evaluated in the frame; the breakpoint
+  stops only when it is `true`. A condition that fails to evaluate stops,
+  and the stop says why. A **hit condition** is `N`, `==N`, `>N`, `>=N`,
+  `<N`, `<=N` or `%N`, counted over the hits whose condition held.
+- **Step over** goes to the next statement of the same function, or of its
+  caller when the function returns; **step in** to the next statement
+  anywhere, into a call included; **step out** to the next statement
+  after the function returns. A statement that starts on the line the
+  program is on does not count as a new step, so `a(); b()` on one line
+  is one step; each round of a loop is a new step.
+- `pause` stops the program before its next instruction.
+- **Exception breakpoints** have two filters: `uncaught`, always on, stops
+  at the `throw` of an exception no `catch` will take, before anything
+  unwinds, so the whole stack is there to see; `all` also stops at the
+  exceptions that a `catch` takes.
+
+### What it shows
+
+`stackTrace` gives each call with the name a stack trace uses (`Divide`,
+`Stack.Pop`, `a lambda`, `the script`) and the position it is at. Each
+frame has the scopes `Parameters`, `Locals` (the variables alive at that
+position, and the ones a lambda captured), `This` (the fields of the
+object, in a method) and `Globals` (the variables of the script).
+
+`variables` expands a value: an object shows its fields, a List or tuple
+its elements, a Dictionary its entries, a Set, Queue or Stack its items,
+and a String its `Length`. `null` shows as `null`; a nullable holds
+either. The debugger never runs your code to show a value, so an
+overridden `ToString` is not called: an object is shown by its type and
+its first fields.
+
+`evaluate` reads an expression in a frame, for the watch window, hover
+and the debug console, and for conditions:
+
+| It supports | Examples |
+|-------------|----------|
+| literals | `1`, `2.5`, `"text"`, `'c'`, `true`, `null` |
+| names | variables, parameters, captured variables, globals, `this`, and the fields of `this` |
+| members | `p.x`; `Length` of a String or List; `Count` of a Dictionary, Set, Queue or Stack |
+| elements | `numbers[1]`, `scores["ana"]` |
+| operators | `! - * / % + < <= > >= == != && \|\|` and parentheses |
+
+It calls no method and no property that your code computes, so it cannot
+change the program or run your code: `shape.Area()` is not supported,
+fields are. An expression that fails gives an error response with the
+reason, such as `nope is not a variable here`.
+
+### The program's input and output
+
+What the program prints arrives as `output` events, `stdout` for the
+standard output and `stderr` for the standard error, and an exception that
+ends the program is printed on `stderr` as `bazz run` prints it. `bazz
+debug` does not use `runInTerminal`, so it works the same in every
+client, whether or not it supports it.
+
+The standard input of `bazz debug` carries the protocol, so the program
+cannot read it: `Console.ReadLine` finds the input ended. A program that
+starts another one with `Process` gives it no standard input and no
+standard output of its own unless the program redirects them
+([chapter 22](22-processes.md)): the child's output would otherwise be
+mixed into the protocol.
+
+When the program ends, the client gets `exited` with the exit code, the
+one `bazz run` would end with, and `terminated`. `terminate` and
+`disconnect` end the program at once, as `Environment.Exit` does: no
+`finally` runs. A Ctrl-C that reaches `bazz debug` as `SIGINT` runs the
+handler of `Environment.OnInterrupt`, as it does under `bazz run`
+([chapter 23](23-terminal-and-signals.md)).
+
 ## Bytecode files and versions
 
 A bytecode file runs only on the version of `bazz` that built it. It
 names that version, and any other refuses it with the message above. It
 also has a **format version**, the layout of the file, which changes when
-the layout does: version 2 added the release and debug kinds.
+the layout does: version 2 added the release and debug kinds, and version 3
+the statement positions and variable scopes a debugger reads
+([Debugging](#debugging)).
 Build the program again with the new `bazz` to run it there. An
 executable carries the `bazz` that built it, so it always runs.
 

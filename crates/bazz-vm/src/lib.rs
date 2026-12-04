@@ -48,6 +48,7 @@ mod state;
 mod time;
 mod vm;
 
+pub use vm::debug;
 pub use vm::{
     compile_to_bytecode, disassemble, run, run_with_arguments, Bytecode, Failure, Options,
     TraceLine, BAZZ_VERSION, FORMAT_VERSION, MAGIC,

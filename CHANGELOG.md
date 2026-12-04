@@ -24,6 +24,21 @@ How to use this file:
 
 ## [Unreleased]
 
+### Added
+
+- `bazz debug`, a Debug Adapter Protocol server over standard input and
+  output or, with `--port`, a local TCP port, so any editor that speaks DAP
+  can debug a Bazz program: line, conditional and hit-count breakpoints,
+  step over, in and out, pause, breakpoints on exceptions, the stack,
+  variables with their fields and elements, and `evaluate`. A release build
+  cannot be debugged ([chapter 20](spec/20-building-programs.md#debugging)).
+
+### Changed
+
+- The bytecode file has format version 3, which holds what a debugger
+  needs in a debug build; bytecode files built by 0.1.0 are built again
+  ([chapter 20](spec/20-building-programs.md#bytecode-files-and-versions)).
+
 ## [0.1.0] - 2026-12-03
 
 The first release: the language, its library and the `bazz` command as
