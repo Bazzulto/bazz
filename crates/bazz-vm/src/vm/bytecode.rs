@@ -397,6 +397,40 @@ pub(crate) struct Unit {
     /// runs, where an exception without a place of its own points, and
     /// where a call is made from.
     pub(crate) spans: Vec<Span>,
+    /// What a debugger needs and a release build leaves out: where each
+    /// statement starts, the variables and their scopes (`DebugInfo`).
+    pub(crate) debug: DebugInfo,
+}
+
+/// The statement that starts at an instruction: the places a debugger may
+/// stop, and where a line breakpoint can go.
+#[derive(Clone, Debug)]
+pub(crate) struct StatementStart {
+    pub(crate) pc: usize,
+    pub(crate) span: Span,
+}
+
+/// A variable of a unit and where it is alive: from the instruction that
+/// stored its first value up to the end of its block.
+#[derive(Clone, Debug)]
+pub(crate) struct LocalVariable {
+    pub(crate) symbol: SymbolId,
+    pub(crate) slot: usize,
+    /// It lives in a cell, because a lambda captures it.
+    pub(crate) boxed: bool,
+    pub(crate) from: usize,
+    pub(crate) to: usize,
+}
+
+/// The debug-only part of a `Unit`. Empty in a release build, so a
+/// release file carries none of it (`compile_to_bytecode`).
+#[derive(Clone, Debug, Default)]
+pub(crate) struct DebugInfo {
+    /// In order of `pc`.
+    pub(crate) statements: Vec<StatementStart>,
+    pub(crate) locals: Vec<LocalVariable>,
+    /// The variables a lambda captures, parallel to `Unit::captures`.
+    pub(crate) captured: Vec<SymbolId>,
 }
 
 /// A compiled program.
@@ -414,4 +448,6 @@ pub(crate) struct Compiled {
     pub(crate) values: HashMap<SymbolId, usize>,
     /// How many variables the script declares at its top level.
     pub(crate) globals: usize,
+    /// The variable of each global, by number (debug builds only).
+    pub(crate) global_symbols: Vec<SymbolId>,
 }

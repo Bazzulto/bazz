@@ -13,6 +13,7 @@
 
 use std::io::{self, Read, Write};
 use std::process::{Child, ChildStdin, Command, ExitStatus, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -76,6 +77,14 @@ impl WriteJob {
     }
 }
 
+static DETACHED: AtomicBool = AtomicBool::new(false);
+
+/// From now on a child that is not redirected gets no standard streams
+/// (`debug.rs`).
+pub(crate) fn detach_standard_streams() {
+    DETACHED.store(true, Ordering::Relaxed);
+}
+
 pub struct ChildState {
     pub name: String,
     child: Child,
@@ -110,12 +119,13 @@ impl ChildState {
             command.current_dir(directory);
         }
         command.envs(launch.environment.iter().map(|(n, v)| (n, v)));
-        let stdio = |piped: bool| {
-            if piped {
-                Stdio::piped()
-            } else {
-                Stdio::inherit()
-            }
+        // Under a debugger the standard streams carry the client's messages:
+        // a child that is not redirected gets none, not ours.
+        let detached = DETACHED.load(Ordering::Relaxed);
+        let stdio = |piped: bool| match (piped, detached) {
+            (true, _) => Stdio::piped(),
+            (false, true) => Stdio::null(),
+            (false, false) => Stdio::inherit(),
         };
         command
             .stdin(stdio(launch.input))

@@ -85,7 +85,7 @@ pub const MAGIC: &[u8; 8] = b"BAZZCODE";
 
 /// The version of the layout above. It changes when the layout does; the
 /// bazz version, checked too, already changes with every release.
-pub const FORMAT_VERSION: u32 = 2;
+pub const FORMAT_VERSION: u32 = 3;
 
 /// The version of this `bazz`, which a file must have been written by.
 pub const BAZZ_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -108,8 +108,17 @@ pub fn compile_to_bytecode(
 ) -> Result<Vec<u8>, String> {
     let (index, common) = classes::prepare(program, files);
     let program: &Program = program;
-    let code = on_program_thread(|| compiler::compile(program, files, &index, &common, options))
-        .ok_or_else(|| no_thread().render(&[], &[]))?;
+    let mut code =
+        on_program_thread(|| compiler::compile(program, files, &index, &common, options))
+            .ok_or_else(|| no_thread().render(&[], &[]))?;
+    // What only a debugger reads stays out of a release build, like the
+    // positions it points at.
+    if options.release {
+        for unit in &mut code.units {
+            unit.debug = Default::default();
+        }
+        code.global_symbols.clear();
+    }
     // A release build keeps no file name and no text: a runtime error has
     // no line to show, so the machine needs neither.
     let files: Vec<(String, String)> = match options.release {
@@ -190,14 +199,14 @@ pub(crate) fn checksum(bytes: &[u8]) -> u64 {
 /// A program read from a bytecode file, ready to run.
 pub struct Bytecode {
     /// A release build: no file text, no stack trace.
-    release: bool,
+    pub(super) release: bool,
     /// How each file is shown in a stack trace, and its text; empty in a
     /// release build.
-    files: Vec<(String, String)>,
-    program: Program,
-    index: Index,
-    common: Common,
-    code: Compiled,
+    pub(super) files: Vec<(String, String)>,
+    pub(super) program: Program,
+    pub(super) index: Index,
+    pub(super) common: Common,
+    pub(super) code: Compiled,
 }
 
 impl Bytecode {
@@ -249,6 +258,11 @@ impl Bytecode {
         read_sections(sections).map_err(damaged)
     }
 
+    /// Is this a release build, which cannot be debugged?
+    pub fn is_release(&self) -> bool {
+        self.release
+    }
+
     /// Runs the script, writing what it prints to `out`. An exception
     /// nobody caught, or a fatal error, comes back as the text to print on
     /// stderr, exactly as `bazz run` prints it (`Failure::render`).
@@ -273,7 +287,17 @@ impl Bytecode {
         } = self;
         let program = &program;
         let outcome = on_program_thread(move || {
-            execute(program, index, common, code, out, Heap::new(), arguments).0
+            execute(
+                program,
+                index,
+                common,
+                code,
+                out,
+                Heap::new(),
+                arguments,
+                None,
+            )
+            .0
         })
         .unwrap_or_else(|| Err(no_thread()));
         outcome.map_err(|failure| {

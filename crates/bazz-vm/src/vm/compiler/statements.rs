@@ -38,12 +38,17 @@ impl<'a, 'i> Compiler<'a, 'i> {
 
     /// A block: its variables are its own.
     fn block(&mut self, block: &'a Block) {
+        let scope = self.open_scope();
         self.builder().depth += 1;
         self.statements(&block.statements);
         self.builder().depth -= 1;
+        self.close_scope(scope);
     }
 
     pub(super) fn statement(&mut self, statement: &'a Statement) {
+        if !matches!(statement.kind, StatementKind::Block(_)) {
+            self.statement_start(statement.span);
+        }
         match &statement.kind {
             StatementKind::Var { names, value, .. } => {
                 match value {
@@ -135,6 +140,7 @@ impl<'a, 'i> Compiler<'a, 'i> {
                 // Each round is a block of its own: its variables are new
                 // each time, which a closure made in the round sees.
                 self.loop_body(top, |compiler| {
+                    let scope = compiler.open_scope();
                     compiler.builder().depth += 1;
                     if let Some(index) = index {
                         compiler.declare_named(*index);
@@ -142,6 +148,7 @@ impl<'a, 'i> Compiler<'a, 'i> {
                     compiler.declare_named(*variable);
                     compiler.statements(&body.statements);
                     compiler.builder().depth -= 1;
+                    compiler.close_scope(scope);
                 });
                 self.emit(Op::Jump(top));
                 self.patch(exit);
