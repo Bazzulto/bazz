@@ -213,6 +213,9 @@ function syncApi() {
 fs.mkdirSync(path.join(website, "src/assets"), { recursive: true });
 fs.copyFileSync(path.join(repo, "assets/logo/bazz.svg"), path.join(website, "src/assets/bazz.svg"));
 // The icons and the social image are served as they are, from public/.
+// Every file there is generated and git-ignored, so a fresh clone has no
+// public/ folder until this makes it.
+fs.mkdirSync(path.join(website, "public"), { recursive: true });
 for (const [from, to] of [
   ["bazz.svg", "favicon.svg"],
   ["bazz-16.png", "favicon-16.png"],
