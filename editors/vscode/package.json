@@ -2,7 +2,7 @@
   "name": "bazz",
   "displayName": "Bazz",
   "description": "Language support for Bazz, the programming language of Bazzulto OS: highlighting, snippets, diagnostics, hover, completion, run and check tasks, and debugging.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "bazzulto",
   "license": "MIT",
   "icon": "images/icon.png",

@@ -4,14 +4,14 @@ version = 4
 
 [[package]]
 name = "bazz-check"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bazz-syntax",
 ]
 
 [[package]]
 name = "bazz-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bazz-check",
  "bazz-lsp",
@@ -23,7 +23,7 @@ dependencies = [
 
 [[package]]
 name = "bazz-lsp"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bazz-check",
  "bazz-project",
@@ -36,7 +36,7 @@ dependencies = [
 
 [[package]]
 name = "bazz-project"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bazz-check",
  "bazz-syntax",
@@ -44,11 +44,11 @@ dependencies = [
 
 [[package]]
 name = "bazz-syntax"
-version = "0.1.0"
+version = "0.2.0"
 
 [[package]]
 name = "bazz-vm"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bazz-check",
  "bazz-syntax",
