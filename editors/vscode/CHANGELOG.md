@@ -4,6 +4,19 @@ All notable changes to the Bazz extension are in this file. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The
 extension version follows the version of the Bazz compiler.
 
+## [Unreleased]
+
+### Added
+
+- Debugging with `bazz debug`: a `bazz` debug type (F5, `launch.json`
+  completion, breakpoints in `.bazz` files), a default configuration when
+  there is no `launch.json`, and the launch attributes `program`, `args`,
+  `cwd`, `env`, `stopOnEntry` and `evaluateGetters`. The adapter is the
+  `bazz` of `bazz.path`.
+- The Variables view shows Environment (`Args`, `ExitCode`) and Statics
+  scopes, and watch and hover read `Environment.Args`, static fields and
+  properties, and computed properties.
+
 ## [0.1.0] - 2026-12-03
 
 First release.

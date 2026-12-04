@@ -13,7 +13,9 @@ launch.
 What you get: breakpoints on lines (with conditions and hit counts), step
 over, step in and step out, pause, a stop at an exception before it
 unwinds, the stack, the variables with their fields and elements, and
-expressions in the watch window and the debug console. [Chapter
+expressions in the watch window, on hover and in the debug console,
+including `Environment.Args`, static fields and properties that compute
+their value. [Chapter
 20](/bazz/spec/20-building-programs/#debugging) is the full reference.
 
 ## What you need
@@ -34,6 +36,7 @@ Every editor passes the same attributes in its `launch` request:
 | `cwd` | the folder to run in |
 | `env` | environment variables, an object of strings |
 | `stopOnEntry` | `true` to stop at the first statement |
+| `evaluateGetters` | `false` to never run the code of a property when you watch, hover or expand (default `true`) |
 
 ## Two ways to connect
 
@@ -145,9 +148,70 @@ the launch attributes above.
 
 ### VS Code
 
-The Bazz extension sets this up for you. If you write an extension, the
-section below shows the contribution.
+The Bazz extension sets this up for you; nothing to configure. Install it
+(see [editor support](/bazz/tools/editor-support/)), open a folder with a
+`.bazzproj`, or a `.bazz` file, and press **F5**. With no `launch.json`
+the extension debugs the folder's project, or the open file when no folder
+is open. The `bazz` it runs is the one of the `bazz.path` setting.
 
+For control, add a `.vscode/launch.json`:
+
+```json
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "bazz",
+      "request": "launch",
+      "name": "Debug the app",
+      "program": "${workspaceFolder}/App/App.bazzproj",
+      "args": ["--verbose"],
+      "cwd": "${workspaceFolder}",
+      "env": { "BAZZ_LEVEL": "debug" },
+      "stopOnEntry": false
+    }
+  ]
+}
+```
+
+Click the gutter beside a line to set a **breakpoint**; right-click it for a
+condition (`n == 3`, which may also read a property) or a hit count. The
+keys are the ones VS Code uses for every language:
+
+| Key | Does |
+|-----|------|
+| F5 | start, or continue |
+| F10 | step over |
+| F11 | step in |
+| Shift+F11 | step out |
+| F9 | toggle a breakpoint |
+| Shift+F5 | stop |
+
+**Watch and hover.** Add an expression to the Watch view, or point at a
+name in the editor. All of these work:
+
+```text
+x            p.x            numbers[1]        scores["ana"]
+Config.Max   MyApp.Settings.Name
+Environment.Args    Environment.Args[0]    Environment.Args.Length
+Environment.ExitCode    Math.PI    shape.Area
+```
+
+Methods (`shape.Area()`) are not called. A property that computes its
+value (`Area: Float { get { ... } }`) runs its code to answer, with a budget
+of instructions, no breakpoints inside it, and the program left as it
+was; if it throws or never ends, you see the error and the program is
+untouched. **What is not undone** is what the property wrote or printed, so
+set `"evaluateGetters": false` in the configuration if your properties
+have effects.
+
+**The Variables view** has, besides Parameters, Locals, This and Globals,
+an **Environment** scope (`Args`, expandable, and `ExitCode`) and a
+**Statics** scope (the classes of your program with static state, and the
+library's). A property that computes its value shows an eye icon: it runs
+when you click it, not when you expand the object.
+
+If you write an extension, the section below shows the contribution.
 ## For editor extensions: the `debuggers` contribution
 
 An extension for VS Code adds a debugger of type `bazz` that runs
@@ -174,7 +238,8 @@ An extension for VS Code adds a debugger of type `bazz` that runs
               "args": { "type": "array", "items": { "type": "string" }, "default": [] },
               "cwd": { "type": "string", "default": "${workspaceFolder}" },
               "env": { "type": "object", "additionalProperties": { "type": "string" }, "default": {} },
-              "stopOnEntry": { "type": "boolean", "default": false }
+              "stopOnEntry": { "type": "boolean", "default": false },
+              "evaluateGetters": { "type": "boolean", "default": true }
             }
           }
         },
