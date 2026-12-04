@@ -7,7 +7,7 @@ import { getCollection } from "astro:content";
 const BASE = "/bazz";
 const GITHUB = "https://github.com/Bazzulto/bazz";
 
-export type Section = "Language" | "APIs" | "Tools" | "Resources";
+export type Section = "Language" | "APIs" | "Tools" | "Resources" | "Learn";
 export interface Link {
   label: string;
   href: string;
@@ -28,11 +28,12 @@ const SECTION_OF_FOLDER: Record<string, Section> = {
   spec: "Language",
   api: "APIs",
   tools: "Tools",
-  // Learning the language starts in the Language section; how the
-  // compiler, the VM and the tools work inside lives with the tools.
-  learn: "Language",
+  // Getting started is practical and opens the Language section. Learn
+  // holds the theory: the learning path and every article on how a
+  // compiler, a virtual machine and the tools around them work.
   "getting-started": "Language",
-  compiler: "Tools",
+  learn: "Learn",
+  compiler: "Learn",
   resources: "Resources",
   "why-bazz": "Resources",
   changelog: "Resources",
@@ -71,7 +72,6 @@ async function build() {
       section: "Language",
       items: [
         page("Get started", "getting-started/"),
-        page("Learn Bazz, step by step", "learn/"),
         page("Language reference", "spec/"),
         spec("Overview", "01-overview"),
         spec("Lexical structure", "02-lexical-structure"),
@@ -110,10 +110,6 @@ async function build() {
         page("bazz doc", "tools/#write-the-documentation"),
         page("Editor support", "tools/editor-support/"),
         spec("Projects and solutions", "21-projects-and-solutions"),
-        page("How Bazz works inside", "compiler/"),
-        page("Bytecode files and executables", "compiler/07-executables/"),
-        page("How the debugger works", "compiler/09-debugger/"),
-        page("How the language server works", "compiler/10-language-server/"),
       ],
     },
     {
@@ -129,6 +125,25 @@ async function build() {
         page("Standard library scope", "design/standard-library/"),
         { label: "Golden programs on GitHub", href: `${GITHUB}/tree/main/tests/golden` },
         { label: "Source on GitHub", href: GITHUB },
+      ],
+    },
+    {
+      label: "Learn",
+      section: "Learn",
+      items: [
+        page("Learn Bazz, step by step", "learn/"),
+        page("How a compiler works", "compiler/"),
+        page("The compiler pipeline", "compiler/01-pipeline/"),
+        page("The lexer", "compiler/02-lexer/"),
+        page("The parser", "compiler/03-parser/"),
+        page("The checker", "compiler/04-checker/"),
+        page("The interpreter", "compiler/05-interpreter/"),
+        page("The virtual machine", "compiler/06-vm/"),
+        page("Bytecode files and executables", "compiler/07-executables/"),
+        page("Loading projects and solutions", "compiler/08-projects/"),
+        page("The debugger", "compiler/09-debugger/"),
+        page("The language server", "compiler/10-language-server/"),
+        page("The editor extension", "compiler/11-editor-extension/"),
       ],
     },
   ];
