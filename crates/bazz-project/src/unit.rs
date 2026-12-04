@@ -40,6 +40,9 @@ pub struct Program {
     /// For each file, the path to print, as you can open it from where
     /// `bazz` runs: `Geometry/Shapes/Circle.bazz`.
     pub names: Vec<String>,
+    /// For each file, its path on disk, which an editor matches against
+    /// the documents it has open.
+    pub paths: Vec<PathBuf>,
     /// For each file, the project it belongs to.
     pub projects: Vec<ProjectId>,
 }
@@ -53,9 +56,21 @@ pub struct Checked {
 
 /// The files of `project` and of every project it references.
 pub fn program(build: &Build, project: ProjectId) -> Result<Program, String> {
+    program_with(build, project, &|_| None)
+}
+
+/// As `program`, but `unsaved` may give the text of a file instead of what
+/// is on disk: a language server asks it for the documents an editor holds
+/// open with changes not saved yet.
+pub fn program_with(
+    build: &Build,
+    project: ProjectId,
+    unsaved: &dyn Fn(&Path) -> Option<String>,
+) -> Result<Program, String> {
     let mut program = Program {
         files: Vec::new(),
         names: Vec::new(),
+        paths: Vec::new(),
         projects: Vec::new(),
     };
     for id in build.with_references(project) {
@@ -69,13 +84,17 @@ pub fn program(build: &Build, project: ProjectId) -> Result<Program, String> {
                 .components()
                 .map(|part| part.as_os_str().to_string_lossy().into_owned())
                 .collect();
-            let source = fs::read_to_string(&file)
-                .map_err(|error| format!("bazz: cannot read {}: {error}", file.display()))?;
+            let source = match unsaved(&file) {
+                Some(source) => source,
+                None => fs::read_to_string(&file)
+                    .map_err(|error| format!("bazz: cannot read {}: {error}", file.display()))?,
+            };
             program.files.push(SourceFile {
                 path: parts.join("/"),
                 source,
             });
             program.names.push(tidy(&file).display().to_string());
+            program.paths.push(file);
             program.projects.push(id);
         }
     }
@@ -130,7 +149,16 @@ fn holds_a_project(folder: &Path) -> bool {
 /// Checks `project` with the projects it references, and adds the
 /// project rules (E0112, E0113) to what the checker found.
 pub fn check(build: &Build, project: ProjectId) -> Result<Checked, String> {
-    let program = program(build, project)?;
+    check_with(build, project, &|_| None)
+}
+
+/// As `check`, reading `unsaved` texts before the disk (see `program_with`).
+pub fn check_with(
+    build: &Build,
+    project: ProjectId,
+    unsaved: &dyn Fn(&Path) -> Option<String>,
+) -> Result<Checked, String> {
+    let program = program_with(build, project, unsaved)?;
     let mut result = bazz_check::check(&program.files);
     let mut added = Vec::new();
     let mut owners: HashMap<String, (ProjectId, usize)> = HashMap::new();
