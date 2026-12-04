@@ -45,7 +45,10 @@
 //! `Debug.Assert` off, and does not evaluate its arguments. Nothing the
 //! checker reports depends on it, so `bazz check --release` prints what
 //! `bazz check` prints; the flag is accepted there so that one command line
-//! works for both.
+//! works for both. `bazz build --release` also leaves the source text, the
+//! positions and the names of variables out of the file, so a runtime error
+//! of the built program has no stack trace (spec chapter 20, "Release and
+//! debug builds").
 //!
 //! # Documentation
 //!

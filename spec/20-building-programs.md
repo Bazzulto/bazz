@@ -36,8 +36,11 @@ inside, and its name is the project file's. The flags may come anywhere
 after `build`:
 
 - `--release` makes a release build, as for `bazz run`: `Debug.Assert`
-  does nothing ([chapter 13](13-the-bazzulto-namespace.md#debug)). The
-  choice is made when you build; the built program keeps it.
+  does nothing ([chapter 13](13-the-bazzulto-namespace.md#debug)), and the
+  built program holds no source text, no file names, no positions and no
+  variable names, as [Release and debug builds](#release-and-debug-builds)
+  says. Without it, `bazz build` makes a **debug** build, the default.
+  The choice is made when you build; the built program keeps it.
 - `--bytecode` writes a bytecode file instead of an executable.
 - `-o <output>` names the file to write. Without it, the file takes the
   program's name: `greet.bazz` and the folder `greet/` give `greet`
@@ -79,7 +82,8 @@ same way:
 - an uncaught exception or a fatal error prints the same message and the
   same stack trace ([chapter 10](10-exceptions.md#uncaught-exceptions)).
   Files are named in the trace as `bazz build` was given them: build
-  from the folder you would run from;
+  from the folder you would run from. A release build prints the message
+  but no stack trace, as [below](#release-and-debug-builds) says;
 - it ends with the same exit status
   ([chapter 16](16-files-and-the-environment.md#exit-codes));
 - it gets its arguments and its environment the same way. Every word
@@ -92,8 +96,9 @@ checks the program, and the built program never does.
 
 A built program does not check its source again. It holds what the
 compiler made of it, the **bytecode**: the instructions of the
-[virtual machine](../docs/06-vm.md), and what it needs to run them and to
-write stack traces, among which the text of each file of the program.
+[virtual machine](../docs/06-vm.md), and what it needs to run them. A
+debug build also holds what it needs to write stack traces, among which
+the text of each file of the program.
 
 A built program that cannot be loaded does not run: it prints why on
 stderr, such as `bazz: cannot run greet: it is damaged: its checksum does
@@ -106,10 +111,44 @@ not match its contents`, and ends with `1`. The reasons are:
 | another version of `bazz` built it | `it was built by bazz <version>, and this is bazz <version>: build it again with this bazz` |
 | it was changed or cut after it was built | `it is damaged: ...` |
 
+## Release and debug builds
+
+A build is a debug build unless you give `--release`.
+
+| | Debug (the default) | Release (`--release`) |
+|---|---|---|
+| `Debug.Assert` | runs | does nothing |
+| Source text and file names | inside the file | not in the file |
+| Positions of the code | kept | not in the file |
+| Names of variables and parameters | kept | not in the file |
+| Names of classes, functions and members | kept | kept |
+| A runtime error prints | its class and message, then a stack trace with `file:line:column` and a code excerpt | its class and message, then a note that this is a release build |
+
+Why? A debug build is for you: when it fails, it shows where. A release
+build is for the people you give the program to: it does not carry your
+source with it, and a smaller file is all it needs. Strings in your code
+are part of what the program does, so they stay; only what exists to
+explain errors to you is left out.
+
+A runtime error in a release build looks like this, and the program ends
+with `1`, as it does in a debug build:
+
+```text
+uncaught IndexError: index 3 is outside the list, whose length is 1
+note: this is a release build, so it has no stack trace; build it without --release to see where
+```
+
+`bazz run --release` runs the source, so it has all of it and prints the
+same stack trace as `bazz run`; only `bazz build --release` leaves it out.
+Names of classes, functions and members stay because the program reads
+them while it runs, for the text of an object, `typeof` and a trace.
+
 ## Bytecode files and versions
 
 A bytecode file runs only on the version of `bazz` that built it. It
-names that version, and any other refuses it with the message above.
+names that version, and any other refuses it with the message above. It
+also has a **format version**, the layout of the file, which changes when
+the layout does: version 2 added the release and debug kinds.
 Build the program again with the new `bazz` to run it there. An
 executable carries the `bazz` that built it, so it always runs.
 

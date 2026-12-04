@@ -49,11 +49,33 @@ machine reads:
 - the **units**: the instructions of every function, method and lambda;
 - the **text of each file**, because a stack trace shows a line and a
   column, and the machine knows only the byte where the code starts.
+  A release build leaves this out, as the next section says.
 
 The file does not hold the syntax tree. The machine used to read a few
 facts from it while it ran, such as whether a constructor calls
 `base(...)`. Those facts now go into the index before the program starts,
 so a program loaded from a file, which has no tree, runs the same way.
+
+## Release and debug
+
+Only the text of the files, the positions and the names of locals exist
+to explain an error to a person, so `bazz build --release` writes the file
+without them:
+
+- the `FILE` section starts with one byte, release or debug, and a release
+  file lists no file;
+- every span (`Span`, a start and an end byte) is written as 0..0,
+  in the code and in the symbols' sites, so the `spans` table of each unit
+  and the spans inside instructions hold no position;
+- a variable or a parameter symbol has an empty name: the machine reads a
+  slot number, never a name.
+
+The reader gives the program the same instructions, and a failure prints
+the class and the message and a note, since there is no line to point at
+(`Failure::render_release`). The writer does this in one place: the
+`Writer` has a `strip_positions` flag that the `Span` codec reads, so no
+instruction needs to know. The format version is 2 because of the new
+byte.
 
 ## The layout
 
@@ -66,7 +88,7 @@ flowchart TB
         length --> sum["checksum of the body: u64"]
     end
     subgraph body["Body: five sections"]
-        file["FILE: names and texts"] --> symb["SYMB: symbols, namespaces"]
+        file["FILE: release or debug, names and texts"] --> symb["SYMB: symbols, namespaces"]
         symb --> type["TYPE: types, signatures"]
         type --> indx["INDX: index of declarations"]
         indx --> code["CODE: the units"]
