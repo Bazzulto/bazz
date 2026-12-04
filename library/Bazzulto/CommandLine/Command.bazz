@@ -12,8 +12,8 @@ namespace Bazzulto.CommandLine
 /// `--version` when you set `Version`: `ParseOrExit` answers them for you
 /// and ends the program. A mistake in how you define the command, such as
 /// a name used twice, throws an `ArgumentError` at once, since a correct
-/// program never makes it. [Chapter 27](../../../spec/27-command-line.md)
-/// has the exact rules.
+/// program never makes it. Chapter 27 of the spec has
+/// the exact rules.
 ///
 /// Example:
 /// ```bazz

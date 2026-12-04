@@ -154,7 +154,7 @@ writing a tree always ends.
   surrogate is an error.
 
 The text is already a String, so it is UTF-8 by the rules of
-[chapter 3](03-types.md#strings); a file is read with `File.ReadAllText`.
+[chapter 3](03-types.md#the-built-in-types); a file is read with `File.ReadAllText`.
 
 A number without a fraction and without an exponent that fits an Int is an
 integer node (`IsInt` is true); any other number is a Float node. `-0`
