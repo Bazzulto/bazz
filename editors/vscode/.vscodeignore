@@ -2,7 +2,7 @@
 !dist/extension.js
 !syntaxes/**
 !snippets/**
-!images/**
+!images/icon.png
 !language-configuration.json
 !language-configuration-project.json
 !README.md
