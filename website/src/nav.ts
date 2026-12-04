@@ -141,6 +141,7 @@ async function build() {
         page("The bazz command", "tools/"),
         page("bazz new", "tools/#make-a-project"),
         page("bazz build", "tools/#build-an-executable"),
+        page("Debugging", "tools/debugging/"),
         page("bazz doc", "tools/#write-the-documentation"),
         page("Editor support", "tools/editor-support/"),
         spec("Projects and solutions", "21-projects-and-solutions"),

@@ -55,6 +55,7 @@ mod bytecode_file;
 mod calls;
 mod classes;
 mod compiler;
+pub mod debug;
 mod disassemble;
 mod display;
 mod exceptions;
@@ -225,6 +226,8 @@ pub(crate) struct Machine<'a> {
     /// and whether it is running: a second signal waits for no one.
     pub(crate) interrupt: Option<Value>,
     pub(crate) interrupted: bool,
+    /// The debugger, when the program runs under one (`debug.rs`).
+    pub(crate) debugger: Option<Box<debug::Debugger>>,
 }
 
 /// The payload `Environment.Exit` unwinds the program's thread with, like
@@ -288,7 +291,7 @@ pub(crate) fn run_keeping_heap(
     let program: &Program = program;
     on_program_thread(move || {
         let code = compiler::compile(program, files, &index, &common, options);
-        execute(program, index, common, code, out, heap, arguments)
+        execute(program, index, common, code, out, heap, arguments, None)
     })
     .unwrap_or_else(|| (Err(no_thread()), Heap::new()))
 }
@@ -323,6 +326,8 @@ pub(crate) fn no_thread() -> Failure {
 
 /// The body of the program's thread: runs the script of compiled code,
 /// whether it was compiled just now or read from a bytecode file.
+// One argument over clippy's limit: the debugger rides along with what a run needs.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn execute<'a>(
     program: &'a Program,
     index: Index,
@@ -331,6 +336,7 @@ pub(crate) fn execute<'a>(
     out: &'a mut (dyn Write + Send),
     heap: Heap,
     arguments: Vec<String>,
+    debugger: Option<Box<debug::Debugger>>,
 ) -> (Result<u8, Failure>, Heap) {
     let base = 0u8;
     let stack_base = std::hint::black_box(&base) as *const u8 as usize;
@@ -357,6 +363,7 @@ pub(crate) fn execute<'a>(
         exit_code: 0,
         interrupt: None,
         interrupted: false,
+        debugger,
     };
     // A fatal error unwinds the Rust stack (`exceptions::fatal`); it stops
     // here, where the heap can still be handed back.
@@ -382,6 +389,7 @@ impl<'a> Machine<'a> {
         let Some(script) = self.code.script else {
             return Ok(());
         };
+        self.debug_start();
         self.run_unit(script, None, Vec::new())?;
         Ok(())
     }

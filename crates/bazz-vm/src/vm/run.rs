@@ -52,8 +52,20 @@ impl<'a> Machine<'a> {
     /// Runs instructions until the entry frame at the top when it starts
     /// returns, and gives its result, or the exception that left it.
     pub(crate) fn execute(&mut self) -> Run<Value> {
+        // Two copies of the loop: the one a program always runs has no
+        // debugger code in it (`debug.rs`, "Zero cost when not debugging").
+        match self.debugger.is_some() {
+            true => self.run_loop::<true>(),
+            false => self.run_loop::<false>(),
+        }
+    }
+
+    fn run_loop<const DEBUG: bool>(&mut self) -> Run<Value> {
         let code = Rc::clone(&self.code);
         loop {
+            if DEBUG {
+                self.debug_instruction();
+            }
             // A signal came: the safe point where its handler runs (spec
             // chapter 23). One relaxed load per instruction.
             if crate::signal::pending() {
@@ -73,7 +85,12 @@ impl<'a> Machine<'a> {
             let done = match self.step(&unit.ops[pc], base) {
                 Ok(Next::Go) => continue,
                 Ok(Next::Return(value)) => self.leave(Ok(value)),
-                Err(Stop::Throw(thrown)) => self.unwind(thrown),
+                Err(Stop::Throw(thrown)) => {
+                    if DEBUG {
+                        self.debug_exception(&thrown);
+                    }
+                    self.unwind(thrown)
+                }
             };
             if let Some(done) = done {
                 return done;

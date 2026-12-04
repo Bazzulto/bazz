@@ -47,7 +47,9 @@ use bazz_check::ParsedFile;
 use bazz_syntax::ast::{self, Block, Expression, Item, Member, PropertyBody, StatementKind};
 use bazz_syntax::span::Span;
 
-use super::bytecode::{Capture, Compiled, Op, Parameter, Unit};
+use super::bytecode::{
+    Capture, Compiled, DebugInfo, LocalVariable, Op, Parameter, StatementStart, Unit,
+};
 use super::{Code, Common, Index, Options};
 use crate::value::Value;
 
@@ -73,6 +75,13 @@ pub(crate) fn compile(
     compiler.find_globals();
     compiler.declarations();
     compiler.compiled.globals = compiler.globals.len();
+    let mut globals: Vec<(usize, SymbolId)> = compiler
+        .globals
+        .iter()
+        .map(|(&symbol, &number)| (number, symbol))
+        .collect();
+    globals.sort();
+    compiler.compiled.global_symbols = globals.into_iter().map(|(_, symbol)| symbol).collect();
     compiler.compiled
 }
 
@@ -117,6 +126,10 @@ struct Builder<'a> {
     locals: HashMap<SymbolId, (usize, bool)>,
     slots: usize,
     captures: Vec<(SymbolId, Capture)>,
+    /// Where each statement starts, and the variables with their scopes,
+    /// for a debugger (`DebugInfo`).
+    statements: Vec<StatementStart>,
+    variables: Vec<LocalVariable>,
     /// What a `break`, `continue` or `return` leaves on its way out.
     scopes: Vec<Scope<'a>>,
     /// How many blocks deep the code being compiled is.
@@ -400,16 +413,54 @@ impl<'a, 'i> Compiler<'a, 'i> {
                 self.statements(&block.statements);
                 self.emit(Op::Push(Value::Null));
             }
-            Body::Expression(expression) => self.expression(expression),
+            Body::Expression(expression) => {
+                self.statement_start(expression.span);
+                self.expression(expression)
+            }
         }
         self.emit(Op::Return);
         self.close()
+    }
+
+    /// Notes that a statement (or the expression of an expression body)
+    /// starts at the next instruction. A statement that starts where the
+    /// last one did, a block around its first statement, adds nothing.
+    fn statement_start(&mut self, span: Span) {
+        let pc = self.here();
+        let builder = self.builder();
+        if builder.statements.last().is_none_or(|last| last.pc != pc) {
+            builder.statements.push(StatementStart { pc, span });
+        }
+    }
+
+    /// The variables declared from now on end with `close_scope`.
+    fn open_scope(&mut self) -> usize {
+        self.builder().variables.len()
+    }
+
+    fn close_scope(&mut self, mark: usize) {
+        let end = self.here();
+        for variable in &mut self.builder().variables[mark..] {
+            if variable.to == usize::MAX {
+                variable.to = end;
+            }
+        }
     }
 
     /// Ends the innermost open unit and gives its number.
     fn close(&mut self) -> usize {
         let builder = self.open.pop().expect("an open unit");
         let coerces_result = builder.result.is_some_and(|result| self.coerces(result));
+        let end = builder.ops.len();
+        let mut variables = builder.variables;
+        for variable in variables.iter_mut().filter(|v| v.to == usize::MAX) {
+            variable.to = end;
+        }
+        let debug = DebugInfo {
+            statements: builder.statements,
+            locals: variables,
+            captured: builder.captures.iter().map(|&(symbol, _)| symbol).collect(),
+        };
         self.compiled.units.push(Unit {
             code: builder.code,
             file: builder.file,
@@ -421,6 +472,7 @@ impl<'a, 'i> Compiler<'a, 'i> {
             captures: builder.captures.into_iter().map(|(_, from)| from).collect(),
             ops: builder.ops,
             spans: builder.spans,
+            debug,
         });
         self.compiled.units.len() - 1
     }
@@ -489,6 +541,15 @@ impl<'a, 'i> Compiler<'a, 'i> {
         let slot = builder.slots;
         builder.slots += 1;
         builder.locals.insert(symbol, (slot, boxed));
+        // A parameter is alive from the start; a variable from the
+        // instruction after its first store (`define` moves it).
+        builder.variables.push(LocalVariable {
+            symbol,
+            slot,
+            boxed,
+            from: 0,
+            to: usize::MAX,
+        });
         (slot, boxed)
     }
 
@@ -517,6 +578,10 @@ impl<'a, 'i> Compiler<'a, 'i> {
             (slot, true) => self.emit(Op::NewCell(slot)),
             (slot, false) => self.emit(Op::SetLocal(slot)),
         };
+        let alive = self.here();
+        if let Some(variable) = self.builder().variables.last_mut() {
+            variable.from = alive;
+        }
     }
 
     fn read_variable(&mut self, symbol: SymbolId) {
@@ -677,6 +742,8 @@ impl<'a> Builder<'a> {
             locals: HashMap::new(),
             slots: 0,
             captures: Vec::new(),
+            statements: Vec::new(),
+            variables: Vec::new(),
             scopes: Vec::new(),
             depth: 0,
             script: false,

@@ -27,7 +27,13 @@ fn write_error(machine: &mut Machine, call: NativeCall) -> Run<Reply> {
     }
     // A program whose streams are closed has nobody to tell.
     let _ = machine.out.flush();
-    let _ = std::io::stderr().write_all(text.as_bytes());
+    // Under a debugger the client shows it (`debug.rs`).
+    match &machine.debugger {
+        Some(debugger) => debugger.output(true, text),
+        None => {
+            let _ = std::io::stderr().write_all(text.as_bytes());
+        }
+    }
     Ok(Value::Null.into())
 }
 
@@ -70,6 +76,11 @@ pub(super) fn stdin_line(machine: &mut Machine, at: Span) -> Run<Option<String>>
 // ponytail: a signal between the check and the blocking read waits for the
 // next byte; closing that window needs ppoll, which std does not offer.
 fn read_until_newline(machine: &mut Machine, bytes: &mut Vec<u8>) -> Run<std::io::Result<usize>> {
+    // Under a debugger the standard input carries the client's messages:
+    // the program sees an input that has ended.
+    if machine.debugger.is_some() {
+        return Ok(Ok(bytes.len()));
+    }
     let stdin = std::io::stdin();
     let mut input = stdin.lock();
     loop {

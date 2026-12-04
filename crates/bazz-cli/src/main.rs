@@ -90,6 +90,7 @@ use bazz_vm::{Bytecode, Options};
 
 use command_line::{BuildLine, RunLine};
 
+mod debug;
 mod doc;
 
 mod projects;
@@ -104,6 +105,7 @@ commands:
   new console|library <Name>       make a project in the new folder <Name>
   new sln <Name>                   make the solution file <Name>.bazzsln
   sln add <project>...             add project files to the solution of this folder
+  debug [--port <number>]          serve the Debug Adapter Protocol on stdio, or on a port
   doc <program> --out <dir>        write a Markdown page for each type of a program
   doc --library --out <dir>        write the pages of the standard library
   doc --check (--library | <program>)
@@ -156,6 +158,7 @@ fn main() -> ExitCode {
         Some("run") => return run_command(&arguments[1..]),
         Some("build") => return build_command(&arguments[1..]),
         Some("lsp") if arguments.len() == 1 => return bazz_lsp::run(),
+        Some("debug") => return debug::run(&arguments[1..]),
         _ => {}
     }
     // `bazz check --release` reports what `bazz check` does: the flag is

@@ -37,8 +37,8 @@ use bazz_syntax::ast::BinaryOperator;
 use bazz_syntax::span::Span;
 
 use super::super::bytecode::{
-    CallInfo, CallTarget, Capture, Compiled, MemberInfo, NewInfo, Op, Owner, Parameter, Piece,
-    StoreAs, Unit,
+    CallInfo, CallTarget, Capture, Compiled, DebugInfo, LocalVariable, MemberInfo, NewInfo, Op,
+    Owner, Parameter, Piece, StatementStart, StoreAs, Unit,
 };
 use super::super::classes::{ClassData, ConstructorData, FunctionData, Index};
 use super::super::{Code, Common};
@@ -645,7 +645,24 @@ codec_struct!(Unit {
     slots,
     captures,
     ops,
-    spans
+    spans,
+    debug
+});
+
+codec_struct!(StatementStart { pc, span });
+
+codec_struct!(LocalVariable {
+    symbol,
+    slot,
+    boxed,
+    from,
+    to
+});
+
+codec_struct!(DebugInfo {
+    statements,
+    locals,
+    captured
 });
 
 codec_struct!(Compiled {
@@ -656,7 +673,8 @@ codec_struct!(Compiled {
     getters,
     setters,
     values,
-    globals
+    globals,
+    global_symbols
 });
 
 codec_enum!(Op {

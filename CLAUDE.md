@@ -28,7 +28,12 @@ sized from the system's stack limit (`crates/bazz-vm/src/stack.rs`).
   docs/06-vm.md the compiler and the machine. `vm/bytecode_file.rs` (with
   `bytecode_file/codec.rs`) writes a compiled program to bytes and reads
   it back, in a debug or a release kind: release leaves out the source
-  text, positions and variable names (docs/07-executables.md). The
+  text, positions and variable names (docs/07-executables.md).
+  `vm/debug.rs` (with `debug/inspect.rs` and `debug/expression.rs`) is the
+  debugger: the loop is compiled twice (`run_loop::<DEBUG>`), so a program
+  that is not debugged runs code with no debugger in it; the compiler
+  writes `DebugInfo` (statement starts, variable scopes) beside the spans,
+  and a debug build keeps it. The
   library at run time is `vm/library.rs` with `vm/library/natives/`,
   one Rust function per member declared in `library/`. Beside the VM,
   one module per library area, plain Rust with no Bazz values:
@@ -54,7 +59,11 @@ sized from the system's stack limit (`crates/bazz-vm/src/stack.rs`).
   command lines of `run` and `build`, `executable.rs` writes and finds the
   bytecode an executable carries, `projects.rs` holds the project
   commands, `doc.rs` is `bazz doc` (Markdown pages from `///` comments,
-  and `--check`, which compiles every example); `tests/golden.rs` is the
+  and `--check`, which compiles every example), `debug.rs` (with
+  `debug/server.rs`, `launch.rs` and `json.rs`) is `bazz debug`, a Debug
+  Adapter Protocol server over stdio or `--port` that any editor can
+  drive (spec chapter 20, "Debugging"); `tests/debug.rs` drives it as a
+  DAP client; `tests/golden.rs` is the
   golden harness, `tests/build.rs` tests `bazz build` (also release and
   debug), `tests/projects.rs` the projects, `tests/doc_command.rs`
   `bazz doc`, and `console.rs`, `process.rs`, `signals.rs`,
