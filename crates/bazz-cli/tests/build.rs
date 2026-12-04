@@ -55,7 +55,11 @@ fn run_with_input(program: &Path, words: &[&str], golden: Option<&str>) -> Outpu
 /// programs that write files work in `BAZZ_SCRATCH`.
 fn unique_scratch() -> PathBuf {
     static COUNT: AtomicUsize = AtomicUsize::new(0);
-    scratch(&format!("work-{}", COUNT.fetch_add(1, Ordering::Relaxed)))
+    let folder = scratch(&format!("work-{}", COUNT.fetch_add(1, Ordering::Relaxed)));
+    // A folder left by an earlier `cargo test` may hold another program's
+    // files, which would show up in this program's listings.
+    let _ = fs::remove_dir_all(&folder);
+    folder
 }
 
 fn text(bytes: &[u8]) -> String {
