@@ -58,7 +58,7 @@ export default defineConfig({
         { label: "APIs", items: apiSidebar(path.join(import.meta.dirname, "src/content/docs/api")) },
         {
           label: "Tools",
-          items: [{ slug: "tools" }, ...chapters("spec", ["20-building-programs", "21-projects-and-solutions"]), ...chapters("compiler", ["07-executables", "08-projects"])],
+          items: [{ slug: "tools" }, { slug: "tools/editor-support" }, ...chapters("spec", ["20-building-programs", "21-projects-and-solutions"]), ...chapters("compiler", ["07-executables", "08-projects", "09-language-server"])],
         },
         {
           label: "Learn",

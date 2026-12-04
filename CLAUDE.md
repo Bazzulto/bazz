@@ -1,8 +1,8 @@
 # CLAUDE.md
 
 Bazz is the programming language of Bazzulto OS; this repo is its compiler,
-`bazz`, written in Rust (stable, edition 2021, std only, zero dependencies,
-one thread of execution, no OS-specific code; it will also be built for
+`bazz`, written in Rust (stable, edition 2021, std only, zero dependencies
+except in `bazz-lsp`, one thread of execution, no OS-specific code; it will also be built for
 aarch64-unknown-linux-musl and run inside Bazzulto). The one thread that
 runs a program is not the main thread: `bazz-vm` makes it with a stack
 sized from the system's stack limit (`crates/bazz-vm/src/stack.rs`).
@@ -40,6 +40,16 @@ sized from the system's stack limit (`crates/bazz-vm/src/stack.rs`).
   `toml.rs`, `manifest.rs` (the keys), `build.rs` (references, build
   order), `unit.rs` (the files of a project, checked with its references),
   `templates.rs` (`bazz new`). docs/08-projects.md explains it.
+- `crates/bazz-lsp/`: `bazz lsp`, the language server (plain LSP over
+  stdio, for any editor; the one crate with outside dependencies,
+  `lsp-server`, `lsp-types` and `serde_json`, pinned exactly). `server.rs` is
+  the loop and the capabilities, `workspace.rs` finds the program of a
+  document (project, folder or file) with unsaved texts first, `lookup.rs`
+  says what is under the cursor from the checker's tables, `index.rs` walks
+  one tree for docs and scopes, and `hover.rs`, `definition.rs`,
+  `completion.rs`, `signature.rs`, `outline.rs` and `diagnostics.rs` are
+  the features. docs/09-language-server.md explains it;
+  `crates/bazz-cli/tests/lsp.rs` drives every feature over stdio.
 - `crates/bazz-cli/`: the `bazz` binary; `command_line.rs` reads the
   command lines of `run` and `build`, `executable.rs` writes and finds the
   bytecode an executable carries, `projects.rs` holds the project
@@ -56,10 +66,20 @@ sized from the system's stack limit (`crates/bazz-vm/src/stack.rs`).
   signatures, `bazz doc` its pages, and the VM binds each member by
   key. A `- Deprecated` section in a doc comment deprecates a member
   (W0013). `docs/design/standard-library.md` is its scope.
+- `editors/vscode/`: the VS Code extension (TypeScript, esbuild, pinned
+  dependencies, `npm run package` makes the `.vsix`). It is a thin client of
+  `bazz lsp`; its TextMate grammar `syntaxes/bazz.tmLanguage.json` is the
+  one grammar of the repo, imported by the website too. Its version equals
+  the workspace `version`. Keep editor logic in the server, not here, so
+  other editors get it.
+- `assets/logo/`: the Bazz logo (SVG and PNGs, original artwork);
+  `scripts/sync.mjs` copies the SVG into the website.
 - `website/`: the Astro site; `npm run build` runs `scripts/sync.mjs`
   (copies spec and docs, runs `bazz doc --library`), then `astro build`.
 - `.github/workflows/`: `ci.yml` (fmt, clippy, test), `website.yml`
-  (Pages) and `release.yml` (on a `v*` tag: builds `bazz` for macOS and
+  (Pages), `vscode-extension.yml` (builds the `.vsix` on pull requests and
+  attaches it to the release of a `v*` tag; Marketplace publishing is not
+  automated) and `release.yml` (on a `v*` tag: builds `bazz` for macOS and
   Linux, tarballs with SHA-256, a GitHub release). The tag must equal the
   workspace `version`, and CHANGELOG.md needs its section.
 - `spec/`: the language reference, 27 numbered chapters, index in

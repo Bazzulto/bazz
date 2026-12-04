@@ -24,6 +24,29 @@ How to use this file:
 
 ## [Unreleased]
 
+### Added
+
+- `bazz lsp` serves the Language Server Protocol on standard input and
+  output: diagnostics with their codes and help, hover with `///` docs
+  (library members too), go to definition, completion (keywords, locals,
+  members by inferred type, namespaces after `import`), the outline of a
+  file and signature help. It works with any editor that has an LSP
+  client, finds the program as `bazz check` does and reads unsaved text
+  ([editor support](website/src/content/docs/tools/editor-support.md)).
+- The Bazz extension for VS Code (`editors/vscode`): highlighting,
+  snippets, `.bazzproj` and `.bazzsln` highlighting, the language server,
+  Run, Check and Build commands, a `bazz` task type and the `$bazz`
+  problem matcher. Its `.vsix` is built by CI and attached to each
+  release.
+- The Bazz logo, a peach, drawn for the project (`assets/logo`).
+
+### Fixed
+
+- `bazz run -- list`, with no program before the `--`, runs the project of
+  the current folder with `list` as its argument, as `bazz help` says,
+  instead of printing the usage
+  ([chapter 16](spec/16-files-and-the-environment.md#how-a-program-gets-its-arguments)).
+
 ## [0.1.0] - 2026-12-03
 
 The first release: the language, its library and the `bazz` command as

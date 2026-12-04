@@ -22,6 +22,9 @@ that answers it in practice.
 8. [Projects and solutions](08-projects.md): how `bazz` finds the files
    of a program made of several projects, and in which order it checks
    them.
+9. [The language server](09-language-server.md): how `bazz lsp` turns the
+   checker's answers into errors, hover, completion and more, for any
+   editor.
 
 The page for the next stage (native AArch64 code) is added when it is
 built.

@@ -21,6 +21,7 @@ current folder.
 | `bazz doc <program> --out <dir>` | writes a Markdown page for each type of a program | [2](/bazz/spec/02-lexical-structure/) |
 | `bazz doc --library --out <dir>` | writes the pages of the standard library | [2](/bazz/spec/02-lexical-structure/) |
 | `bazz doc --check (--library \| <program>)` | compiles every example of the doc comments | [2](/bazz/spec/02-lexical-structure/) |
+| `bazz lsp` | serves the Language Server Protocol on standard input and output, for editors | [editor support](/bazz/tools/editor-support/) |
 
 Two flags work on several commands: `--release` makes a release build,
 where `Debug.Assert` does nothing, and `--dump-bytecode` makes `bazz run`
