@@ -228,6 +228,11 @@ pub(crate) struct Machine<'a> {
     pub(crate) interrupted: bool,
     /// The debugger, when the program runs under one (`debug.rs`).
     pub(crate) debugger: Option<Box<debug::Debugger>>,
+    /// Instructions left to a function evaluation of the debugger, while
+    /// one runs (`fuelled`): when they are spent it is abandoned
+    /// (`debug/evaluation.rs`).
+    pub(crate) fuel: u64,
+    pub(crate) fuelled: bool,
 }
 
 /// The payload `Environment.Exit` unwinds the program's thread with, like
@@ -364,6 +369,8 @@ pub(crate) fn execute<'a>(
         interrupt: None,
         interrupted: false,
         debugger,
+        fuel: 0,
+        fuelled: false,
     };
     // A fatal error unwinds the Rust stack (`exceptions::fatal`); it stops
     // here, where the heap can still be handed back.

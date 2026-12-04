@@ -35,6 +35,7 @@ Everything is declared in `editors/vscode/package.json` under
 | `commands`, `menus` | `src/commands.ts` | Bazz: Run, Check, Build (release), and the play button in the editor title |
 | `taskDefinitions`, `problemMatchers` | `src/tasks.ts` | the `bazz` task type and `$bazz`, which turns `error[E0043]: ...` and the ` --> file:line:col` line below it into entries of the Problems view |
 | `configuration` | `package.json` | `bazz.path`, `bazz.saveBeforeRun`, `bazz.lsp.enable`, `bazz.trace.server` |
+| `debuggers`, `breakpoints` | `package.json`, `src/debug.ts` | the `bazz` debug type, F5, `launch.json` completion, and breakpoints in `.bazz` files |
 
 ## How the server starts
 
@@ -90,7 +91,7 @@ cd editors/vscode
 npm ci
 npm run compile   # esbuild bundles src/ into dist/extension.js
 npm run lint      # eslint and tsc --noEmit
-npm test          # grammar, snippets (checked with bazz check) and the matcher
+npm test          # grammar, snippets (checked with bazz check), the matcher and the debugger contribution
 npm run package   # vsce makes bazz-<version>.vsix
 ```
 
@@ -105,25 +106,62 @@ request and attaches it to the release of a `v*` tag.
 `bazz debug` speaks the Debug Adapter Protocol, the debugging cousin of
 LSP: an editor starts the adapter and sends it breakpoints and `next`
 and `continue` requests. The adapter is part of `bazz`, so the extension
-adds only the declaration, in the same `contributes` block:
+adds a declaration and two small objects. The extension does not
+implement debugging, exactly as it does not implement the language.
 
-```json
-"debuggers": [{
-  "type": "bazz",
-  "label": "Bazz",
-  "languages": ["bazz"]
-}]
+```mermaid
+flowchart LR
+  user["F5 or a launch.json"] --> provider["ConfigurationProvider: fills in program"]
+  provider --> factory["AdapterFactory: bazz.path debug"]
+  factory --> adapter["bazz debug (DAP over stdio)"]
+  adapter --> machine["the machine of docs/09-debugger.md"]
 ```
 
-and, in `src/debug.ts`, a factory that tells VS Code how to start it with
-`vscode.DebugAdapterExecutable(bazzPath, ["debug"])`. The module list in
-`src/extension.ts` already has the shape for one more file like
-`client.ts`. How `bazz debug` works inside is in the debugger chapter,
-`docs/09-debugger.md`.
+**The declaration** is the `debuggers` entry of `package.json`: type
+`bazz`, language `bazz`, and the attributes of a `launch` request
+(`program`, `args`, `cwd`, `env`, `stopOnEntry`, `evaluateGetters`). VS
+Code reads it with no code running, and uses it to complete `launch.json`
+and to check it. `initialConfigurations` and `configurationSnippets` are
+what the **Add Configuration** button inserts. `breakpoints: [{"language":
+"bazz"}]` is what allows a red dot in the gutter of a `.bazz` file at all.
+The activation events `onDebugResolve:bazz` and
+`onDebugDynamicConfigurations:bazz` wake the extension when a debug
+session of this type starts, even if no `.bazz` file was open.
+
+**`src/debug.ts`** has two classes, registered by `registerDebugger` in
+`activate`:
+
+- `AdapterFactory` is a `DebugAdapterDescriptorFactory`. VS Code asks it
+  how to start the adapter, and it answers
+  `new vscode.DebugAdapterExecutable(command, ["debug"])`, where `command`
+  is `bazzPath()`, the **same setting `bazz.path` the language server
+  uses**, with `~` and `${workspaceFolder}` expanded. If `findExecutable`
+  does not find it, one error message says to set `bazz.path`, and no
+  session starts.
+- `ConfigurationProvider` is a `DebugConfigurationProvider`. VS Code calls
+  `resolveDebugConfiguration` before every session, so it is the place to
+  make a configuration complete.
+
+**What F5 does with no `launch.json`.** VS Code passes an empty
+configuration (no `type`, no `request`, no `name`). The provider fills in
+`type: "bazz"`, `request: "launch"`, and `program`: the workspace folder,
+whose `.bazzproj` or `.bazzsln` `bazz debug` finds as `bazz run` does; or,
+when no folder is open, the file in the active editor. A configuration that
+has a type but no `program` is refused with a message instead of starting
+a session that would fail.
+
+The rest of the session is not the extension's: the output goes to the
+Debug Console as `output` events, the Variables view shows the scopes
+`bazz debug` sends (including **Environment** and **Statics**), and the
+watch, hover and debug console all send `evaluate`. How that works inside
+is in the debugger chapter, `docs/09-debugger.md`; the test of the
+contribution is `test/debugger.test.mjs`.
 
 ## Where to read the code
 
 - `editors/vscode/package.json`: every contribution.
 - `editors/vscode/src/client.ts`: starting `bazz lsp`.
 - `editors/vscode/src/tasks.ts`: the task provider and the matcher.
+- `editors/vscode/src/debug.ts`: the adapter factory and the configuration
+  provider.
 - `editors/vscode/syntaxes/bazz.tmLanguage.json`: the grammar.

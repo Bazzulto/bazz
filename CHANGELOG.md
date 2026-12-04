@@ -45,6 +45,18 @@ How to use this file:
   step over, in and out, pause, breakpoints on exceptions, the stack,
   variables with their fields and elements, and `evaluate`. A release build
   cannot be debugged ([chapter 20](spec/20-building-programs.md#debugging)).
+- In the debugger, `evaluate` (watch, hover, the debug console and
+  conditions) reads `Environment.Args` (with `Length` and `[i]`),
+  `Environment.ExitCode`, the static fields and constants of any class,
+  names qualified by their namespace (`MyApp.Settings.Name`), and the
+  computed properties of objects and classes, which it runs under a
+  guard: an instruction budget, no breakpoints, an error as the answer
+  and the machine put back. The Variables view has an Environment scope
+  and a Statics scope, and lists computed properties as lazy variables.
+  The launch attribute `evaluateGetters: false` turns the running of
+  properties off ([chapter 20](spec/20-building-programs.md#debugging)).
+- The VS Code extension debugs Bazz with F5, through `bazz debug`
+  (`editors/vscode`).
 
 ### Changed
 

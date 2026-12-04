@@ -188,6 +188,7 @@ A `launch` request has these attributes; only `program` is required.
 | `cwd` | String | the folder to run in |
 | `env` | Object | environment variables to set; `null` removes one |
 | `stopOnEntry` | Bool | stop at the first statement |
+| `evaluateGetters` | Bool | may `evaluate` and the Variables view run the code of a property? Default `true` |
 
 A program with an error is not launched: its diagnostics arrive as
 `output` events on `stderr` and the request fails.
@@ -233,14 +234,20 @@ There is one thread, `1`.
 `Stack.Pop`, `a lambda`, `the script`) and the position it is at. Each
 frame has the scopes `Parameters`, `Locals` (the variables alive at that
 position, and the ones a lambda captured), `This` (the fields of the
-object, in a method) and `Globals` (the variables of the script).
+object, in a method) and `Globals` (the variables of the script), and two
+scopes of the program as a whole: `Environment` (`Args` and `ExitCode`)
+and `Statics` (the classes of the program with static fields or
+properties, expandable, and `Bazzulto` for the library's).
 
 `variables` expands a value: an object shows its fields, a List or tuple
 its elements, a Dictionary its entries, a Set, Queue or Stack its items,
 and a String its `Length`. `null` shows as `null`; a nullable holds
 either. The debugger never runs your code to show a value, so an
 overridden `ToString` is not called: an object is shown by its type and
-its first fields.
+its first fields. The one thing it runs is a computed property you ask
+for, as described below: the Variables view lists such a property as a
+lazy variable, with `presentationHint.lazy`, and runs it only when the
+client expands it.
 
 `evaluate` reads an expression in a frame, for the watch window, hover
 and the debug console, and for conditions:
@@ -251,12 +258,29 @@ and the debug console, and for conditions:
 | names | variables, parameters, captured variables, globals, `this`, and the fields of `this` |
 | members | `p.x`; `Length` of a String or List; `Count` of a Dictionary, Set, Queue or Stack |
 | elements | `numbers[1]`, `scores["ana"]` |
+| static members | `Config.Max`, a `static readonly` field or a constant; `MyApp.Settings.Name`, written with its namespace; `Bazzulto.Environment.Args` |
+| library properties | `Environment.Args` (with `Length` and `[i]`), `Environment.ExitCode`, `Math.PI`, `DateTime.UtcNow` and the other properties of a fixed list that read the world without changing it |
+| computed properties | `shape.Area`, `Config.Doubled`: the code of the `get` runs |
 | operators | `! - * / % + < <= > >= == != && \|\|` and parentheses |
 
-It calls no method and no property that your code computes, so it cannot
-change the program or run your code: `shape.Area()` is not supported,
-fields are. An expression that fails gives an error response with the
-reason, such as `nope is not a variable here`.
+A bare class name is looked up as in [chapter 11](11-namespaces-and-visibility.md):
+your namespaces first, then the library's; a name declared in two
+namespaces must be written with its namespace. A variable with the name of
+a class hides the class.
+
+It calls no method: `shape.Area()` is not supported. A computed property
+is: the debugger runs its `get` under a guard. The code gets at most two
+million instructions; no breakpoint or step stops inside it; an exception,
+a fatal error or `Environment.Exit` in it becomes the error response and
+does not end the program; and when it is done the stack, the open `try`
+blocks, the exceptions in flight and the static values are as they were.
+What the getter wrote to the program's data or printed is not undone, so a
+property that does either should not be evaluated; `evaluateGetters:
+false` makes `evaluate` and the Variables view read stored values only,
+and say so when a property would have to run. The initial value of a
+`static readonly` field that nothing has read yet is run the same way,
+and its result is not kept. An expression that fails gives an error
+response with the reason, such as `nope is not a variable here`.
 
 ### The program's input and output
 

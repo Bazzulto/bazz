@@ -16,17 +16,28 @@
 //!                       Dictionary, Set, Queue or Stack
 //! elements    a[i]      a List or tuple element; a Dictionary value by key
 //! operators   ! - * / % + - < <= > >= == != && ||   and ( )
+//! statics     Config.Max  MyApp.Settings.Name  Environment.Args  Math.PI
 //! ```
 //!
-//! It calls no method and no property of your program, so it cannot change
-//! anything or run your code. `a.Area()` or `a.Area` of a computed property
-//! is not supported; fields are.
+//! It calls no method, so `a.Area()` is not supported. A property is read
+//! by the cheapest way that works (`evaluation.rs`): a stored value (a
+//! field, an auto property, a static) is a lookup; a native property of
+//! the library's allow-list is answered by Rust; a computed property
+//! (`get { ... }`) is *function evaluation*, which runs the getter under a
+//! guard and puts the machine back. `evaluateGetters` turns that last one
+//! off, and then the expression reads stored values only.
+//!
+//! Class names resolve as name lookup does (spec chapter 11): a namespace
+//! of your program, then the library; `Ns.Class.member` and
+//! `Bazzulto.Environment.Args` work.
 
+use super::evaluation::{Computation, Stored};
 use super::Debugger;
 use crate::object::Object;
 use crate::state::State;
 use crate::value::Value;
 use crate::vm::Machine;
+use bazz_check::symbols::SymbolId;
 
 /// A result: a value of the program, or text made while evaluating, which
 /// is not on the heap.
@@ -34,6 +45,10 @@ use crate::vm::Machine;
 pub(super) enum Val {
     Value(Value),
     Text(String),
+    /// The start of a qualified name: `MyApp` of `MyApp.Settings.Name`.
+    Namespace(String),
+    /// A class, a struct or an enum, to read its static members from.
+    Class(SymbolId),
 }
 
 #[derive(Debug)]
@@ -118,8 +133,9 @@ fn tokens(text: &str) -> Result<Vec<Token>, String> {
     Ok(found)
 }
 
-struct Evaluation<'m, 'a> {
-    machine: &'m Machine<'a>,
+struct Evaluation<'m, 'd, 'a> {
+    machine: &'m mut Machine<'a>,
+    debugger: &'d mut Debugger,
     frame: usize,
     tokens: Vec<Token>,
     at: usize,
@@ -128,13 +144,14 @@ struct Evaluation<'m, 'a> {
 impl<'a> Machine<'a> {
     /// Evaluates `text` in the frame at `frame` (a position of `frames`).
     pub(super) fn evaluate_text(
-        &self,
-        _debugger: &mut Debugger,
+        &mut self,
+        debugger: &mut Debugger,
         frame: usize,
         text: &str,
     ) -> Result<Val, String> {
         let mut evaluation = Evaluation {
             machine: self,
+            debugger,
             frame,
             tokens: tokens(text)?,
             at: 0,
@@ -150,7 +167,7 @@ impl<'a> Machine<'a> {
     }
 }
 
-impl Evaluation<'_, '_> {
+impl Evaluation<'_, '_, '_> {
     fn peek(&self) -> Option<&'static str> {
         match self.tokens.get(self.at) {
             Some(Token::Symbol(symbol)) => Some(symbol),
@@ -316,8 +333,8 @@ impl Evaluation<'_, '_> {
 
     // ----- Names and members -----
 
-    fn name(&self, name: &str) -> Result<Val, String> {
-        let machine = self.machine;
+    fn name(&mut self, name: &str) -> Result<Val, String> {
+        let machine = &*self.machine;
         if let Some((_, value, _)) = machine
             .visible(self.frame)
             .into_iter()
@@ -344,20 +361,50 @@ impl Evaluation<'_, '_> {
                 return Ok(Val::Value(value));
             }
         }
+        // Last, so a variable called like a class hides the class.
+        if let Some(class) = self.machine.resolve_type(self.frame, name)? {
+            return Ok(Val::Class(class));
+        }
+        if self.machine.is_namespace(name) {
+            return Ok(Val::Namespace(name.into()));
+        }
         Err(format!("`{name}` is not a variable here"))
     }
 
-    fn member(&self, value: &Val, name: &str) -> Result<Val, String> {
-        let machine = self.machine;
+    /// Reads what a static member holds, running it when it must.
+    fn stored(&mut self, class: SymbolId, name: &str) -> Result<Val, String> {
+        match self.machine.static_state(class, name)? {
+            Stored::Ready(value) => Ok(Val::Value(value)),
+            Stored::Compute(what) => self.compute(what),
+        }
+    }
+
+    fn compute(&mut self, what: Computation) -> Result<Val, String> {
+        self.machine.compute(self.debugger, what).map(Val::Value)
+    }
+
+    fn member(&mut self, value: &Val, name: &str) -> Result<Val, String> {
         let Val::Value(value) = *value else {
-            // A String made by the expression: only its length.
             return match (value, name) {
+                (Val::Class(class), _) => self.stored(*class, name),
+                (Val::Namespace(path), _) => {
+                    let inside = format!("{path}.{name}");
+                    if let Some(class) = self.machine.namespace_member(path, name) {
+                        Ok(Val::Class(class))
+                    } else if self.machine.is_namespace(&inside) {
+                        Ok(Val::Namespace(inside))
+                    } else {
+                        Err(format!("the namespace `{path}` has no `{name}`"))
+                    }
+                }
+                // A String made by the expression: only its length.
                 (Val::Text(text), "Length") => {
                     Ok(Val::Value(Value::Int(text.chars().count() as i64)))
                 }
                 _ => Err(format!("a String has no field `{name}`")),
             };
         };
+        let machine = &*self.machine;
         if value.handle().is_none() {
             return match value {
                 Value::Null => Err(format!("cannot read `{name}` of null")),
@@ -376,18 +423,19 @@ impl Evaluation<'_, '_> {
             },
             _ => {}
         }
-        machine
-            .children(value)
-            .into_iter()
-            .find(|(field, _)| field == name)
-            .map(|(_, field)| Val::Value(field))
-            .ok_or_else(|| {
-                format!("there is no field `{name}` (methods and properties cannot be called here)")
-            })
+        if let Some((_, field)) = machine.children(value).into_iter().find(|(f, _)| f == name) {
+            return Ok(Val::Value(field));
+        }
+        match machine.getter_named(value, name) {
+            Some(property) => self.compute(Computation::Getter(Some(value), property)),
+            None => Err(format!(
+                "there is no field or property `{name}` (methods cannot be called here)"
+            )),
+        }
     }
 
     fn element(&self, value: &Val, index: &Val) -> Result<Val, String> {
-        let machine = self.machine;
+        let machine = &*self.machine;
         let Val::Value(value) = *value else {
             return Err("a String cannot be indexed here: use Length".into());
         };
@@ -434,6 +482,7 @@ impl Evaluation<'_, '_> {
                 Some((_, Object::String(text))) => Some(text),
                 _ => None,
             },
+            Val::Namespace(_) | Val::Class(_) => None,
         }
     }
 

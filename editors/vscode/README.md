@@ -3,7 +3,7 @@
 [Bazz](https://bazzulto.github.io/bazz/) is the programming language of
 Bazzulto OS, made to be learned from. This extension gives you a friendly
 editor for it: colors, snippets, errors as you type, hover, completion, and
-one click to run your program.
+one click to run and to debug your program.
 
 ![Bazz code with syntax highlighting](images/screenshots/highlighting.png)
 
@@ -27,6 +27,9 @@ one click to run your program.
 
 - **Run, Check and Build** from the editor title, the Command Palette or
   Terminal > Run Task, with errors in the Problems view.
+- **Debugging** with F5: breakpoints, stepping, the stack, variables, watch
+  and hover, including `Environment.Args`, static fields and properties.
+  See [Debugging](#debugging).
 - **Snippets** for the shapes you type most.
 - **Editing help**: auto-closing brackets and quotes, indentation, and `///`
   continues on the next line when you press Enter.
@@ -53,13 +56,15 @@ VSIX...**.
 
 The extension starts `bazz lsp`, a language server that speaks the Language
 Server Protocol over standard input and output. VS Code sends it your text, and
-it answers with errors, hover text and completions.
+it answers with errors, hover text and completions. To debug, it starts
+`bazz debug`, which speaks the Debug Adapter Protocol.
 
 ```mermaid
 flowchart LR
   editor["VS Code editor"] <--> ext["Bazz extension"]
   ext <-- "LSP over stdio" --> server["bazz lsp"]
   ext -- "tasks" --> cli["bazz run, check, build"]
+  ext -- "debug adapter, DAP over stdio" --> dbg["bazz debug"]
 ```
 
 ## Settings
@@ -83,6 +88,58 @@ flowchart LR
 
 The project of a file is the nearest folder, up to the workspace folder, that
 holds a `.bazzproj` or `.bazzsln`. Without one, the file is the program.
+
+## Debugging
+
+Press F5 in a folder with a `.bazzproj` (or with a `.bazz` file open) to
+debug it. With no `launch.json`, the extension debugs the workspace
+folder, or the open file when there is no folder. Click the gutter to set a
+breakpoint; a condition or a hit count is in its right-click menu.
+
+| Key | Does |
+|-----|------|
+| F5 | start, or continue |
+| F10 | step over |
+| F11 | step in |
+| Shift+F11 | step out |
+| F9 | toggle a breakpoint |
+| Shift+F5 | stop |
+
+When the program stops you see its stack, its variables (Parameters, Locals,
+This, Globals) and two more scopes: **Environment** lists `Args` and
+`ExitCode`, and **Statics** lists the static fields and properties of your
+classes and the library's. Add an expression to **Watch**, or hover over a
+name in the editor. These work: `x`, `p.x`, `numbers[1]`, `Config.Max`,
+`MyApp.Settings.Name`, `Environment.Args`, `Environment.Args[0]`,
+`shape.Area` (a property that computes its value) and `Math.PI`. Methods are
+not called. A property that computes its value shows an eye icon in the
+Variables view: it runs when you click it, never by itself.
+
+A `launch.json` configuration:
+
+```json
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "bazz",
+      "request": "launch",
+      "name": "Debug the app",
+      "program": "${workspaceFolder}/App/App.bazzproj",
+      "args": ["--verbose"],
+      "cwd": "${workspaceFolder}",
+      "env": { "BAZZ_LEVEL": "debug" },
+      "stopOnEntry": false,
+      "evaluateGetters": true
+    }
+  ]
+}
+```
+
+`evaluateGetters: false` stops the debugger from running the code of a
+property, for properties that are not safe to run twice. The program has no
+standard input in the debugger. A release build cannot be debugged; build
+without `--release`. The `bazz` of `bazz.path` is the one that debugs.
 
 ## Snippets
 
@@ -157,7 +214,7 @@ cd editors/vscode
 npm ci
 npm run compile   # bundle to dist/extension.js
 npm run lint      # eslint and tsc
-npm test          # grammar, snippets and problem matcher tests
+npm test          # grammar, snippets, problem matcher and debugger contribution tests
 npm run package   # bazz-0.1.0.vsix
 ```
 

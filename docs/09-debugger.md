@@ -188,30 +188,39 @@ changed.
 
 A debugger must look at the machine before every instruction. If the loop
 did that with an `if debugging` for each instruction, every program would
-pay for it, debugged or not. The loop is written once and compiled twice
-instead (`vm/run.rs`):
+pay for it, debugged or not. The loop is written once and compiled
+three times instead (`vm/run.rs`):
 
 ```rust
 pub(crate) fn execute(&mut self) -> Run<Value> {
-    match self.debugger.is_some() {
-        true => self.run_loop::<true>(),
-        false => self.run_loop::<false>(),
+    match (self.debugger.is_some(), self.fuelled) {
+        (true, _) => self.run_loop::<true, false>(),
+        (false, true) => self.run_loop::<false, true>(),
+        (false, false) => self.run_loop::<false, false>(),
     }
 }
 
-fn run_loop<const DEBUG: bool>(&mut self) -> Run<Value> {
+fn run_loop<const DEBUG: bool, const FUEL: bool>(&mut self) -> Run<Value> {
     loop {
         if DEBUG {
             self.debug_instruction();
+        }
+        if FUEL {
+            self.spend_fuel();
         }
         // ... fetch, decode, run ...
     }
 }
 ```
 
-`DEBUG` is a **const generic**: a value the compiler knows. In
-`run_loop::<false>` the `if DEBUG` is `if false`, so Rust removes it, and
-that copy of the loop is what you had before the debugger existed. The
+`DEBUG` and `FUEL` are **const generics**: values the compiler knows. In
+`run_loop::<false, false>` both `if`s are `if false`, so Rust removes
+them, and that copy of the loop is what you had before the debugger
+existed. The third copy, `<false, true>`, counts instructions: it runs
+only the code the debugger itself starts while the program is stopped
+([function evaluation](#function-evaluation-running-a-getter-safely)),
+where the debugger is not in the machine, so `DEBUG` is off and `FUEL`
+puts a ceiling on the work. The
 question "is there a debugger?" is asked once, when a loop starts, not
 once per instruction. A call that waits in Rust (`wait`) starts a nested
 loop and asks again, so a nested loop is also the right copy. Measured
@@ -378,7 +387,9 @@ changed, or collected by the garbage collector, and a number that the
 client kept from before would point at something else. A client asks again
 after every stop, as the protocol says it must.
 
-What a variable shows is made without running your code (`inspect.rs`).
+What a variable shows is made without running your code (`inspect.rs`),
+except for a computed property you ask for (see
+[function evaluation](#function-evaluation-running-a-getter-safely)).
 `summary` writes one line: scalars as they are, a String in quotes, a
 List as `[1, 2, 3]`, an object as its type and first four fields. A
 `ToString` you wrote is not called, because calling it would run your code
@@ -405,18 +416,175 @@ variables of a running frame, which the checker has no notion of.
 So the debugger reads the expression itself, in `debug/expression.rs`: a
 tokenizer and a recursive-descent parser, like the one in
 [the parser](03-parser.md), that evaluates as it parses. Names are looked
-up in `visible`, then `this` and its fields, then the globals. It handles
+up in `visible`, then `this` and its fields, then the globals, then the
+classes and namespaces ([reading statics](#reading-statics)). It handles
 literals, names, `a.b`, `a[i]`, `Length` and `Count`, the arithmetic and
 comparison operators, `&&`, `||` and `!`, and parentheses. The results are
-`Val::Value` (a value the program holds) or `Val::Text` (a String made
-while evaluating, which is not on the heap).
+`Val::Value` (a value the program holds), `Val::Text` (a String made while
+evaluating, which is not on the heap), and `Val::Namespace` and
+`Val::Class`, the start of a qualified name.
 
 Why `Val::Text` and not a new String object? Allocating on the heap can
 start a garbage collection, and the Rust code of the evaluator holds
-values the collector cannot see. By never allocating, evaluation cannot
-break the heap, and a stopped program cannot change by being looked at.
-For the same reason it calls no method and no computed property: a method
-runs your code, and `evaluate` promises it does not.
+values the collector cannot see. A String made by `"a" + "b"` has no
+reason to live on the heap, so it does not. (The values a *getter*
+allocates are on the heap, and `guarded` roots them: see
+[function evaluation](#function-evaluation-running-a-getter-safely).)
+
+What `evaluate` does not do is call a **method**: `shape.Area()` is
+refused. A method takes arguments and may be anything, and the guard of
+function evaluation was built for a getter, which takes none. The same
+machinery could run a method, but that is a decision about what a watch
+window may do to your program, not a technical limit; see below.
+
+## Reading statics
+
+An expression like `Config.MaxItems`, `MyApp.Settings.Name` or
+`Environment.Args` starts with a name that is not a variable. When no
+variable, field of `this` or global has the name, `evaluate` asks whether
+it is a *class* (`resolve_type`, `debug/evaluation.rs`), in the order name
+lookup uses ([chapter 11 of the spec](../spec/11-namespaces-and-visibility.md)):
+a class of your program, then the library's. If two namespaces of your
+program declare the name, the namespace of the code in the frame decides;
+with none, the evaluation fails and says to write the namespace. Failing
+that, the name may be the start of a namespace (`MyApp`), and each `.`
+walks one step: `MyApp.Settings` is a class, `.Name` is read. The
+results are two more `Val`s, `Val::Namespace` and `Val::Class`, which
+exist only to the left of a `.`.
+
+What `.Name` gives depends on the member, and each kind is read in the
+cheapest way that is honest (`Machine::static_state`):
+
+| The member | How it is read |
+|------------|----------------|
+| `static readonly` field or `const` already read by the program | a lookup in `Machine::statics` |
+| the same, never read yet | its initial value is *run* (function evaluation), and the result is not kept: the program's own first read runs it in its own time |
+| auto property of a class | a lookup in `statics`, or `null` when nothing was ever stored |
+| computed property, `static Doubled: Int { get { ... } }` | function evaluation |
+| native property of the library, `Environment.Args` | Rust answers it (`native_member`), but only if it is on `NATIVE_STATICS` |
+| a method | refused: methods are never called |
+
+**Why an allow-list for the library?** The properties of the library
+that Rust answers (`Environment.Args`, `Environment.ExitCode`,
+`DateTime.UtcNow`, `Terminal.Width`, `Duration.Zero` and a few more) read
+the world and do not change it. `NATIVE_STATICS` names exactly those. A
+native property that is not on the list is refused, so adding a property
+with an effect to the library later cannot be run by hovering over it.
+The `Math` constants are `static readonly` fields with a literal value, and
+read like any other static.
+
+`Environment.Args` is not a special case: it is an ordinary native
+property, whose answer is a List of Strings. Rust builds that List on the
+heap the way the program would, so `Length`, `[i]` and the Variables
+view work on it with no new code, the same as for any List.
+
+## Function evaluation: running a getter safely
+
+Everything so far *reads*. A computed property has nothing to read: its
+value is what its code returns. To show `shape.Area` the debugger must run
+`get { return radius * radius * 3.14 }`. This is called **function
+evaluation**, and the .NET and Java debuggers do the same.
+
+It is the one place where the debugger runs your code, so it is where the
+promise "looking never changes the program" is hardest to keep. The
+machine is stopped in the middle of its work, with frames on the stack,
+maybe a `try` open, maybe an exception in flight, and a heap whose objects
+only the stack knows. A getter run on top of that can:
+
+- never end: `get { while true {} }` would hang the debugger, and with it
+  the client's pause button;
+- throw an exception nothing catches, which would end the program;
+- reach a breakpoint, which needs a stopped state inside a stopped state;
+- allocate until the garbage collector runs, and free what the client was
+  shown;
+- write: a getter is code, and `get { count += 1 ... }` changes the world.
+
+`Machine::guarded` is the only function that runs program code for the
+debugger, and it makes five promises:
+
+1. **A budget.** The loop that runs the getter is the counting copy
+   (`FUEL`). At two million instructions (`BUDGET`) it unwinds with a
+   private payload, `BudgetSpent`, which `guarded` catches and turns into
+   the message *"`Endless` ran more than 2000000 instructions and was
+   stopped"*. A getter that sits in a *library* call that does not return,
+   such as `Thread.Sleep`, is not counted: only instructions of Bazz code
+   are, and that is what the budget cannot bound.
+2. **No stops.** `debug_instruction` takes the debugger out of the machine
+   while it is stopped, so `is_some()` is false when the getter's loop
+   starts: no breakpoint, no step, no pause happens inside it.
+3. **Errors stay in the evaluation.** An exception that leaves the getter,
+   a fatal error such as a full call stack, or a call to
+   `Environment.Exit` is caught and becomes the answer: `evaluate` fails
+   with its text, and the program is not ended.
+4. **The machine is put back.** `guarded` remembers the number of frames,
+   the height of the value stack, the open `try` blocks, the exceptions in
+   flight and caught, `Machine::at` and a copy of `statics`, and cuts
+   every one back afterwards. The program continues as if nothing had run.
+5. **The collector keeps what the client holds.** Before the run, every
+   value the client was shown (`Debugger::references`) and every value
+   earlier evaluations produced (`Debugger::pinned`) goes on the value
+   stack, which is a root. A collection inside the getter then frees none
+   of it; and the result is pinned in turn, so
+   `Config.Label + c.Churn` can use the first String after the second
+   getter allocated.
+
+```mermaid
+flowchart TD
+    ask["evaluate c.Area"] --> member["member: a field? no. a computed property? yes"]
+    member --> save["guarded: remember frames, stack, handlers, statics; root what the client holds"]
+    save --> run["run the getter in the counting loop, no debugger"]
+    run -->|"value"| pin["pin the value"]
+    run -->|"exception, fatal, Exit, budget"| text["an error message"]
+    pin --> restore["cut everything back"]
+    text --> restore
+    restore --> answer["answer the client"]
+```
+
+**What it does not restore** is the program's *data*. A getter that adds
+to a list, assigns a field or prints with `Console.WriteLine` has done it:
+the text is in the program's output and the change is in the heap.
+Getters should be pure, and the launch setting `evaluateGetters: false`
+(`Settings::getters`) turns function evaluation off for the ones that are
+not; then `evaluate` and the Variables view read stored values only and say
+so when a property would have to run.
+
+**How it differs from reading a field.** A field is a lookup in memory: it
+cannot fail, cannot take time, and the program cannot tell. A function
+evaluation is a call made behind the program's back, so it needs a guard,
+a budget and an undo. That is why a computed property is *lazy* in the
+Variables view.
+
+### Lazy variables
+
+Expanding an object would run every getter it has, and a getter can be
+slow or have effects, so the debugger does not run any of them on its
+own. `getter_variables` lists each computed property as a variable with
+`presentationHint.lazy` set, an empty value and a `variablesReference`
+(`Reference::Computed`). VS Code shows an eye icon: a click sends
+`variables` for that reference, and the machine runs the getter and answers
+with one variable, the property with its value. A client that does not know
+`lazy` shows the empty value and an expander; opening it gives the same
+answer.
+
+## The Environment and Statics scopes
+
+Next to Parameters, Locals, This and Globals, every frame has two more
+scopes, so the values are one click away without typing an expression:
+
+- **Environment** lists `Args` (expandable, one entry per argument) and
+  `ExitCode`, through the same `Reference::Class` listing as any class.
+  It is read eagerly: both are on the allow-list and cost nothing.
+- **Statics** lists the classes of your program with static state
+  (`classes_with_statics`), each expandable to its static fields and
+  properties, and one more entry, `Bazzulto`, for the library classes with
+  something safe to read (`LIBRARY_STATICS`: `Environment`, `Math`,
+  `DateTime` and the like). A static field is shown with its value; a
+  static computed property, or a `static readonly` field the program has not
+  read yet, is a lazy variable. The library's are read eagerly, because
+  they are all on the allow-list.
+
+Both scopes are made with the same `Reference` enum the other scopes use,
+so the numbers are cleared at every stop like the rest.
 
 ## Exceptions
 
@@ -458,7 +626,12 @@ Every limit has a reason:
   program inside itself, so that it works the same in every client.
 - **A child process gets no output of its own** unless the program
   redirects it, for the same reason: it would write into the protocol.
-- **`evaluate` calls no method.** It would run your code (see above).
+- **`evaluate` calls no method.** A getter takes no arguments and is
+  guarded; a method can be anything, so it is not run. The machinery of
+  function evaluation could, if the project decides a watch window may.
+- **A getter can still write.** The guard undoes the machine's state, not
+  the program's data, and does not count time spent inside a library call
+  that blocks (see function evaluation).
 - **Fatal errors do not stop.** A full call stack or exhausted memory ends
   the program by unwinding Rust's stack (`Machine::fatal`, `&self`), with
   no frame left to look at; the failure is printed as usual.
@@ -475,8 +648,9 @@ Every limit has a reason:
 
 - `crates/bazz-vm/src/vm/debug.rs`: the machine's side, from `channel` to
   `debug_serve`.
-- `crates/bazz-vm/src/vm/debug/inspect.rs` and `expression.rs`: what a
-  stop shows.
+- `crates/bazz-vm/src/vm/debug/inspect.rs`, `expression.rs` and
+  `evaluation.rs`: what a stop shows, what `evaluate` reads, and how a
+  getter is run.
 - `crates/bazz-cli/src/debug/server.rs`: the adapter, `Session::request`.
 - `crates/bazz-vm/src/vm/debug/tests.rs` and `crates/bazz-cli/tests/debug.rs`:
   the same things as examples, run against the machine and over the
