@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/logo/bazz-256.png" alt="The Bazz logo, a peach" width="128">
+</p>
+
 # Bazz
 
 Bazz is the programming language of Bazzulto OS, and `bazz` is its

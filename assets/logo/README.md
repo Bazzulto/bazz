@@ -12,8 +12,14 @@ artwork, released under the repository licence (MIT, see `/LICENSE`).
 - `bazz-16.png`, `bazz-32.png`, `bazz-128.png`, `bazz-256.png`,
   `bazz-512.png`: renders of `bazz.svg` on a transparent background.
 
-The website copies `bazz.svg` at build time (`website/scripts/sync.mjs`) and
-the VS Code extension icon is `bazz-128.png`, so edit only the files here.
+The website copies the logo, the favicons, the Apple touch icon and the
+social card from here at build time (`website/scripts/sync.mjs`), and the
+VS Code extension icon is `bazz-128.png`, so edit only the files here.
+
+- `bazz-og.svg` and `bazz-og.png`: the 1200x630 social card (the logo and
+  the name on the hero gradient), for `og:image`.
+- `bazz-apple-touch.svg` and `bazz-apple-touch.png`: the 180x180 icon
+  iOS uses, on a light square because iOS wants no transparency.
 
 ## Regenerate the PNGs
 
@@ -21,6 +27,8 @@ the VS Code extension icon is `bazz-128.png`, so edit only the files here.
 brew install librsvg   # once
 cd assets/logo
 for s in 16 32 128 256 512; do rsvg-convert -w $s -h $s bazz.svg -o bazz-$s.png; done
+rsvg-convert -w 1200 -h 630 bazz-og.svg -o bazz-og.png
+rsvg-convert -w 180 -h 180 bazz-apple-touch.svg -o bazz-apple-touch.png
 cp bazz-128.png ../../editors/vscode/images/icon.png
 ```
 

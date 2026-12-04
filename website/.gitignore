@@ -9,3 +9,8 @@ src/content/docs/api/
 src/content/docs/guides/
 src/content/docs/changelog.md
 src/assets/bazz.svg
+public/favicon.svg
+public/favicon-16.png
+public/favicon-32.png
+public/apple-touch-icon.png
+public/og.png

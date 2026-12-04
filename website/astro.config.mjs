@@ -23,7 +23,18 @@ export default defineConfig({
       title: "Bazz",
       description: "Bazz, the programming language of Bazzulto OS: a language made to be learned from.",
       favicon: "/favicon.svg",
-      head: [{ tag: "link", attrs: { rel: "icon", href: "/bazz/favicon-32.png", sizes: "32x32", type: "image/png" } }],
+      // Icons and the social card come from assets/logo through scripts/sync.mjs.
+      head: [
+        { tag: "link", attrs: { rel: "icon", href: "/bazz/favicon-16.png", sizes: "16x16", type: "image/png" } },
+        { tag: "link", attrs: { rel: "icon", href: "/bazz/favicon-32.png", sizes: "32x32", type: "image/png" } },
+        { tag: "link", attrs: { rel: "apple-touch-icon", href: "/bazz/apple-touch-icon.png", sizes: "180x180" } },
+        { tag: "meta", attrs: { property: "og:image", content: "https://bazzulto.github.io/bazz/og.png" } },
+        { tag: "meta", attrs: { property: "og:image:width", content: "1200" } },
+        { tag: "meta", attrs: { property: "og:image:height", content: "630" } },
+        { tag: "meta", attrs: { property: "og:image:alt", content: "The Bazz logo, a peach, and the name Bazz" } },
+        { tag: "meta", attrs: { name: "twitter:card", content: "summary_large_image" } },
+        { tag: "meta", attrs: { name: "twitter:image", content: "https://bazzulto.github.io/bazz/og.png" } },
+      ],
       social: [{ icon: "github", label: "GitHub", href: "https://github.com/Bazzulto/bazz" }],
       editLink: { baseUrl: "https://github.com/Bazzulto/bazz/edit/main/website/" },
       customCss: ["./src/styles/custom.css"],
@@ -58,7 +69,7 @@ export default defineConfig({
         { label: "APIs", items: apiSidebar(path.join(import.meta.dirname, "src/content/docs/api")) },
         {
           label: "Tools",
-          items: [{ slug: "tools" }, { slug: "tools/editor-support" }, { slug: "tools/debugging" }, ...chapters("spec", ["20-building-programs", "21-projects-and-solutions"]), ...chapters("compiler", ["07-executables", "08-projects", "09-language-server"])],
+          items: [{ slug: "tools" }, { slug: "tools/editor-support" }, { slug: "tools/debugging" }, ...chapters("spec", ["20-building-programs", "21-projects-and-solutions"]), ...chapters("compiler", ["07-executables", "08-projects", "10-language-server", "11-editor-extension"])],
         },
         {
           label: "Learn",
