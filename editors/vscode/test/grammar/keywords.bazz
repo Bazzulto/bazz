@@ -1,0 +1,30 @@
+// SYNTAX TEST "source.bazz" "keywords, constants and operators"
+var count = 3
+// <-- storage.type.bazz
+//  ^^^^^ - storage.type.bazz
+const MAX_SIZE = 10
+// <---- storage.type.bazz
+//    ^^^^^^^^ variable.other.constant.bazz
+if count > 1 && true {
+// <-- keyword.control.bazz
+//           ^^ keyword.operator.logical.bazz
+//              ^^^^ constant.language.bazz
+} else {
+//^^^^ keyword.control.bazz
+}
+for i in 0..MAX_SIZE {
+// <--- keyword.control.bazz
+//    ^^ keyword.control.bazz
+//        ^^ keyword.operator.range.bazz
+}
+var big = 0xFF + 1_000 + 2.5
+//        ^^^^ constant.numeric.hex.bazz
+//               ^^^^^ constant.numeric.integer.bazz
+//                       ^^^ constant.numeric.float.bazz
+var size = count switch { 0 => "none", _ => "some" }
+//               ^^^^^^ keyword.control.bazz
+//                        ^ constant.numeric.integer.bazz
+//                          ^^ keyword.operator.arrow.bazz
+var items: List<Int> = []
+//         ^^^^ support.type.builtin.bazz
+//              ^^^ support.type.builtin.bazz

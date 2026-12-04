@@ -1,0 +1,250 @@
+{
+  "name": "bazz",
+  "displayName": "Bazz",
+  "description": "Language support for Bazz, the programming language of Bazzulto OS: highlighting, snippets, diagnostics, hover, completion, and run and check tasks.",
+  "version": "0.1.0",
+  "publisher": "bazzulto",
+  "license": "MIT",
+  "icon": "images/icon.png",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Bazzulto/bazz.git",
+    "directory": "editors/vscode"
+  },
+  "bugs": {
+    "url": "https://github.com/Bazzulto/bazz/issues"
+  },
+  "homepage": "https://bazzulto.github.io/bazz/",
+  "qna": false,
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Snippets"
+  ],
+  "keywords": [
+    "bazz",
+    "bazzulto",
+    "language server",
+    "lsp",
+    "snippets"
+  ],
+  "galleryBanner": {
+    "color": "#1e1e2e",
+    "theme": "dark"
+  },
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onLanguage:bazz",
+    "workspaceContains:**/*.bazzproj",
+    "workspaceContains:**/*.bazzsln"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "bazz",
+        "aliases": [
+          "Bazz"
+        ],
+        "extensions": [
+          ".bazz"
+        ],
+        "configuration": "./language-configuration.json"
+      },
+      {
+        "id": "bazz-project",
+        "aliases": [
+          "Bazz Project"
+        ],
+        "extensions": [
+          ".bazzproj",
+          ".bazzsln"
+        ],
+        "configuration": "./language-configuration-project.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "bazz",
+        "scopeName": "source.bazz",
+        "path": "./syntaxes/bazz.tmLanguage.json"
+      },
+      {
+        "language": "bazz-project",
+        "scopeName": "source.bazz-project",
+        "path": "./syntaxes/bazz-project.tmLanguage.json"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "bazz",
+        "path": "./snippets/bazz.code-snippets"
+      }
+    ],
+    "commands": [
+      {
+        "command": "bazz.run",
+        "title": "Run",
+        "category": "Bazz",
+        "icon": "$(play)"
+      },
+      {
+        "command": "bazz.check",
+        "title": "Check",
+        "category": "Bazz"
+      },
+      {
+        "command": "bazz.buildRelease",
+        "title": "Build (release)",
+        "category": "Bazz"
+      },
+      {
+        "command": "bazz.restartServer",
+        "title": "Restart Language Server",
+        "category": "Bazz"
+      },
+      {
+        "command": "bazz.showOutput",
+        "title": "Show Language Server Output",
+        "category": "Bazz"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "bazz.run",
+          "when": "resourceLangId == bazz",
+          "group": "navigation"
+        },
+        {
+          "command": "bazz.check",
+          "when": "resourceLangId == bazz",
+          "group": "1_bazz@1"
+        },
+        {
+          "command": "bazz.buildRelease",
+          "when": "resourceLangId == bazz",
+          "group": "1_bazz@2"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Bazz",
+      "properties": {
+        "bazz.path": {
+          "type": "string",
+          "default": "bazz",
+          "scope": "machine-overridable",
+          "markdownDescription": "Path of the `bazz` executable. The default, `bazz`, is looked up on your `PATH`. `~` and `${workspaceFolder}` are expanded."
+        },
+        "bazz.saveBeforeRun": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Save the active file before `Bazz: Run`, `Bazz: Check` and `Bazz: Build (release)`."
+        },
+        "bazz.lsp.enable": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Start the language server (`bazz lsp`). Turn it off to keep only highlighting, snippets and tasks."
+        },
+        "bazz.trace.server": {
+          "type": "string",
+          "enum": [
+            "off",
+            "messages",
+            "verbose"
+          ],
+          "default": "off",
+          "markdownDescription": "Log the messages between VS Code and the language server in the **Bazz Language Server** output channel."
+        }
+      }
+    },
+    "taskDefinitions": [
+      {
+        "type": "bazz",
+        "required": [
+          "command"
+        ],
+        "properties": {
+          "command": {
+            "type": "string",
+            "enum": [
+              "run",
+              "check",
+              "build"
+            ],
+            "default": "check",
+            "description": "The bazz command to run."
+          },
+          "program": {
+            "type": "string",
+            "description": "A .bazz file, a folder, a .bazzproj or a .bazzsln, relative to the workspace folder. Empty means the project in the workspace folder."
+          },
+          "release": {
+            "type": "boolean",
+            "default": false,
+            "description": "Pass --release: a release build, where Debug.Assert does nothing."
+          },
+          "args": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Extra arguments: for run, the words the program receives; for build, extra flags such as -o."
+          }
+        }
+      }
+    ],
+    "problemMatchers": [
+      {
+        "name": "bazz",
+        "owner": "bazz",
+        "source": "bazz",
+        "fileLocation": [
+          "autoDetect",
+          "${workspaceFolder}"
+        ],
+        "pattern": [
+          {
+            "regexp": "^(error|warning)\\[([EW]\\d{4})\\]: (.*)$",
+            "severity": 1,
+            "code": 2,
+            "message": 3
+          },
+          {
+            "regexp": "^\\s*--> (.+):(\\d+):(\\d+)$",
+            "file": 1,
+            "line": 2,
+            "column": 3
+          }
+        ]
+      }
+    ]
+  },
+  "scripts": {
+    "compile": "node scripts/build.mjs",
+    "watch": "node scripts/build.mjs --watch",
+    "lint": "eslint src scripts test && tsc --noEmit",
+    "test": "npm run test:grammar && npm run test:snippets && npm run test:matcher",
+    "test:grammar": "vscode-tmgrammar-test -g syntaxes/bazz.tmLanguage.json -g syntaxes/bazz-project.tmLanguage.json \"test/grammar/*.bazz\" \"test/grammar/*.bazzproj\"",
+    "test:snippets": "node test/snippets.test.mjs",
+    "test:matcher": "node test/matcher.test.mjs",
+    "package": "node scripts/build.mjs --minify && vsce package --no-dependencies --out bazz-0.1.0.vsix",
+    "vscode:prepublish": "node scripts/build.mjs --minify"
+  },
+  "dependencies": {
+    "vscode-languageclient": "9.0.1"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "22.20.7",
+    "@types/vscode": "1.85.0",
+    "@vscode/vsce": "4.1.1",
+    "esbuild": "0.28.2",
+    "eslint": "10.16.0",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.74.0",
+    "vscode-tmgrammar-test": "0.1.3"
+  }
+}

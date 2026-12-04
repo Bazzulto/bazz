@@ -1,0 +1,18 @@
+# SYNTAX TEST "source.bazz-project" "a project file"
+# A comment.
+# <- comment.line.number-sign.bazz-project
+name = "App"
+# <--- variable.other.key.bazz-project
+#    ^ keyword.operator.assignment.bazz-project
+#      ^^^^^ string.quoted.double.bazz-project
+kind = "exe"
+references = ["../Geometry/Geometry.bazzproj"]
+# <---------- variable.other.key.bazz-project
+#            ^ punctuation.definition.array.begin.bazz-project
+#             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ string.quoted.double.bazz-project
+projects = [
+  "App/App.bazzproj",
+# ^^^^^^^^^^^^^^^^^^ string.quoted.double.bazz-project
+]
+startup = 'App'
+#         ^^^^^ string.quoted.single.bazz-project

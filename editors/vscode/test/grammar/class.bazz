@@ -1,0 +1,22 @@
+// SYNTAX TEST "source.bazz" "a class declaration"
+abstract class Shape : IDescribable {
+// <-------- storage.modifier.bazz
+//       ^^^^^ storage.type.bazz
+//             ^^^^^ entity.name.type.bazz
+//                     ^^^^^^^^^^^^ entity.name.type.bazz
+  public readonly label: String
+//^^^^^^ storage.modifier.bazz
+//       ^^^^^^^^ storage.modifier.bazz
+//                       ^^^^^^ support.type.builtin.bazz
+  protected new(label: String) {
+//^^^^^^^^^ storage.modifier.bazz
+//          ^^^ keyword.operator.word.bazz
+    this.label = label
+//  ^^^^ variable.language.bazz
+  }
+  public abstract function Area() Float
+//                         ^^^^ entity.name.function.bazz
+}
+var shape = new Circle(1.5)
+//          ^^^ keyword.operator.word.bazz
+//              ^^^^^^ entity.name.function.bazz

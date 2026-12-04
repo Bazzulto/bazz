@@ -5,7 +5,7 @@ import mermaid from "astro-mermaid";
 import starlightLinksValidator from "starlight-links-validator";
 import path from "node:path";
 import { apiSidebar } from "./scripts/api-sidebar.mjs";
-import bazz from "./src/bazz.tmLanguage.json" with { type: "json" };
+import bazz from "../editors/vscode/syntaxes/bazz.tmLanguage.json" with { type: "json" };
 
 const chapters = (folder, names) => names.map((name) => ({ slug: `${folder}/${name}` }));
 
