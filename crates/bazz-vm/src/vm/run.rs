@@ -54,6 +54,16 @@ impl<'a> Machine<'a> {
     pub(crate) fn execute(&mut self) -> Run<Value> {
         let code = Rc::clone(&self.code);
         loop {
+            // A signal came: the safe point where its handler runs (spec
+            // chapter 23). One relaxed load per instruction.
+            if crate::signal::pending() {
+                if let Err(Stop::Throw(thrown)) = self.deliver_signal() {
+                    if let Some(done) = self.unwind(thrown) {
+                        return done;
+                    }
+                    continue;
+                }
+            }
             let frame = self.frames.last_mut().expect("code runs inside a frame");
             let unit = &code.units[frame.unit];
             let pc = frame.pc;

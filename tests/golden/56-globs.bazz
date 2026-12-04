@@ -1,0 +1,56 @@
+import Bazzulto.IO
+
+var root = "/tmp/bazz-golden-56"
+var given = Environment.GetVariable("BAZZ_SCRATCH")
+if given != null {
+  root = given
+}
+
+function Touch(path: String) throws {
+  var text = "x"
+  File.WriteAllText(Path.Combine(root, path), text)
+}
+
+try {
+  Directory.CreateDirectory(Path.Combine(root, "src", "shapes"))
+  Directory.CreateDirectory(Path.Combine(root, "src", ".hidden"))
+  Directory.CreateDirectory(Path.Combine(root, "docs"))
+  Touch("src/main.bazz")
+  Touch("src/shapes/circle.bazz")
+  Touch("src/.hidden/secret.bazz")
+  Touch("docs/guide.md")
+  Touch("README.md")
+  Touch(".profile")
+} catch (e: Error) {
+  Console.WriteLine(e.Message)
+}
+
+// Relative patterns start at the current directory, and the paths come
+// back in the form of the pattern.
+Directory.SetCurrentDirectory(root)
+
+function Show(pattern: String) throws {
+  var found = (try Directory.Glob(pattern)).OrThrow("cannot glob")
+  Console.WriteLine("{pattern}: {found}")
+}
+
+try {
+  Show("*")
+  Show(".*")
+  Show("src/*.bazz")
+  Show("src/**/*.bazz")
+  Show("**/*.md")
+  Show("src/**")
+  Show("*/shapes/*")
+  Show("[dr]*")
+  Show("src/ma?n.bazz")
+  Show("nothing/*")
+} catch (e: Error) {
+  Console.WriteLine(e.Message)
+}
+
+Console.WriteLine(Path.Match("*.md", "README.md"))          // true
+Console.WriteLine(Path.Match("*.md", "docs/guide.md"))      // false
+Console.WriteLine(Path.Match("**/*.md", "docs/guide.md"))   // true
+Console.WriteLine(Path.Match("*", ".profile"))              // false
+Console.WriteLine(Path.Match("[!a-c]x", "dx"))              // true

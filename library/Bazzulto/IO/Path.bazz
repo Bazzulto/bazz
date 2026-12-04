@@ -133,4 +133,26 @@ public class Path {
   /// Console.WriteLine((try Path.GetFullPath("/a//./b")).OrElse(""))   // /a/b
   /// ```
   public static function GetFullPath(path: String) String throws
+
+  /// Whether a glob pattern matches a path.
+  ///
+  /// - Parameter pattern: the pattern: `*`, `?`, `[abc]`, `[!abc]`, `\` to
+  ///   escape, and `**` as a whole part for any number of parts
+  /// - Parameter path: the path to compare
+  /// - Returns: `true` when the whole path matches
+  ///
+  /// Remarks: It works on text and never looks at the file system. `*` and
+  /// `?` do not match `/` and, as in the shell, do not match a `.` at the
+  /// start of a name. A match takes at most the length of the pattern times
+  /// the length of the path.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.IO
+  ///
+  /// Console.WriteLine(Path.Match("*.md", "README.md"))        // true
+  /// Console.WriteLine(Path.Match("*.md", "docs/guide.md"))    // false
+  /// Console.WriteLine(Path.Match("**/*.md", "docs/guide.md")) // true
+  /// ```
+  public static function Match(pattern: String, path: String) Bool
 }

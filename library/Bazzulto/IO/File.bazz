@@ -251,4 +251,77 @@ public class File {
   /// Console.WriteLine(when.Year >= 2026)   // true
   /// ```
   public static function GetLastWriteTimeUtc(path: String) DateTime throws
+
+  /// The lines of a file, one at a time.
+  ///
+  /// - Parameter path: the file to read
+  /// - Returns: a sequence a `for` loop goes over, with the lines as
+  ///   `ReadAllLines` gives them, read when the loop asks for each
+  /// - Throws NotFoundError: when the path does not exist
+  /// - Throws IOError: for a directory and the other failures of the file
+  ///   system
+  ///
+  /// Remarks: The file is opened by this call, so a missing file fails here
+  /// and not in the middle of a loop. Only one line is in memory at a time.
+  /// The sequence goes over the file once, and the file is closed when the
+  /// loop ends, when reading fails, and when the sequence is no longer
+  /// used. A file with text that is not UTF-8 throws a `FormatError` from
+  /// the loop, at the line that cannot be read.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.IO
+  ///
+  /// var count = 0
+  /// for line in (try File.ReadLines("access.log")).OrThrow("no log") {
+  ///   if line.Contains("ERROR") { count += 1 }
+  /// }
+  /// Console.WriteLine(count)
+  /// ```
+  public static function ReadLines(path: String) IEnumerable<String> throws
+
+  /// Opens a file for writing a piece at a time, making it empty first.
+  ///
+  /// - Parameter path: the file to write; it is created when it does not
+  ///   exist
+  /// - Returns: a `FileWriter` on the file
+  /// - Throws NotFoundError: when a directory on the way does not exist
+  /// - Throws IOError: for a directory and the other failures of the file
+  ///   system
+  ///
+  /// Remarks: Close the writer, with `defer writer.Close()` in a function,
+  /// right after opening it, so it never stays open.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.IO
+  ///
+  /// function Save() throws {
+  ///   var writer = (try File.OpenWrite("report.txt")).OrThrow("cannot write")
+  ///   defer writer.Close()
+  ///   writer.WriteLine("report")
+  /// }
+  /// ```
+  public static function OpenWrite(path: String) FileWriter throws
+
+  /// Opens a file for writing after what it already holds.
+  ///
+  /// - Parameter path: the file to add to; it is created when it does not
+  ///   exist
+  /// - Returns: a `FileWriter` on the file
+  /// - Throws NotFoundError: when a directory on the way does not exist
+  /// - Throws IOError: for a directory and the other failures of the file
+  ///   system
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.IO
+  ///
+  /// function Note() throws {
+  ///   var log = (try File.OpenAppend("app.log")).OrThrow("cannot write")
+  ///   defer log.Close()
+  ///   log.WriteLine("started")
+  /// }
+  /// ```
+  public static function OpenAppend(path: String) FileWriter throws
 }

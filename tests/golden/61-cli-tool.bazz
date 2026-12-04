@@ -1,0 +1,92 @@
+// A small command-line tool that uses several parts of the library together:
+// Bazzulto.CommandLine reads the arguments (and writes the help), a glob
+// finds the files, lines are read one at a time from each file and from the
+// standard input (which the harness takes from 61-cli-tool.in), the answer
+// is written as JSON, and the exit code says how it went. A real tool would
+// read Environment.Args; this one is run on three argument lines so that the
+// output does not depend on how the test is started.
+import Bazzulto.CommandLine
+import Bazzulto.IO
+import Bazzulto.Text.Json
+
+// The test harness gives each run a folder of its own to work in.
+var root = "/tmp/bazz-golden-61"
+var given = Environment.GetVariable("BAZZ_SCRATCH")
+if given != null {
+  root = given
+}
+Directory.CreateDirectory(root)
+File.WriteAllText(Path.Combine(root, "a.txt"), "one two\nthree\n")
+File.WriteAllText(Path.Combine(root, "b.txt"), "four five six\n\nseven\n")
+File.WriteAllText(Path.Combine(root, "notes.md"), "not counted\n")
+
+var tool = new Command("wordcount", "Counts the lines and words of the files a pattern names.")
+tool.Version = "1.0"
+tool.AddFlag("stdin", "s", "Count the standard input too")
+tool.AddFlag("compact", "c", "Write the JSON on one line")
+tool.AddOption("pattern", "p", "Which files to read, a glob", "*.txt")
+tool.AddPositional("folder", "The folder that holds the files", true)
+
+function Count(lines: IEnumerable<String>) JsonObject {
+  var total = 0
+  var words = 0
+  for line in lines {
+    total += 1
+    for word in line.Split(" ") {
+      if word.Length > 0 { words += 1 }
+    }
+  }
+  var counts = new JsonObject()
+  counts.Add("lines", JsonValue.FromInt(total))
+  counts.Add("words", JsonValue.FromInt(words))
+  return counts
+}
+
+// Returns the exit code: 0 for a good run, 2 for a mistake in the arguments;
+// a folder that cannot be read throws, and the caller turns that into 1.
+function Run(args: List<String>) Int throws {
+  var result = tool.Parse(args)
+  if result.HasError {
+    Console.WriteErrorLine("wordcount: {result.ErrorMessage}")
+    return 2
+  }
+  if result.HelpRequested {
+    Console.Write(tool.Help(60))
+    return 0
+  }
+  var folder = result.GetPositional("folder")
+  var name = result.GetValue("pattern")
+  if folder == null || name == null {
+    return 2
+  }
+  var pattern = Path.Combine(folder, name)
+  var files = new JsonObject()
+  for path in (try Directory.Glob(pattern)).OrThrow("cannot list the folder") {
+    var lines = (try File.ReadLines(path)).OrThrow("cannot read {path}")
+    files.Add(Path.GetFileName(path), Count(lines))
+  }
+  var report = new JsonObject()
+  report.Add("files", files)
+  if result.GetFlag("stdin") {
+    report.Add("stdin", Count(Console.ReadLines()))
+  }
+  Console.WriteLine(report.ToJson(!result.GetFlag("compact")))
+  return 0
+}
+
+var worst = 0
+var runs = [
+  ["--help"],
+  ["--wrong", "."],
+  ["--stdin", "-p", "*.txt", root],
+  ["--compact", "--pattern=*.md", root]
+]
+for line in runs {
+  var code = (try Run(line)).OrElse(1)
+  Console.WriteLine("exit {code}")
+  if code > worst { worst = code }
+}
+// The tool ends with the worst code of its runs: 2, because of the mistake
+// on purpose, so the test expects a failure and the line on stderr (.err).
+Console.WriteLine("worst {worst}")
+Environment.ExitCode = worst

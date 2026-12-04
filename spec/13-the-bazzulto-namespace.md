@@ -28,8 +28,10 @@ hides the library's where it is visible.
 Only `Bazzulto` itself is imported this way. Its sub-namespaces need an
 `import` like any other namespace. `Bazzulto.IO` and `Bazzulto.Text` are
 named after the crates of the Bazzulto Standard Library, and
-`Bazzulto.Collections`, which no crate has, after .NET's
-`System.Collections`.
+`Bazzulto.Collections`, `Bazzulto.Diagnostics` (processes),
+`Bazzulto.Text.Json` and `Bazzulto.CommandLine`, which no crate has,
+after .NET's `System.Collections`, `System.Diagnostics`,
+`System.Text.Json` and its command-line libraries.
 
 A name of the library can always be written with its namespace:
 `Bazzulto.Console`, `Bazzulto.Int`. That is how code with a `Console` of
@@ -99,7 +101,19 @@ the library, in the same form:
 - [chapter 17](17-time.md): `Duration`, `DateTime`, `DayOfWeek`,
   `Date`, `Time`, `Timezone`, `DateTimeLocal` and `Stopwatch`, in `Bazzulto`;
 - [chapter 18](18-text.md): `StringBuilder`, `Regex` and `Match`, in
-  `Bazzulto.Text`.
+  `Bazzulto.Text`;
+- [chapter 22](22-processes.md): `Process`, `ProcessStartInfo` and
+  `ProcessResult`, in `Bazzulto.Diagnostics`;
+- [chapter 23](23-terminal-and-signals.md): `Terminal` and `TerminalColor`,
+  in `Bazzulto`, and `Environment.OnInterrupt`;
+- [chapter 24](24-streaming-files.md): `LineReader` and `FileWriter`, in
+  `Bazzulto.IO`, with `File.ReadLines` and `Console.ReadLines`;
+- [chapter 25](25-globs.md): `Path.Match` and `Directory.Glob`, in
+  `Bazzulto.IO`;
+- [chapter 26](26-json.md): `JsonNode`, `JsonObject`, `JsonArray` and
+  `JsonValue`, in `Bazzulto.Text.Json`;
+- [chapter 27](27-command-line.md): `Command` and `ParseResult`, in
+  `Bazzulto.CommandLine`.
 
 ### Object
 

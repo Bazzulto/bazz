@@ -45,6 +45,29 @@ How to use this file:
 - `Bazzulto.Text`: `StringBuilder`, and `Regex` with `Match`, whose search
   takes at most pattern length times text length
   ([chapter 18](spec/18-text.md)).
+- `Process`, `ProcessStartInfo` and `ProcessResult` in
+  `Bazzulto.Diagnostics`: run another program with no shell, capture or
+  inherit its streams, write to its input, and give it a timeout
+  ([chapter 22](spec/22-processes.md)).
+- `Terminal` and `TerminalColor`: is a stream a terminal, how big is it,
+  and color only where it is wanted; `Environment.OnInterrupt` runs a
+  function for Ctrl-C and termination at the safe points of the program,
+  also while it reads, sleeps or waits for a process, and a program
+  without a handler ends as it always did
+  ([chapter 23](spec/23-terminal-and-signals.md)).
+- `File.ReadLines`, `Console.ReadLines`, `LineReader` and `FileWriter`:
+  files and the standard input a line at a time, and files written a piece
+  at a time ([chapter 24](spec/24-streaming-files.md)).
+- `Path.Match` and `Directory.Glob`: globs with `*`, `?`, `[...]` and `**`
+  ([chapter 25](spec/25-globs.md)).
+- `Bazzulto.Text.Json`: `JsonNode`, `JsonObject`, `JsonArray` and
+  `JsonValue`, a strict reader and a compact or indented writer
+  ([chapter 26](spec/26-json.md)).
+- `Bazzulto.CommandLine`: `Command` and `ParseResult` read flags, options
+  and positional arguments, and write the help
+  ([chapter 27](spec/27-command-line.md)).
+- A guide to signing and notarizing a tool for other Macs
+  ([distributing on macOS](docs/guides/distributing-on-macos.md)).
 - `Console.ReadLine`, `Console.WriteError`, `Console.WriteErrorLine` and
   `ArgumentError` ([chapter 13](spec/13-the-bazzulto-namespace.md)).
 - The language and its library as the [spec](spec/README.md) describes
@@ -60,6 +83,9 @@ How to use this file:
 
 ### Fixed
 
+- A function that returns nothing, passed to a callback whose result is a
+  type parameter, such as `U` of `Run<U>(f: () => U)`, no longer gets
+  E0046 for that `U` ([chapter 7](spec/07-generics.md#generic-functions-and-methods)).
 - A class that inherits an interface method through a generic base no
   longer gets a false E0057.
 - Assigning to a property declared in another file no longer stops the

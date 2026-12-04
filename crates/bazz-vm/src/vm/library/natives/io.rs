@@ -109,7 +109,7 @@ fn describe(error: &io::Error, path: &str) -> Failure {
 
 impl Machine<'_> {
     /// Throws what a failed call of the system means for `path`.
-    fn fail<T>(&mut self, error: &io::Error, path: &str, at: Span) -> Run<T> {
+    pub(super) fn fail<T>(&mut self, error: &io::Error, path: &str, at: Span) -> Run<T> {
         let shown = self.quote(path);
         match describe(error, &shown) {
             Failure::Missing => self.throw_fault(faults::path_missing(&shown), at),
@@ -118,12 +118,12 @@ impl Machine<'_> {
     }
 
     /// Throws an `IOError` that the system did not report itself.
-    fn fail_with<T>(&mut self, kind: ErrorKind, path: &str, at: Span) -> Run<T> {
+    pub(super) fn fail_with<T>(&mut self, kind: ErrorKind, path: &str, at: Span) -> Run<T> {
         self.fail(&io::Error::from(kind), path, at)
     }
 }
 
-fn text(machine: &Machine, value: Value) -> String {
+pub(super) fn text(machine: &Machine, value: Value) -> String {
     machine.string(value).to_string()
 }
 

@@ -112,4 +112,25 @@ public class Console {
   /// }
   /// ```
   public static function ReadLine() String?
+
+  /// The lines of the standard input, one at a time.
+  ///
+  /// - Returns: a sequence a `for` loop goes over, line by line, as
+  ///   `ReadLine` gives them
+  ///
+  /// Remarks: A line is read when the loop asks for it, so a tool can start
+  /// printing before its input ends, and a pipe of any size fits. It reads
+  /// the same input as `ReadLine` and shares its buffer, so the two can be
+  /// mixed. Like `ReadLine`, it is not marked `throws`; a standard input
+  /// that cannot be read throws an `IOError` from the loop.
+  ///
+  /// Example:
+  /// ```bazz
+  /// var total = 0
+  /// for line in Console.ReadLines() {
+  ///   total += Int.Parse(line)
+  /// }
+  /// Console.WriteLine(total)   // the sum of the numbers typed or piped in
+  /// ```
+  public static function ReadLines() IEnumerable<String>
 }

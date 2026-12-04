@@ -1,0 +1,15 @@
+*: ["README.md", "docs", "src"]
+.*: [".profile"]
+src/*.bazz: ["src/main.bazz"]
+src/**/*.bazz: ["src/main.bazz", "src/shapes/circle.bazz"]
+**/*.md: ["README.md", "docs/guide.md"]
+src/**: ["src/main.bazz", "src/shapes", "src/shapes/circle.bazz"]
+*/shapes/*: ["src/shapes/circle.bazz"]
+[dr]*: ["docs"]
+src/ma?n.bazz: ["src/main.bazz"]
+nothing/*: []
+true
+false
+true
+false
+true

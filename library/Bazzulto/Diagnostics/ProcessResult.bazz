@@ -1,0 +1,48 @@
+namespace Bazzulto.Diagnostics
+
+/// How a program ended: its exit code and what it wrote.
+///
+/// Remarks: `Process.Run` gives one. A program that ended by itself has the
+/// exit code it chose, from `0` to `255`, and `0` means it went well. One
+/// that a signal ended has `128` plus the signal's number, as a shell shows
+/// it. `Output` and `Error` are `""` for a stream that was not captured.
+///
+/// Example:
+/// ```bazz
+/// import Bazzulto.Diagnostics
+///
+/// var result = (try Process.Run("echo", ["hi"])).OrThrow("echo failed")
+/// Console.WriteLine(result.ExitCode)   // 0
+/// Console.WriteLine(result.Output)     // hi, then an empty line
+/// ```
+public class ProcessResult {
+  exitCode: Int
+  output: String
+  error: String
+
+  /// How the program ended.
+  public ExitCode: Int { get; }
+
+  /// Everything it wrote on its standard output, as UTF-8 text.
+  public Output: String { get; }
+
+  /// Everything it wrote on its standard error, as UTF-8 text.
+  public Error: String { get; }
+
+  /// Makes a ProcessResult, as `Process.Run` does.
+  ///
+  /// - Parameter exitCode: how the program ended
+  /// - Parameter output: what it wrote on its standard output
+  /// - Parameter error: what it wrote on its standard error
+  ///
+  /// Remarks: You make one yourself to test code that takes a result.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Diagnostics
+  ///
+  /// var failed = new ProcessResult(1, "", "no such file")
+  /// Console.WriteLine(failed.Error)   // no such file
+  /// ```
+  public new(exitCode: Int, output: String, error: String)
+}

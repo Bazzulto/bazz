@@ -1,0 +1,98 @@
+namespace Bazzulto.Text.Json
+
+/// A string, a number, a Bool or `null` of a JSON document.
+///
+/// Remarks: It has no members of its own: read it with the getters of
+/// `JsonNode`. You make one with the `From` functions and `Null`; the
+/// parser makes the rest.
+///
+/// Example:
+/// ```bazz
+/// import Bazzulto.Text.Json
+///
+/// var list = new JsonArray()
+/// list.Add(JsonValue.FromString("a"))
+/// list.Add(JsonValue.FromInt(2))
+/// list.Add(JsonValue.Null)
+/// Console.WriteLine(list)   // ["a",2,null]
+/// ```
+public class JsonValue : JsonNode {
+  kind: Int
+  data: Object?
+
+  /// Nothing makes a JsonValue with `new`: it is private, so use the `From`
+  /// functions.
+  private new()
+
+  /// Makes a string node.
+  ///
+  /// - Parameter text: the text of the string
+  /// - Returns: a new node
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Text.Json
+  ///
+  /// Console.WriteLine(JsonValue.FromString("a \"quote\""))   // "a \"quote\""
+  /// ```
+  public static function FromString(text: String) JsonValue
+
+  /// Makes an integer node.
+  ///
+  /// - Parameter number: the value
+  /// - Returns: a new node, whose `IsInt` is true
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Text.Json
+  ///
+  /// Console.WriteLine(JsonValue.FromInt(-5))   // -5
+  /// ```
+  public static function FromInt(number: Int) JsonValue
+
+  /// Makes a number node from a Float.
+  ///
+  /// - Parameter number: the value
+  /// - Returns: a new node, whose `IsInt` is false
+  /// - Throws ArgumentError: for `NaN` and the infinities, which JSON cannot
+  ///   write, with the message `NaN and the infinities cannot be written in
+  ///   JSON`
+  ///
+  /// Remarks: A Float with no fraction is written with one digit after the
+  /// point, `7.0`, so reading the text back gives a Float node again.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Text.Json
+  ///
+  /// Console.WriteLine(JsonValue.FromFloat(2.5))   // 2.5
+  /// Console.WriteLine(JsonValue.FromFloat(7.0))   // 7.0
+  /// ```
+  public static function FromFloat(number: Float) JsonValue
+
+  /// Makes a `true` or `false` node.
+  ///
+  /// - Parameter flag: the value
+  /// - Returns: a new node
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Text.Json
+  ///
+  /// Console.WriteLine(JsonValue.FromBool(false))   // false
+  /// ```
+  public static function FromBool(flag: Bool) JsonValue
+
+  /// Makes a `null` node.
+  ///
+  /// Remarks: Each read gives a new node, so each one can be held in its own
+  /// place of a document.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Text.Json
+  ///
+  /// Console.WriteLine(JsonValue.Null)   // null
+  /// ```
+  public static Null: JsonValue { get; }
+}

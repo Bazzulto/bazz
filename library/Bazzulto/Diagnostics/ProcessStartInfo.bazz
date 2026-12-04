@@ -1,0 +1,87 @@
+namespace Bazzulto.Diagnostics
+
+import Bazzulto.Collections
+
+/// What to run, and how: the program, its arguments, its folder, its
+/// variables and its streams.
+///
+/// Remarks: Its members are public fields, which you set before you start
+/// the program. Bazz never runs a shell, so an argument is only an
+/// argument. A `FileName` with a `/` is a path; any other name is looked up
+/// in the `PATH`. By default the program inherits your standard streams;
+/// set a `Redirect...` field to `true` to capture its output or to write
+/// its input.
+///
+/// Example:
+/// ```bazz
+/// import Bazzulto.Diagnostics
+///
+/// var info = new ProcessStartInfo("printenv", ["GREETING"])
+/// info.Environment["GREETING"] = "hello"
+/// info.RedirectStandardOutput = true
+/// var result = (try Process.Run(info)).OrThrow("printenv failed")
+/// Console.Write(result.Output)   // hello
+/// ```
+public class ProcessStartInfo {
+  fileName: String
+  arguments: List<String>
+  workingDirectory: String?
+  environment: Dictionary<String, String>
+  redirectStandardInput: Bool
+  redirectStandardOutput: Bool
+  redirectStandardError: Bool
+  timeout: Duration?
+
+  /// The program to run; not empty.
+  public FileName: String { get; set; }
+
+  /// Its arguments, without the program's own name.
+  public Arguments: List<String> { get; set; }
+
+  /// The current directory of the program; `null` is the one of yours.
+  public WorkingDirectory: String? { get; set; }
+
+  /// Variables added to the environment of yours; a name already there is
+  /// replaced.
+  public Environment: Dictionary<String, String> { get; set; }
+
+  /// `true` to write the program's input with `Process.Write`.
+  public RedirectStandardInput: Bool { get; set; }
+
+  /// `true` to capture what the program writes on its standard output.
+  public RedirectStandardOutput: Bool { get; set; }
+
+  /// `true` to capture what the program writes on its standard error.
+  public RedirectStandardError: Bool { get; set; }
+
+  /// How long `Process.Run` lets the program run; `null` is as long as it
+  /// takes.
+  public Timeout: Duration? { get; set; }
+
+  /// Makes the start information of a program with no arguments.
+  ///
+  /// - Parameter fileName: the program to run
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Diagnostics
+  ///
+  /// var info = new ProcessStartInfo("ls")
+  /// Console.WriteLine(info.Arguments.Length)   // 0
+  /// ```
+  public new(fileName: String)
+
+  /// Makes the start information of a program with arguments.
+  ///
+  /// - Parameter fileName: the program to run
+  /// - Parameter arguments: its arguments
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Diagnostics
+  ///
+  /// var info = new ProcessStartInfo("ls", ["-l", "/tmp"])
+  /// Console.WriteLine(info.Arguments)   // ["-l", "/tmp"]
+  /// ```
+  public new(fileName: String, arguments: List<String>)
+}

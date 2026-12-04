@@ -6,9 +6,11 @@
 //! before the wait and a terminal shows the two outputs in the order they
 //! were written.
 
-use std::io::{BufRead, Write};
+use std::io::{BufRead, ErrorKind, Write};
 
 use super::{Native, NativeCall};
+use bazz_syntax::span::Span;
+
 use crate::value::Value;
 use crate::vm::{Machine, Reply, Run};
 
@@ -30,13 +32,21 @@ fn write_error(machine: &mut Machine, call: NativeCall) -> Run<Reply> {
 }
 
 fn read_line(machine: &mut Machine, call: NativeCall) -> Run<Reply> {
+    match stdin_line(machine, call.at)? {
+        Some(line) => Ok(machine.new_string(line).into()),
+        None => Ok(Value::Null.into()),
+    }
+}
+
+/// The next line of the standard input, or `None` at its end. `ReadLine`
+/// and the lines of `Console.ReadLines` both come from here, so they share
+/// the buffer.
+pub(super) fn stdin_line(machine: &mut Machine, at: Span) -> Run<Option<String>> {
     let _ = machine.out.flush();
     let mut bytes = Vec::new();
-    // The standard library buffers the input for the whole process, so a
-    // line read now and one read later share what the system gave.
-    let read = std::io::stdin().lock().read_until(b'\n', &mut bytes);
+    let read = read_until_newline(machine, &mut bytes)?;
     match read {
-        Ok(0) => Ok(Value::Null.into()),
+        Ok(0) => Ok(None),
         Ok(_) => {
             if bytes.last() == Some(&b'\n') {
                 bytes.pop();
@@ -44,13 +54,40 @@ fn read_line(machine: &mut Machine, call: NativeCall) -> Run<Reply> {
                     bytes.pop();
                 }
             }
-            let line = String::from_utf8_lossy(&bytes).into_owned();
-            Ok(machine.new_string(line).into())
+            Ok(Some(String::from_utf8_lossy(&bytes).into_owned()))
         }
-        Err(_) => machine.throw_library_error(
-            "IOError",
-            "the standard input cannot be read".into(),
-            call.at,
-        ),
+        Err(_) => {
+            machine.throw_library_error("IOError", "the standard input cannot be read".into(), at)
+        }
+    }
+}
+
+/// Reads up to the next line feed, as `read_until` does, but wakes up when
+/// a signal interrupts the wait, so `Environment.OnInterrupt` can run its
+/// handler (spec chapter 23). The standard library buffers the input for
+/// the whole process, so a line read now and one read later share what the
+/// system gave.
+// ponytail: a signal between the check and the blocking read waits for the
+// next byte; closing that window needs ppoll, which std does not offer.
+fn read_until_newline(machine: &mut Machine, bytes: &mut Vec<u8>) -> Run<std::io::Result<usize>> {
+    let stdin = std::io::stdin();
+    let mut input = stdin.lock();
+    loop {
+        machine.deliver_signal()?;
+        let available = match input.fill_buf() {
+            Ok(available) => available,
+            Err(error) if error.kind() == ErrorKind::Interrupted => continue,
+            Err(error) => return Ok(Err(error)),
+        };
+        if available.is_empty() {
+            return Ok(Ok(bytes.len()));
+        }
+        let found = available.iter().position(|&byte| byte == b'\n');
+        let used = found.map_or(available.len(), |at| at + 1);
+        bytes.extend_from_slice(&available[..used]);
+        input.consume(used);
+        if found.is_some() {
+            return Ok(Ok(bytes.len()));
+        }
     }
 }

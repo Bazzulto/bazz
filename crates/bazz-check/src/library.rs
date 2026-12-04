@@ -99,6 +99,8 @@ pub const SOURCES: &[(&str, &str)] = declaration_files![
 /// do for yours. `check` adds them to every program.
 #[rustfmt::skip]
 pub const PROGRAM_SOURCES: &[(&str, &str)] = declaration_files![
+    "CommandLine/Command",
+    "CommandLine/ParseResult",
     "Collections/Dictionary",
     "Collections/KeyNotFoundError",
     "Collections/Queue",
@@ -108,12 +110,22 @@ pub const PROGRAM_SOURCES: &[(&str, &str)] = declaration_files![
     "Collections/TableEnumerator",
     "Text/Match",
     "Text/Regex",
+    "Text/Json/JsonArray",
+    "Text/Json/JsonNode",
+    "Text/Json/JsonObject",
+    "Text/Json/JsonValue",
     "Text/StringBuilder",
     "Environment",
     "IO/Directory",
     "IO/File",
+    "IO/FileWriter",
     "IO/IOError",
+    "IO/LineEnumerator",
+    "IO/LineReader",
     "IO/Path",
+    "Diagnostics/Process",
+    "Diagnostics/ProcessResult",
+    "Diagnostics/ProcessStartInfo",
     "Duration",
     "DayOfWeek",
     "DateTime",
@@ -123,6 +135,8 @@ pub const PROGRAM_SOURCES: &[(&str, &str)] = declaration_files![
     "DateTimeLocal",
     "Stopwatch",
     "Math",
+    "Terminal",
+    "TerminalColor",
     "Random",
 ];
 

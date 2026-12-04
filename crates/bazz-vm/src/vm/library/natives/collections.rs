@@ -204,7 +204,7 @@ fn linear(machine: &mut Machine, call: NativeCall, collection: &str) -> Run<Repl
 }
 
 /// The enumerator of a `for` loop over a copy of `values`.
-fn snapshot(machine: &mut Machine, element: TypeId, values: Vec<Value>) -> Value {
+pub(super) fn snapshot(machine: &mut Machine, element: TypeId, values: Vec<Value>) -> Value {
     let list = machine.make_list(element, values);
     machine.make_object(
         "SnapshotEnumerator",
@@ -251,7 +251,7 @@ const FNV_PRIME: u64 = 0x0100_0000_01b3;
 /// no text made; a Float with no fraction hashes as the Int it equals,
 /// because `Equals` says `1` and `1.0` are one key. Anything else asks the
 /// value (`HashCode()`, which may be code of your program).
-fn key_hash(machine: &mut Machine, key: Value, at: bazz_syntax::span::Span) -> Run<i64> {
+pub(super) fn key_hash(machine: &mut Machine, key: Value, at: bazz_syntax::span::Span) -> Run<i64> {
     Ok(match key {
         Value::Null => 0,
         Value::Int(number) => number,
@@ -324,6 +324,19 @@ pub(super) fn string_dictionary(
         put(machine, dictionary, name, value, at)?;
     }
     Ok(dictionary)
+}
+
+/// The names and values of a `Dictionary<String, String>`, in order.
+pub(super) fn string_pairs(machine: &mut Machine, dictionary: Value) -> Vec<(String, String)> {
+    entries(machine, dictionary)
+        .into_iter()
+        .map(|(name, value)| {
+            (
+                machine.string(name).to_string(),
+                machine.string(value).to_string(),
+            )
+        })
+        .collect()
 }
 
 fn entries(machine: &mut Machine, this: Value) -> Vec<(Value, Value)> {

@@ -62,6 +62,20 @@ in [tests/golden/](../tests/golden/) show every feature in action.
 21. [Projects and solutions](21-projects-and-solutions.md): project and
     solution files, exe and library, references and the build order,
     what crosses from one project to another, and `bazz new`.
+22. [Processes](22-processes.md): `Process`, `ProcessStartInfo` and
+    `ProcessResult` in `Bazzulto.Diagnostics`: running another program
+    without a shell, capturing or inheriting its streams, and timeouts.
+23. [The terminal and signals](23-terminal-and-signals.md): `Terminal`
+    and `TerminalColor`, color only where it is wanted, and
+    `Environment.OnInterrupt` for Ctrl-C and termination.
+24. [Reading and writing a piece at a time](24-streaming-files.md):
+    `File.ReadLines`, `Console.ReadLines`, `LineReader` and `FileWriter`.
+25. [Globs](25-globs.md): `Path.Match` and `Directory.Glob`.
+26. [JSON](26-json.md): `JsonNode` and its kinds in `Bazzulto.Text.Json`,
+    a strict reader, and a writer.
+27. [The command line](27-command-line.md): `Command` and `ParseResult`
+    in `Bazzulto.CommandLine`: flags, options, positional arguments, and
+    generated help.
 
 ## How this reference changes
 

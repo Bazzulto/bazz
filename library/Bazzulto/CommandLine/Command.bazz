@@ -1,0 +1,253 @@
+namespace Bazzulto.CommandLine
+
+/// What a command-line program accepts: its flags, options and arguments,
+/// and the reader that checks the arguments against them.
+///
+/// Remarks: You describe the command once, then `Parse` the words of
+/// `Environment.Args` against it. Three kinds of things can follow the
+/// program's name. A **flag** is on or off: `--verbose`. An **option** takes
+/// a value: `--count 3`. A **positional argument** is a plain word, such as
+/// a file name, found by its place. Each definition method returns the
+/// command, so the calls chain. `--help` and `-h` are always there, and
+/// `--version` when you set `Version`: `ParseOrExit` answers them for you
+/// and ends the program. A mistake in how you define the command, such as
+/// a name used twice, throws an `ArgumentError` at once, since a correct
+/// program never makes it. [Chapter 27](../../../spec/27-command-line.md)
+/// has the exact rules.
+///
+/// Example:
+/// ```bazz
+/// import Bazzulto.CommandLine
+///
+/// var command = new Command("count", "Counts the lines of a file.")
+/// command.AddFlag("verbose", "v", "Say what is happening")
+///   .AddOption("limit", "l", "Stop after this many lines", "100")
+///   .AddPositional("file", "The file to read", true)
+/// var result = command.Parse(["-v", "--limit=5", "notes.txt"])
+/// Console.WriteLine(result.GetFlag("verbose"))      // true
+/// Console.WriteLine(result.GetInt("limit"))         // 5
+/// Console.WriteLine(result.GetPositional("file"))   // notes.txt
+/// ```
+public class Command {
+  state: Object?
+
+  /// Makes a command with no flags, options or arguments yet.
+  ///
+  /// - Parameter name: the program's name, as it shows in the usage line
+  ///   and in error messages
+  /// - Parameter description: one or two sentences about what it does,
+  ///   shown first in the help; `""` for none
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.CommandLine
+  ///
+  /// var command = new Command("greet", "Says hello.")
+  /// Console.WriteLine(command.Help().Contains("Usage: greet"))   // true
+  /// ```
+  public new(name: String, description: String)
+
+  /// The version `--version` shows, or `null` for a command with none.
+  ///
+  /// Remarks: With a version, `--version` is a built-in option, and the
+  /// help lists it. Without one, `--version` is an unknown option.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.CommandLine
+  ///
+  /// var command = new Command("greet", "")
+  /// command.Version = "1.0"
+  /// Console.WriteLine(command.Parse(["--version"]).VersionRequested)   // true
+  /// ```
+  public Version: String? { get; set; }
+
+  /// Defines a flag: a switch that is off unless it is given.
+  ///
+  /// - Parameter name: the long name, written `--name`: lowercase letters,
+  ///   digits and `-`, starting with a letter
+  /// - Parameter shortName: one letter, written `-v`, or `null` for none
+  /// - Parameter description: what it does, for the help; `""` for none
+  /// - Returns: this command
+  /// - Throws ArgumentError: for a name that is not valid, reserved or
+  ///   already used (`help`, `version` and `-h` are reserved)
+  ///
+  /// Remarks: Short flags combine: `-va` is `-v -a`. Giving a flag twice is
+  /// not a mistake.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.CommandLine
+  ///
+  /// var command = new Command("tool", "").AddFlag("verbose", "v", "Say more")
+  /// Console.WriteLine(command.Parse(["-v"]).GetFlag("verbose"))   // true
+  /// ```
+  public function AddFlag(name: String, shortName: String?, description: String) Command
+
+  /// Defines an option that takes one value.
+  ///
+  /// - Parameter name: the long name, written `--name value` or
+  ///   `--name=value`
+  /// - Parameter shortName: one letter, written `-n value` or `-nvalue`, or
+  ///   `null` for none
+  /// - Parameter description: what it does, for the help
+  /// - Parameter defaultValue: what `GetValue` gives when the option is not
+  ///   given, or `null` for none
+  /// - Returns: this command
+  /// - Throws ArgumentError: as `AddFlag`
+  ///
+  /// Remarks: The value is the next word, whatever it looks like, so
+  /// `--offset -3` works. Giving the option twice is a mistake of the
+  /// person who typed it: use `AddRepeatableOption` to allow it.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.CommandLine
+  ///
+  /// var command = new Command("tool", "").AddOption("count", "c", "How many", "1")
+  /// Console.WriteLine(command.Parse([]).GetValue("count"))             // 1
+  /// Console.WriteLine(command.Parse(["-c", "7"]).GetValue("count"))    // 7
+  /// ```
+  public function AddOption(name: String, shortName: String?, description: String, defaultValue: String?) Command
+
+  /// Defines an option that can be given several times.
+  ///
+  /// - Parameter name: the long name
+  /// - Parameter shortName: one letter, or `null`
+  /// - Parameter description: what it does, for the help
+  /// - Returns: this command
+  /// - Throws ArgumentError: as `AddFlag`
+  ///
+  /// Remarks: Read the values with `GetValues`, in the order they were
+  /// given.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.CommandLine
+  ///
+  /// var command = new Command("tool", "").AddRepeatableOption("tag", "t", "A tag")
+  /// Console.WriteLine(command.Parse(["-t", "a", "--tag=b"]).GetValues("tag"))   // ["a", "b"]
+  /// ```
+  public function AddRepeatableOption(name: String, shortName: String?, description: String) Command
+
+  /// Defines a positional argument, found by its place among the plain
+  /// words.
+  ///
+  /// - Parameter name: the name the help and `GetPositional` use: lowercase
+  ///   letters, digits and `-`
+  /// - Parameter description: what it is, for the help
+  /// - Parameter required: whether the command needs it
+  /// - Returns: this command
+  /// - Throws ArgumentError: for a name that is not valid or already used,
+  ///   for a required positional after an optional one, and for one after
+  ///   the variadic positional
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.CommandLine
+  ///
+  /// var command = new Command("copy", "").AddPositional("from", "Source", true)
+  /// var result = command.Parse([])
+  /// Console.WriteLine(result.ErrorMessage)   // missing the required argument <from>
+  /// ```
+  public function AddPositional(name: String, description: String, required: Bool) Command
+
+  /// Defines the last positional argument, which takes every plain word
+  /// that is left, none included.
+  ///
+  /// - Parameter name: the name the help and `GetValues` use
+  /// - Parameter description: what they are, for the help
+  /// - Returns: this command
+  /// - Throws ArgumentError: as `AddPositional`
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.CommandLine
+  ///
+  /// var command = new Command("rm", "").AddVariadic("files", "Files to remove")
+  /// Console.WriteLine(command.Parse(["a", "b"]).GetValues("files"))   // ["a", "b"]
+  /// ```
+  public function AddVariadic(name: String, description: String) Command
+
+  /// The usage text, ready to print.
+  ///
+  /// - Returns: the help, wrapped to 80 columns, ending with a line break
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.CommandLine
+  ///
+  /// var command = new Command("greet", "Says hello.").AddPositional("name", "Who to greet", true)
+  /// Console.Write(command.Help())
+  /// // Says hello.
+  /// //
+  /// // Usage: greet [options] <name>
+  /// //
+  /// // Arguments:
+  /// //   <name>      Who to greet
+  /// //
+  /// // Options:
+  /// //   -h, --help  Show this help
+  /// ```
+  public function Help() String
+
+  /// The usage text wrapped to a width.
+  ///
+  /// - Parameter width: the number of columns, at least 40
+  /// - Returns: the help, ending with a line break
+  /// - Throws ArgumentError: for a width below 40, with the message
+  ///   `the width <width> is below 40`
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.CommandLine
+  ///
+  /// var command = new Command("tool", "")
+  /// Console.WriteLine(command.Help(60).Length > 0)   // true
+  /// ```
+  public function Help(width: Int) String
+
+  /// Reads the arguments against this command.
+  ///
+  /// - Parameter args: the words after the program's name, usually
+  ///   `Environment.Args`
+  /// - Returns: what was found, or the first mistake
+  ///
+  /// Remarks: It never throws for what the person typed: a mistake is in
+  /// `HasError` and `ErrorMessage`. `--help` and `-h` (and `--version`, when
+  /// there is a version) stop the reading at once, and are in
+  /// `HelpRequested` and `VersionRequested`.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.CommandLine
+  ///
+  /// var command = new Command("tool", "")
+  /// var result = command.Parse(["--nope"])
+  /// Console.WriteLine(result.ErrorMessage)   // unknown option --nope
+  /// ```
+  public function Parse(args: List<String>) ParseResult
+
+  /// Reads the arguments, and does the usual thing with help, the version
+  /// and mistakes.
+  ///
+  /// - Parameter args: the words after the program's name
+  /// - Returns: what was found, when there was nothing to answer
+  ///
+  /// Remarks: `--help` prints the help on the standard output and ends the
+  /// program with status 0, as `Environment.Exit(0)` does. `--version`
+  /// prints `<name> <version>` and ends it with 0. A mistake prints
+  /// `<name>: <message>` and a line that points to `--help` on the standard
+  /// error, and ends the program with status 2, the status of a command
+  /// line that is wrong. In every other case it gives the result.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.CommandLine
+  ///
+  /// var command = new Command("greet", "").AddPositional("name", "Who", true)
+  /// var result = command.ParseOrExit(["Ana"])
+  /// Console.WriteLine("hello, {result.GetPositional("name")}")   // hello, Ana
+  /// ```
+  public function ParseOrExit(args: List<String>) ParseResult
+}
