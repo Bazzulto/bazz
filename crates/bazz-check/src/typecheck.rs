@@ -73,7 +73,9 @@ use crate::symbols::{FileId, NamespaceId, Symbol, SymbolId, SymbolKind, Visibili
 use crate::types::{Type, TypeId};
 use crate::{Context, ParsedFile, MAIN};
 
-pub(crate) use library::{library_enums, library_interfaces, library_type, library_type_names};
+pub(crate) use library::{
+    declared_name, library_enums, library_interfaces, library_type, library_type_names,
+};
 pub(crate) use narrowing::Nullness;
 pub(crate) use signatures::Tables;
 

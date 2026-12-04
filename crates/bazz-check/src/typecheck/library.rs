@@ -85,7 +85,7 @@ pub(crate) fn library_type(name: &str) -> Option<Type> {
 
 /// The name of the library type a built-in type is declared as, the way
 /// its file names it: `"List"` for any `List<T>`, `"Byte"` for a Byte.
-fn declared_name(ty: &Type) -> Option<&'static str> {
+pub(crate) fn declared_name(ty: &Type) -> Option<&'static str> {
     Some(match ty {
         Type::Object => "Object",
         Type::Int => "Int",

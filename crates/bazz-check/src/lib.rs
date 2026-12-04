@@ -164,6 +164,14 @@ pub fn check(files: &[SourceFile]) -> CheckResult {
     }
 }
 
+/// The name of the library type a built-in type is declared as: `"List"`
+/// for any `List<T>`, `"String"` for a String, `None` for a type with no
+/// declaration file (a tuple, a function). An editor asks it to find the
+/// members, and the `///` docs, of the value under the cursor.
+pub fn library_type_name(ty: &types::Type) -> Option<&'static str> {
+    typecheck::declared_name(ty)
+}
+
 /// What the phases share while they run. `Program` is the part that is
 /// handed on; the rest only matters while checking.
 pub(crate) struct Context {
