@@ -11,9 +11,47 @@
   --sl-color-accent-high: #2a1873;
 }
 
-/* The wordmark is text: the title "Bazz", set heavy and in the accent. */
-.site-title {
-  font-weight: 800;
-  letter-spacing: -0.03em;
-  color: var(--sl-color-accent-high);
+/* Two bars on top at desktop width, one at phone width. */
+:root {
+  --sl-nav-height: 3.5rem;
+}
+@media (min-width: 50rem) {
+  :root {
+    --sl-nav-height: 7rem;
+  }
+}
+
+/* The documentation hub (home page): cards, then columns of links. */
+.hub-cards {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1rem;
+  margin-top: 2rem;
+}
+@media (min-width: 36rem) {
+  .hub-cards {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+@media (min-width: 64rem) {
+  .hub-cards {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+.hub-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: 1.5rem 2rem;
+  margin-top: 2.5rem;
+}
+.hub-columns > div > h3 {
+  margin-top: 0 !important;
+  font-size: var(--sl-text-lg);
+}
+.hub-columns ul {
+  list-style: none;
+  padding: 0;
+}
+html:has(.hub-hero) {
+  overflow-x: clip;
 }

@@ -1,26 +1,75 @@
 ---
-title: Bazz
-description: Bazz is the programming language of Bazzulto OS, a C#-shaped language with one way to fail, made to be learned from.
+title: Bazz documentation
+description: "Documentation of Bazz, the programming language of Bazzulto OS: the language, its library, its tools and how the compiler works."
 template: splash
 hero:
-  tagline: The programming language of Bazzulto OS. Shaped like C#, with one way to fail, and a compiler written to be learned from.
-  actions:
-    - text: Get started
-      link: /bazz/getting-started/
-      icon: right-arrow
-    - text: Read the language reference
-      link: /bazz/spec/
-      variant: minimal
+  title: Bazz documentation
+  tagline: Learn Bazz, the programming language of Bazzulto OS, and the compiler written to be learned from.
 ---
 
-import { Card, CardGrid, Code, LinkCard, Tabs, TabItem } from "@astrojs/starlight/components";
+import { Code, Tabs, TabItem } from "@astrojs/starlight/components";
+import HubCard from "../../components/HubCard.astro";
 import hello from "../../../../tests/golden/01-hello.bazz?raw";
 import helloOut from "../../../../tests/golden/01-hello.out?raw";
 import classes from "../../../../tests/golden/02-classes.bazz?raw";
 import errors from "../../../../tests/golden/04-errors.bazz?raw";
 import lambdas from "../../../../tests/golden/07-lambdas.bazz?raw";
 
-## What Bazz is
+<div class="hub-cards">
+  <HubCard icon="↓" title="Download" href="https://github.com/Bazzulto/bazz/releases">Get the latest release of the bazz compiler.</HubCard>
+  <HubCard icon="★" title="What's new" href="/bazz/changelog/">Every change to the language, its library and the bazz command.</HubCard>
+  <HubCard icon="▶" title="Get started" href="/bazz/getting-started/">Build the compiler and run your first program.</HubCard>
+  <HubCard icon="§" title="Language reference" href="/bazz/spec/">What Bazz is, chapter by chapter: types, classes, generics, errors.</HubCard>
+  <HubCard icon="{}" title="API browser" href="/bazz/api/">Every type of the library, by namespace, with its members.</HubCard>
+  <HubCard icon="?" title="Why Bazz" href="/bazz/why-bazz/">The ideas behind the language and the decisions that shape it.</HubCard>
+</div>
+
+<div class="hub-columns">
+<div>
+
+### Learn Bazz
+
+- [Get started](/bazz/getting-started/)
+- [Learn Bazz, step by step](/bazz/learn/)
+- [Read the overview](/bazz/spec/01-overview/)
+- [How a compiler works](/bazz/compiler/01-pipeline/)
+
+</div>
+<div>
+
+### Language concepts
+
+- [Types and null safety](/bazz/spec/03-types/)
+- [Classes](/bazz/spec/06-classes/)
+- [Generics](/bazz/spec/07-generics/)
+- [Errors](/bazz/spec/09-errors/) and [exceptions](/bazz/spec/10-exceptions/)
+- [Type patterns](/bazz/spec/05-statements-and-expressions/#type-patterns)
+
+</div>
+<div>
+
+### Write programs
+
+- [Collections](/bazz/spec/14-collections/)
+- [Files and the environment](/bazz/spec/16-files-and-the-environment/)
+- [Text and regular expressions](/bazz/spec/18-text/)
+- [JSON](/bazz/spec/26-json/)
+- [The command line](/bazz/spec/27-command-line/)
+
+</div>
+<div>
+
+### Tools
+
+- [The bazz command](/bazz/tools/)
+- [Building executables](/bazz/spec/20-building-programs/)
+- [Projects and solutions](/bazz/spec/21-projects-and-solutions/)
+- [Documenting your code](/bazz/tools/#write-the-documentation)
+
+</div>
+</div>
+
+## A taste of Bazz
 
 Bazz is the programming language of [Bazzulto OS](https://github.com/Bazzulto/bazzulto-os),
 a hobby operating system for 64-bit ARM. `bazz` is its compiler: it checks
@@ -47,47 +96,3 @@ character.
     <Code code={lambdas} lang="bazz" title="tests/golden/07-lambdas.bazz" />
   </TabItem>
 </Tabs>
-
-## Why it exists
-
-Bazz is an academic project. Its goal is to learn how a compiler works from
-end to end, and to write that knowledge down so you can learn it too. That
-is why the source, the spec and even the error messages explain themselves
-more than usual.
-
-<CardGrid>
-  <Card title="Shaped like C#" icon="puzzle">
-    Classes with single inheritance, interfaces, structs, enums, properties,
-    generics, lambdas and list pipelines such as `.Filter(...).Map(...)`,
-    taken from C# and Kotlin. Names follow C#: `Console.WriteLine`,
-    `Int.Parse`.
-  </Card>
-  <Card title="Simple like Go" icon="rocket">
-    Braces and no semicolons, types after names, return types after the
-    parameters, `defer`, and a failure you can hold as a value and check
-    with `if err != null`.
-  </Card>
-  <Card title="One way to fail" icon="warning">
-    Code that cannot go on throws an `Error`. A function that can throw
-    says so with `throws`, and the compiler checks that every Error is
-    handled somewhere: caught with `catch`, taken as a value with the `try`
-    expression, or passed on.
-  </Card>
-  <Card title="Made to be learned from" icon="open-book">
-    The compiler is written in Rust with no dependencies, and every stage
-    is explained for someone who has never built one. Every error message
-    has a stable code, points at your code and says how to fix it.
-  </Card>
-</CardGrid>
-
-The full story is in the [overview of the spec](/bazz/spec/01-overview/):
-why Bazz exists and the big decisions behind it.
-
-## Where to go next
-
-<CardGrid>
-  <LinkCard title="Getting started" href="/bazz/getting-started/" description="Build the compiler and run your first program." />
-  <LinkCard title="Language reference" href="/bazz/spec/" description="What Bazz is, chapter by chapter: types, classes, generics, errors." />
-  <LinkCard title="How the compiler works" href="/bazz/compiler/" description="The pipeline from text to a running program, stage by stage." />
-  <LinkCard title="API reference" href="/bazz/api/" description="The library, generated from its doc comments by bazz doc." />
-</CardGrid>

@@ -1,0 +1,25 @@
+---
+// One dropdown of a bar: a button that opens a panel of links.
+import type { Menu } from "../nav";
+
+interface Props {
+  menu: Menu;
+  current?: string;
+}
+const { menu, current } = Astro.props;
+---
+
+<details class="menu" data-current={menu.section && menu.section === current ? "" : undefined}>
+  <summary>{menu.label}</summary>
+  <ul class="panel">
+    {
+      menu.items.map((item) => (
+        <li>
+          <a href={item.href} aria-current={item.href === Astro.url.pathname ? "page" : undefined} {...(item.href.startsWith("http") ? { rel: "noopener" } : {})}>
+            {item.label}
+          </a>
+        </li>
+      ))
+    }
+  </ul>
+</details>
