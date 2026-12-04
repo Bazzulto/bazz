@@ -26,6 +26,19 @@ How to use this file:
 
 ### Added
 
+- `bazz lsp` serves the Language Server Protocol on standard input and
+  output: diagnostics with their codes and help, hover with `///` docs
+  (library members too), go to definition, completion (keywords, locals,
+  members by inferred type, namespaces after `import`), the outline of a
+  file and signature help. It works with any editor that has an LSP
+  client, finds the program as `bazz check` does and reads unsaved text
+  ([editor support](website/src/content/docs/tools/editor-support.md)).
+- The Bazz extension for VS Code (`editors/vscode`): highlighting,
+  snippets, `.bazzproj` and `.bazzsln` highlighting, the language server,
+  Run, Check and Build commands, a `bazz` task type and the `$bazz`
+  problem matcher. Its `.vsix` is built by CI and attached to each
+  release.
+- The Bazz logo, a peach, drawn for the project (`assets/logo`).
 - `bazz debug`, a Debug Adapter Protocol server over standard input and
   output or, with `--port`, a local TCP port, so any editor that speaks DAP
   can debug a Bazz program: line, conditional and hit-count breakpoints,
@@ -38,6 +51,13 @@ How to use this file:
 - The bytecode file has format version 3, which holds what a debugger
   needs in a debug build; bytecode files built by 0.1.0 are built again
   ([chapter 20](spec/20-building-programs.md#bytecode-files-and-versions)).
+
+### Fixed
+
+- `bazz run -- list`, with no program before the `--`, runs the project of
+  the current folder with `list` as its argument, as `bazz help` says,
+  instead of printing the usage
+  ([chapter 16](spec/16-files-and-the-environment.md#how-a-program-gets-its-arguments)).
 
 ## [0.1.0] - 2026-12-03
 

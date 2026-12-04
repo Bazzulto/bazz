@@ -12,6 +12,10 @@ path = "src/main.rs"
 
 [dependencies]
 bazz-check = { path = "../bazz-check" }
+bazz-lsp = { path = "../bazz-lsp" }
 bazz-project = { path = "../bazz-project" }
 bazz-syntax = { path = "../bazz-syntax" }
 bazz-vm = { path = "../bazz-vm" }
+
+[dev-dependencies]
+serde_json = "=1.0.149"

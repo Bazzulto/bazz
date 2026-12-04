@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180" width="180" height="180">
+  <title>Bazz</title>
+  <rect width="180" height="180" fill="#fff4ec"/>
+  <g transform="translate(26 26) scale(0.9)">
+  <path fill="#ffb38a" d="M64 40C44 28 14 42 16 78C18 102 44 122 68 122C92 122 112 102 112 78C114 42 84 28 64 40Z"/>
+  <path fill="#ff8f6b" d="M64 40C84 28 114 42 112 78C112 102 92 122 68 122C84 100 82 64 64 40Z"/>
+  <path fill="#fff" fill-opacity=".7" d="M28 66C28 54 36 48 44 46C38 52 34 60 34 70C34 75 28 74 28 66Z"/>
+  <path fill="#7c5cff" d="M60 42L58 20C58 15 66 15 66 20L68 42Z"/>
+  <path fill="#7c5cff" d="M68 32C72 14 92 6 114 8C112 30 92 42 68 32Z"/>
+  </g>
+</svg>

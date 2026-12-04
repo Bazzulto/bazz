@@ -209,6 +209,20 @@ function syncApi() {
   fs.writeFileSync(path.join(out, "index.md"), PLACEHOLDER);
 }
 
+// The header logo: Starlight wants it under src/, the master lives in assets/logo/.
+fs.mkdirSync(path.join(website, "src/assets"), { recursive: true });
+fs.copyFileSync(path.join(repo, "assets/logo/bazz.svg"), path.join(website, "src/assets/bazz.svg"));
+// The icons and the social image are served as they are, from public/.
+for (const [from, to] of [
+  ["bazz.svg", "favicon.svg"],
+  ["bazz-16.png", "favicon-16.png"],
+  ["bazz-32.png", "favicon-32.png"],
+  ["bazz-apple-touch.png", "apple-touch-icon.png"],
+  ["bazz-og.png", "og.png"],
+]) {
+  fs.copyFileSync(path.join(repo, "assets/logo", from), path.join(website, "public", to));
+}
+
 SECTIONS.forEach(syncSection);
 FILES.forEach(syncFile);
 syncApi();

@@ -56,6 +56,12 @@
 //! standard library with `--library`, into Markdown pages; `--check`
 //! compiles every example in them instead (`doc.rs`).
 //!
+//! # The language server
+//!
+//! `bazz lsp` serves the Language Server Protocol on standard input and
+//! output, so an editor can show diagnostics, hover, completion and more
+//! (the crate `bazz-lsp`, docs/10-language-server.md).
+//!
 //! # The version
 //!
 //! `bazz --version` prints `bazz` and the version of the language, its
@@ -104,6 +110,7 @@ commands:
   doc --library --out <dir>        write the pages of the standard library
   doc --check (--library | <program>)
                                    compile every example of the doc comments
+  lsp                              serve the Language Server Protocol on standard input and output
   help                             show this message
   --version                        show the version of Bazz
 
@@ -150,6 +157,7 @@ fn main() -> ExitCode {
     match arguments.first().map(String::as_str) {
         Some("run") => return run_command(&arguments[1..]),
         Some("build") => return build_command(&arguments[1..]),
+        Some("lsp") if arguments.len() == 1 => return bazz_lsp::run(),
         Some("debug") => return debug::run(&arguments[1..]),
         _ => {}
     }

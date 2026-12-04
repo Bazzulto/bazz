@@ -108,10 +108,12 @@ async function build() {
         page("bazz build", "tools/#build-an-executable"),
         page("Debugging", "tools/debugging/"),
         page("bazz doc", "tools/#write-the-documentation"),
+        page("Editor support", "tools/editor-support/"),
         spec("Projects and solutions", "21-projects-and-solutions"),
         page("How Bazz works inside", "compiler/"),
         page("Bytecode files and executables", "compiler/07-executables/"),
         page("How the debugger works", "compiler/09-debugger/"),
+        page("How the language server works", "compiler/10-language-server/"),
       ],
     },
     {

@@ -1,0 +1,14 @@
+// SYNTAX TEST "source.bazz" "strings and interpolation"
+var name = "Bazzulto"
+//         ^^^^^^^^^^ string.quoted.double.bazz
+Console.WriteLine("Hello from {name}! \n")
+//                ^^^^^^^^^^^^^ string.quoted.double.bazz
+//                            ^ punctuation.section.embedded.begin.bazz
+//                             ^^^^ variable.other.readwrite.bazz
+//                                 ^ punctuation.section.embedded.end.bazz
+//                                    ^^ constant.character.escape.bazz
+Console.WriteLine("sum = {1 + 2}")
+//                        ^ constant.numeric.integer.bazz
+//                          ^ keyword.operator.arithmetic.bazz
+var letter = 'x'
+//           ^^^ string.quoted.single.bazz

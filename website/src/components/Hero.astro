@@ -3,6 +3,7 @@
 // with a `hero` in their frontmatter have one: the home page.
 // Starlight scrolls its "On this page" links to this id (its PAGE_TITLE_ID).
 const PAGE_TITLE_ID = "_top";
+import logo from "../assets/bazz.svg";
 
 const { data } = Astro.locals.starlightRoute.entry;
 const { title = data.title, tagline } = data.hero ?? {};
@@ -10,8 +11,11 @@ const { title = data.title, tagline } = data.hero ?? {};
 
 <section class="hub-hero">
   <div class="inner">
-    <h1 id={PAGE_TITLE_ID} data-page-title set:html={title} />
-    {tagline && <p set:html={tagline} />}
+    <img class="mark" src={logo.src} alt="" width="96" height="96" />
+    <div class="words">
+      <h1 id={PAGE_TITLE_ID} data-page-title set:html={title} />
+      {tagline && <p set:html={tagline} />}
+    </div>
   </div>
 </section>
 
@@ -29,6 +33,30 @@ const { title = data.title, tagline } = data.hero ?? {};
   .inner {
     max-width: var(--sl-content-width);
     margin-inline: auto;
+    display: flex;
+    align-items: center;
+    gap: clamp(1rem, 4vw, 2.5rem);
+  }
+  .mark {
+    flex: none;
+    width: clamp(64px, 14vw, 120px);
+    height: auto;
+  }
+  .words {
+    min-width: 0;
+  }
+  /* On a phone the logo goes above the words, so the title keeps its width. */
+  @media (max-width: 600px) {
+    .inner {
+      flex-direction: column;
+      align-items: flex-start;
+    }
+    .mark {
+      width: 64px;
+    }
+    h1 {
+      overflow-wrap: anywhere;
+    }
   }
   h1 {
     font-size: clamp(var(--sl-text-3xl), 7vw, var(--sl-text-6xl));

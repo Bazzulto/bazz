@@ -181,6 +181,11 @@
           "match": "\\b(Int|Float|Bool|Char|String|Range|Error|List|Type|Object|Byte|Int8|Int16|Int32|Int64|UInt8|UInt16|UInt32|UInt64|Float32)\\b"
         },
         {
+          "comment": "UPPER_CASE names are constants (spec 2, Naming); a single capital stays a type parameter.",
+          "name": "variable.other.constant.bazz",
+          "match": "\\b(?:[A-Z][A-Z0-9]*_[A-Z0-9_]+|[A-Z]{3,}[0-9]*)\\b(?!\\s*\\()"
+        },
+        {
           "comment": "Bazz names types in PascalCase (spec 2, Naming); a PascalCase name not followed by ( is a type.",
           "name": "entity.name.type.bazz",
           "match": "\\b[A-Z][A-Za-z0-9_]*\\b(?!\\s*\\()"

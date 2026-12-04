@@ -220,3 +220,25 @@ fn bazz_run_on_a_project_or_a_solution_passes_the_arguments() {
     let output = bazz(&["run"], &demo);
     assert_eq!(String::from_utf8_lossy(&output.stdout), "[]\n");
 }
+
+/// `bazz run -- list`: no program, then `--`, then the program's
+/// arguments, runs the project of the current folder (`bazz help`).
+#[test]
+fn bazz_run_dashes_without_a_program_runs_the_project_of_the_folder() {
+    let folder = scratch("run-dashes");
+    let made = bazz(&["new", "console", "App"], &folder);
+    assert!(made.status.success());
+    let app = folder.join("App");
+    fs::write(
+        app.join("main.bazz"),
+        "Console.WriteLine(Environment.Args)\n",
+    )
+    .unwrap();
+    let output = bazz(&["run", "--", "list", "--all"], &app);
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "[\"list\", \"--all\"]\n",
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}

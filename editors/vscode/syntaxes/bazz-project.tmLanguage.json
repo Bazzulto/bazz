@@ -1,0 +1,75 @@
+{
+  "name": "Bazz Project",
+  "scopeName": "source.bazz-project",
+  "fileTypes": ["bazzproj", "bazzsln"],
+  "comment": "The subset of TOML that project and solution files use (crates/bazz-project/src/toml.rs).",
+  "patterns": [
+    { "include": "#comment" },
+    { "include": "#table" },
+    { "include": "#entry" }
+  ],
+  "repository": {
+    "comment": {
+      "name": "comment.line.number-sign.bazz-project",
+      "match": "#.*$"
+    },
+    "table": {
+      "name": "meta.table.bazz-project",
+      "match": "^\\s*(\\[\\[?)\\s*([^\\]]+?)\\s*(\\]\\]?)",
+      "captures": {
+        "1": { "name": "punctuation.definition.table.bazz-project" },
+        "2": { "name": "entity.name.section.bazz-project" },
+        "3": { "name": "punctuation.definition.table.bazz-project" }
+      }
+    },
+    "entry": {
+      "begin": "^\\s*((?:[A-Za-z0-9_-]+|\"[^\"]*\"|'[^']*')(?:\\s*\\.\\s*(?:[A-Za-z0-9_-]+|\"[^\"]*\"|'[^']*'))*)\\s*(=)",
+      "end": "(?<=[\\]\\\"'\\w])\\s*(?=$|#)|^(?=\\s*\\S)",
+      "beginCaptures": {
+        "1": { "name": "variable.other.key.bazz-project" },
+        "2": { "name": "keyword.operator.assignment.bazz-project" }
+      },
+      "patterns": [{ "include": "#value" }]
+    },
+    "value": {
+      "patterns": [
+        { "include": "#comment" },
+        { "include": "#string" },
+        { "include": "#literal-string" },
+        { "include": "#array" },
+        {
+          "name": "constant.language.boolean.bazz-project",
+          "match": "\\b(true|false)\\b"
+        },
+        {
+          "name": "constant.numeric.bazz-project",
+          "match": "[+-]?\\b\\d[\\d_]*(\\.\\d[\\d_]*)?\\b"
+        }
+      ]
+    },
+    "string": {
+      "name": "string.quoted.double.bazz-project",
+      "begin": "\"",
+      "end": "\"|$",
+      "patterns": [
+        {
+          "name": "constant.character.escape.bazz-project",
+          "match": "\\\\."
+        }
+      ]
+    },
+    "literal-string": {
+      "name": "string.quoted.single.bazz-project",
+      "begin": "'",
+      "end": "'|$"
+    },
+    "array": {
+      "name": "meta.array.bazz-project",
+      "begin": "\\[",
+      "end": "\\]",
+      "beginCaptures": { "0": { "name": "punctuation.definition.array.begin.bazz-project" } },
+      "endCaptures": { "0": { "name": "punctuation.definition.array.end.bazz-project" } },
+      "patterns": [{ "include": "#value" }, { "match": ",", "name": "punctuation.separator.array.bazz-project" }]
+    }
+  }
+}

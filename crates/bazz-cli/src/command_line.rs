@@ -45,6 +45,12 @@ impl<'a> RunLine<'a> {
             match words.next() {
                 Some("--release") => line.release = true,
                 Some("--dump-bytecode") => line.dump_bytecode = true,
+                // `--` before any program: the project of the current
+                // folder runs, and every word after it is the program's.
+                Some("--") => {
+                    line.arguments.extend(words);
+                    return Some(line);
+                }
                 Some(flag) if flag.starts_with('-') => return None,
                 Some(program) => break program,
                 // No program: the project or solution of the current

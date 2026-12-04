@@ -25,6 +25,12 @@ that answers it in practice.
 9. [The debugger](09-debugger.md): how `bazz debug` stops the machine,
    speaks the Debug Adapter Protocol to any editor, and shows what the
    program holds.
+10. [The language server](10-language-server.md): how `bazz lsp` turns the
+    checker's answers into errors, hover, completion and more, for any
+    editor.
+11. [The editor extension](11-editor-extension.md): how the VS Code
+    extension, a thin client, colors code, runs programs and starts the
+    language server.
 
 The page for the next stage (native AArch64 code) is added when it is
 built.

@@ -234,6 +234,11 @@ impl Keyword {
             .map(|(keyword, _)| *keyword)
     }
 
+    /// Every keyword's spelling, for an editor's completion list.
+    pub fn spellings() -> impl Iterator<Item = &'static str> {
+        Keyword::ALL.iter().map(|(_, spelling)| *spelling)
+    }
+
     pub fn as_str(self) -> &'static str {
         Keyword::ALL
             .iter()

@@ -52,7 +52,7 @@ Without `cargo` the site still builds, with a placeholder API page.
 | `scripts/sync.mjs` | the copy step described above |
 | `src/content/docs/index.mdx` | the home page; its samples are imported from `tests/golden/` |
 | `src/content/docs/getting-started.md` | the one guide written for the site |
-| `src/bazz.tmLanguage.json` | the TextMate grammar that highlights ` ```bazz ` blocks, from spec chapter 2 |
+| `../editors/vscode/syntaxes/bazz.tmLanguage.json` | the TextMate grammar that highlights ` ```bazz ` blocks (it lives in the VS Code extension), from spec chapter 2 |
 | `src/styles/custom.css` | the accent colour and the wordmark |
 
 Mermaid diagrams (` ```mermaid ` blocks) are drawn in the browser by

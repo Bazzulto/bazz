@@ -5,7 +5,7 @@ import mermaid from "astro-mermaid";
 import starlightLinksValidator from "starlight-links-validator";
 import path from "node:path";
 import { apiSidebar } from "./scripts/api-sidebar.mjs";
-import bazz from "./src/bazz.tmLanguage.json" with { type: "json" };
+import bazz from "../editors/vscode/syntaxes/bazz.tmLanguage.json" with { type: "json" };
 
 const chapters = (folder, names) => names.map((name) => ({ slug: `${folder}/${name}` }));
 
@@ -23,6 +23,18 @@ export default defineConfig({
       title: "Bazz",
       description: "Bazz, the programming language of Bazzulto OS: a language made to be learned from.",
       favicon: "/favicon.svg",
+      // Icons and the social card come from assets/logo through scripts/sync.mjs.
+      head: [
+        { tag: "link", attrs: { rel: "icon", href: "/bazz/favicon-16.png", sizes: "16x16", type: "image/png" } },
+        { tag: "link", attrs: { rel: "icon", href: "/bazz/favicon-32.png", sizes: "32x32", type: "image/png" } },
+        { tag: "link", attrs: { rel: "apple-touch-icon", href: "/bazz/apple-touch-icon.png", sizes: "180x180" } },
+        { tag: "meta", attrs: { property: "og:image", content: "https://bazzulto.github.io/bazz/og.png" } },
+        { tag: "meta", attrs: { property: "og:image:width", content: "1200" } },
+        { tag: "meta", attrs: { property: "og:image:height", content: "630" } },
+        { tag: "meta", attrs: { property: "og:image:alt", content: "The Bazz logo, a peach, and the name Bazz" } },
+        { tag: "meta", attrs: { name: "twitter:card", content: "summary_large_image" } },
+        { tag: "meta", attrs: { name: "twitter:image", content: "https://bazzulto.github.io/bazz/og.png" } },
+      ],
       social: [{ icon: "github", label: "GitHub", href: "https://github.com/Bazzulto/bazz" }],
       editLink: { baseUrl: "https://github.com/Bazzulto/bazz/edit/main/website/" },
       customCss: ["./src/styles/custom.css"],
@@ -66,6 +78,7 @@ export default defineConfig({
           items: [
             { slug: "tools" },
             { slug: "tools/debugging" },
+            { slug: "tools/editor-support" },
             {
               label: "In the specification",
               items: chapters("spec", ["20-building-programs", "21-projects-and-solutions"]),
@@ -78,6 +91,8 @@ export default defineConfig({
                 { label: "Bytecode files and executables", slug: "compiler/07-executables" },
                 { label: "Loading projects and solutions", slug: "compiler/08-projects" },
                 { label: "The debugger", slug: "compiler/09-debugger" },
+                { label: "The language server", slug: "compiler/10-language-server" },
+                { label: "The editor extension", slug: "compiler/11-editor-extension" },
               ],
             },
           ],

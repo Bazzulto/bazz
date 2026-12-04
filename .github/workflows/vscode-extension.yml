@@ -1,0 +1,97 @@
+name: VS Code extension
+
+# Builds the extension in editors/vscode, tests it and packs the .vsix. On a
+# tag `vMAJOR.MINOR.PATCH` it also attaches the .vsix to the GitHub release
+# that release.yml makes for the same tag. The extension version follows the
+# compiler version (the workspace `version` in Cargo.toml).
+#
+# Not done here: publishing to the Visual Studio Marketplace or Open VSX.
+# That needs the owner's publisher account and a token; add a job with
+# `vsce publish --packagePath` when they exist.
+on:
+  pull_request:
+    paths:
+      - "editors/vscode/**"
+      - "assets/logo/**"
+      - ".github/workflows/vscode-extension.yml"
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: editors/vscode
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: editors/vscode/package-lock.json
+      - name: The tag names the version of the extension and of Cargo.toml
+        if: startsWith(github.ref, 'refs/tags/v')
+        working-directory: .
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          crate=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
+          extension=$(node -p 'require("./editors/vscode/package.json").version')
+          if [ "v$crate" != "$TAG" ] || [ "$extension" != "$crate" ]; then
+            echo "tag $TAG, Cargo.toml $crate, editors/vscode/package.json $extension: all three must agree" >&2
+            exit 1
+          fi
+      - run: npm ci
+      - run: npm run lint
+      # The snippet and problem matcher tests also run `bazz check` when a
+      # binary is found; here none is built, so they check what they can.
+      - run: npm test
+      - run: npm run package
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bazz-vsix
+          path: editors/vscode/bazz-*.vsix
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: bazz-vsix
+          path: vsix
+      # release.yml owns the release and makes it after its builds finish,
+      # so wait for it to exist instead of making one here.
+      - name: Attach the .vsix to the release of this tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          for attempt in $(seq 1 40); do
+            if gh release view "$TAG" >/dev/null 2>&1; then
+              gh release upload "$TAG" vsix/*.vsix --clobber
+              exit 0
+            fi
+            echo "release $TAG does not exist yet (attempt $attempt of 40), waiting 15 s"
+            sleep 15
+          done
+          echo "release $TAG still does not exist after 10 minutes: check the Release workflow" >&2
+          exit 1

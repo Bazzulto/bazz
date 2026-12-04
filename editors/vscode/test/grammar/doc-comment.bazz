@@ -1,0 +1,18 @@
+// SYNTAX TEST "source.bazz" "doc comments and comments"
+/// Divides one number by another.
+// <--- comment.line.documentation.bazz
+//^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ comment.line.documentation.bazz
+//// four slashes are an ordinary comment
+// <---- comment.line.double-slash.bazz - comment.line.documentation.bazz
+// A line comment.
+// <-- comment.line.double-slash.bazz
+/* a block
+// ^^^^^^^ comment.block.bazz
+   comment */
+// ^^^^^^^^^^ comment.block.bazz
+function Divide(a: Int, b: Int) Int {
+// <------- storage.type.bazz
+//       ^^^^^^ entity.name.function.bazz
+  return a / b
+//^^^^^^ keyword.control.bazz
+}

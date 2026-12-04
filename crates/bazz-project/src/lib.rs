@@ -54,7 +54,9 @@ use std::path::{Path, PathBuf};
 pub use build::{load, Build, Project, ProjectId};
 pub use manifest::Kind;
 pub use templates::{add_to_solution, create, Template};
-pub use unit::{check, check_build, program, render, Checked, Program, Report};
+pub use unit::{
+    check, check_build, check_with, program, program_with, render, Checked, Program, Report,
+};
 
 /// The extension of a project file.
 pub const PROJECT_EXTENSION: &str = "bazzproj";
