@@ -24,6 +24,8 @@ How to use this file:
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-04
+
 ### Added
 
 - `bazz lsp` serves the Language Server Protocol on standard input and

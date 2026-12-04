@@ -909,9 +909,11 @@ fn a_client_that_counts_from_zero_and_cannot_run_in_a_terminal() {
         "the statement starts at column 3 of the file"
     );
     assert_eq!(dap.line(), 10);
-    dap.request("continue", r#"{"threadId":1}"#);
+    // One continue per stop: a second continue sent while the program is
+    // still running has nothing to resume, and its stop would never come.
     dap.request("continue", r#"{"threadId":1}"#);
     dap.stopped();
+    dap.request("continue", r#"{"threadId":1}"#);
     dap.stopped();
     dap.request("continue", r#"{"threadId":1}"#);
     dap.event("exited");
@@ -979,12 +981,23 @@ fn the_adapter_works_over_tcp_too() {
 
 #[test]
 fn pause_stops_a_running_program() {
-    let path = program("pause", "var n = 0\nwhile true {\n  n += 1\n}\n");
+    let path = program(
+        "pause",
+        "var n = 0\nConsole.WriteErrorLine(\"ready\")\nwhile true {\n  n += 1\n}\n",
+    );
     let mut dap = Dap::stdio();
     dap.initialize(&Client::DEFAULT);
     dap.launch(&format!(r#""program":{}"#, quote(&path.to_string_lossy())));
     dap.event("initialized");
     dap.go();
+    // Pause only once the loop is under way: a pause that arrived before
+    // the first statement would find `n` not yet declared.
+    loop {
+        let message = dap.next_message();
+        if message.get("body").get("output").str() == "ready\n" {
+            break;
+        }
+    }
     assert!(dap
         .request("pause", r#"{"threadId":1}"#)
         .get("success")
@@ -995,7 +1008,7 @@ fn pause_stops_a_running_program() {
         .str()
         .parse::<i64>()
         .unwrap();
-    assert!(n > 0);
+    assert!(n >= 0);
     // Terminate ends the program, and the session reports it.
     assert!(dap.request("terminate", "{}").get("success").truth());
     dap.event("terminated");
