@@ -37,7 +37,7 @@ sized from the system's stack limit (`crates/bazz-vm/src/stack.rs`).
   bytecode an executable carries, `projects.rs` holds the project
   commands; `tests/golden.rs` is the golden harness, `tests/build.rs`
   tests `bazz build`, `tests/projects.rs` the projects.
-- `spec/`: the language reference, 21 numbered chapters, index in
+- `spec/`: the language reference, 27 numbered chapters, index in
   `README.md`. Chapter 19 is the stability promise: check a change
   against it, and add a line to `CHANGELOG.md` for anything users see.
 - `tests/golden/`: `NN-name.bazz` + `.out` (+ `.err`); `tests/projects/`:

@@ -221,6 +221,10 @@ pub(crate) struct Machine<'a> {
     /// `Environment.ExitCode`: what the program ends with when its script
     /// runs to the end.
     pub(crate) exit_code: i64,
+    /// The function `Environment.OnInterrupt` registered (spec chapter 23),
+    /// and whether it is running: a second signal waits for no one.
+    pub(crate) interrupt: Option<Value>,
+    pub(crate) interrupted: bool,
 }
 
 /// The payload `Environment.Exit` unwinds the program's thread with, like
@@ -351,6 +355,8 @@ pub(crate) fn execute<'a>(
         out,
         arguments,
         exit_code: 0,
+        interrupt: None,
+        interrupted: false,
     };
     // A fatal error unwinds the Rust stack (`exceptions::fatal`); it stops
     // here, where the heap can still be handed back.
@@ -438,6 +444,7 @@ impl<'a> Machine<'a> {
         roots.extend(
             values
                 .chain(self.statics.values())
+                .chain(&self.interrupt)
                 .filter_map(|value| value.handle()),
         );
         for thrown in self.in_flight.iter().chain(&self.caught) {

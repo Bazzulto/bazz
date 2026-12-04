@@ -1,0 +1,28 @@
+namespace Bazzulto.IO
+
+/// The lines of a file or of the standard input, read one at a time.
+///
+/// Remarks: `File.ReadLines` and `Console.ReadLines` give one. It goes
+/// over its input once: a second `for` loop goes on where the first
+/// stopped. You never make one yourself.
+///
+/// Example:
+/// ```bazz
+/// import Bazzulto.IO
+///
+/// var lines = (try File.ReadLines("missing.txt")).OrThrow("no file")
+/// for line in lines {
+///   Console.WriteLine(line)
+/// }
+/// ```
+public class LineReader : IEnumerable<String> {
+  state: Object?
+
+  /// A new enumerator over the lines that are left.
+  ///
+  /// - Returns: an enumerator that reads a line at each step
+  ///
+  /// Remarks: `for` calls it for you. Every enumerator of a reader shares
+  /// its input, so a line is seen by one of them only.
+  public function GetEnumerator() IEnumerator<String>
+}

@@ -330,3 +330,79 @@ pub(crate) fn negative_maximum(maximum: i64) -> Fault {
         format!("the maximum {maximum} is negative"),
     )
 }
+
+/// `Process.Run` or `Process.Start` of a name that no folder of the `PATH`
+/// has (spec chapter 22); `name` is shown with its quotes.
+pub(crate) fn program_missing(name: &str) -> Fault {
+    fault(BuiltinError::NotFound, format!("{name} is not found"))
+}
+
+/// A `ProcessStartInfo` whose `FileName` is empty.
+pub(crate) fn empty_file_name() -> Fault {
+    fault(
+        BuiltinError::Argument,
+        "the file name of a program is empty",
+    )
+}
+
+/// A program name, an argument or a variable that holds the character 0.
+pub(crate) fn program_nul(name: &str) -> Fault {
+    fault(
+        BuiltinError::Argument,
+        format!("{name} or one of its arguments holds the character with the code 0"),
+    )
+}
+
+/// `Process.Write` on a program whose input was not redirected.
+pub(crate) fn input_not_redirected(name: &str) -> Fault {
+    fault(
+        BuiltinError::Argument,
+        format!("the standard input of {name} is not redirected"),
+    )
+}
+
+/// A getter of a JSON node on a node of another kind (spec chapter 26).
+/// `found` and `wanted` come with their article: `an Int`, `a String`.
+pub(crate) fn json_wrong_kind(path: &str, found: &str, wanted: &str) -> Fault {
+    fault(
+        BuiltinError::Conversion,
+        format!("{path} is {found}, not {wanted}"),
+    )
+}
+
+/// An index outside a JsonArray.
+pub(crate) fn json_index(index: i64, path: &str, length: usize) -> Fault {
+    fault(
+        BuiltinError::Index,
+        format!("index {index} is outside the JsonArray at {path}, whose length is {length}"),
+    )
+}
+
+/// `Add` of a key a JsonObject has; `key` is shown with its quotes.
+pub(crate) fn json_key_twice(key: &str, path: &str) -> Fault {
+    fault(
+        BuiltinError::Argument,
+        format!("the key {key} is already in the JsonObject at {path}"),
+    )
+}
+
+/// A JSON node added into itself or into a node it holds.
+pub(crate) fn json_cycle() -> Fault {
+    fault(BuiltinError::Argument, "a JsonNode cannot hold itself")
+}
+
+/// `JsonValue.FromFloat` of `NaN` or an infinity.
+pub(crate) fn json_not_finite() -> Fault {
+    fault(
+        BuiltinError::Argument,
+        "NaN and the infinities cannot be written in JSON",
+    )
+}
+
+/// `JsonNode.Parse` of a text that is not JSON: the reason, and where.
+pub(crate) fn json_syntax(reason: &str, line: usize, column: usize) -> Fault {
+    fault(
+        BuiltinError::Format,
+        format!("{reason} at line {line}, column {column}"),
+    )
+}

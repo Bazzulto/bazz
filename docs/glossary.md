@@ -127,6 +127,10 @@ the `FormatError` of `Int.Parse`.
 **Finally block.** The block after `finally` in a `try` statement: it
 always runs last, whether the block ended, returned or threw.
 
+**Flag and option.** The two kinds of named command-line argument. A flag is
+on or off: `--verbose`. An option takes a value: `--limit 5`. A word with
+no dash in front is a positional argument. See spec chapter 27.
+
 **Flow narrowing.** A variable's type becoming narrower after a check: after
 `if nick != null`, a `String?` is a `String`.
 
@@ -141,6 +145,10 @@ program.
 **Garbage collector (GC).** The part of the runtime that frees memory no part
 of the program can reach anymore. Bazz's is a mark-and-sweep collector
 over a heap of handles (`crates/bazz-vm/src/heap.rs`).
+
+**Glob.** A short pattern that names many paths: `*.bazz` is every name
+that ends in `.bazz`. `Path.Match` tests one path and `Directory.Glob` lists
+the matches. It is not a regular expression. See spec chapter 25.
 
 **Graph.** Boxes joined by arrows. The namespaces and their imports form
 one, and so do the projects and their references.
@@ -228,6 +236,9 @@ precedence climbing.
 **Precedence.** Which operator is applied first: `a + b * c` is
 `a + (b * c)` because `*` has higher precedence than `+`.
 
+**Process.** A running program. Your program starts one with `Process.Run`
+or `Process.Start` and never goes through a shell. See spec chapter 22.
+
 **Project.** A folder of `.bazz` files with a project file,
 `App.bazzproj`, that names it and says whether it makes an exe or a
 library, and which libraries it references.
@@ -259,6 +270,10 @@ that `catch` took, with its original stack trace.
 **Runtime.** The code a running program needs that you did not write: the
 garbage collector, the built-ins, exceptions and their stack traces.
 
+**Safe point.** A moment when the machine is between two instructions or
+waiting, so nothing is half done. A signal is handled only at a safe point.
+See spec chapter 23.
+
 **S-expression.** The notation `(+ a (* b c))`: every node is written as
 `(what its-parts...)`. The tests print syntax trees this way.
 
@@ -277,6 +292,10 @@ roots. The virtual machine's value stack replaced it.
 
 **Shadowing.** A name in an inner scope that hides the same name of an
 outer scope.
+
+**Signal.** A note the system sends a running program, such as `SIGINT` for
+Ctrl-C. A program with an `Environment.OnInterrupt` handler runs it at the
+next safe point. See spec chapter 23.
 
 **Side table.** A table kept next to the syntax tree, keyed by the place of
 a node, where a later stage writes what it found out.

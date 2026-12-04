@@ -1,0 +1,23 @@
+{"tool":"lint","ok":false,"elapsed":2.0,"problems":[{"line":10,"message":"quote \" and tab \t and é"},{"line":20,"message":"quote \" and tab \t and é"}],"none":[],"note":null}
+{
+  "tool": "lint",
+  "ok": false,
+  "elapsed": 2.0,
+  "problems": [
+    {
+      "line": 10,
+      "message": "quote \" and tab \t and é"
+    },
+    {
+      "line": 20,
+      "message": "quote \" and tab \t and é"
+    }
+  ],
+  "none": [],
+  "note": null
+}
+true
+$.problems[1].message
+a JsonNode cannot hold itself
+the key "tool" is already in the JsonObject at $
+NaN and the infinities cannot be written in JSON

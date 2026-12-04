@@ -1,0 +1,264 @@
+namespace Bazzulto.Diagnostics
+
+/// A program that runs, started by yours.
+///
+/// Remarks: `Process.Run` is the one-liner: it runs a program, waits and
+/// gives a `ProcessResult`. `Process.Start` goes on without waiting, and
+/// gives a Process to write to, wait for and kill. There is no shell: an
+/// argument is only an argument, so nothing in it can run as code. What a
+/// program writes is read as UTF-8, with U+FFFD for a byte that is not.
+/// Every member that touches the system `throws`, except the ones that only
+/// look at the process. A Process has no public constructor: only `Start`
+/// makes one.
+///
+/// Example:
+/// ```bazz
+/// import Bazzulto.Diagnostics
+///
+/// var info = new ProcessStartInfo("cat")
+/// info.RedirectStandardInput = true
+/// info.RedirectStandardOutput = true
+/// var cat = (try Process.Start(info)).OrThrow("cat did not start")
+/// var sent = try cat.Write("hello\n")
+/// cat.CloseInput()
+/// cat.WaitForExit()
+/// Console.Write(cat.Output)   // hello
+/// ```
+public class Process {
+  state: Object?
+
+  /// Nobody makes a Process with `new`: `Process.Start` does.
+  private new()
+
+  /// Runs a program, waits for it and captures what it writes.
+  ///
+  /// - Parameter fileName: the program: a path, or a name found in the `PATH`
+  /// - Parameter arguments: its arguments
+  /// - Returns: how it ended, with its output and its errors
+  /// - Throws NotFoundError: when there is no such program, with the message
+  ///   `"<name>" is not found`
+  /// - Throws IOError: when the system refuses to run it, or fails otherwise
+  ///
+  /// Remarks: Its input is empty. A program that ends with an exit code other
+  /// than `0` is not an error here: read `ExitCode`.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Diagnostics
+  ///
+  /// var result = (try Process.Run("printf", ["%s-%s", "a", "b"])).OrThrow("printf failed")
+  /// Console.WriteLine(result.Output)   // a-b
+  /// ```
+  public static function Run(fileName: String, arguments: List<String>) ProcessResult throws
+
+  /// Runs a program as `info` says, and waits for it.
+  ///
+  /// - Parameter info: what to run, and how
+  /// - Returns: how it ended; a stream that is not redirected is `""`
+  /// - Throws NotFoundError: when the program, or its working directory,
+  ///   does not exist
+  /// - Throws IOError: when the system refuses to run it, or fails otherwise,
+  ///   or when `Timeout` is over, with the message
+  ///   `"<name>" did not end within <timeout>`
+  ///
+  /// Remarks: With a `Timeout`, a program that runs too long is killed. Its
+  /// input is empty when `RedirectStandardInput` is `true`, and yours when it
+  /// is `false`.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Diagnostics
+  ///
+  /// var info = new ProcessStartInfo("sleep", ["5"])
+  /// info.Timeout = Duration.FromMilliseconds(100)
+  /// var result, err = try Process.Run(info)
+  /// if err != null {
+  ///   Console.WriteLine(err.Message)   // "sleep" did not end within 00:00:00.1
+  /// }
+  /// ```
+  public static function Run(info: ProcessStartInfo) ProcessResult throws
+
+  /// Starts a program and goes on, without waiting for it.
+  ///
+  /// - Parameter info: what to run, and how
+  /// - Returns: the running Process
+  /// - Throws NotFoundError: when the program, or its working directory,
+  ///   does not exist
+  /// - Throws IOError: when the system refuses to run it, or fails otherwise
+  ///
+  /// Remarks: A program that is still running when yours ends keeps running.
+  /// Kill it with `Kill`, in a `defer`, if it must not outlive yours.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Diagnostics
+  ///
+  /// var info = new ProcessStartInfo("echo", ["started"])
+  /// info.RedirectStandardOutput = true
+  /// var process = (try Process.Start(info)).OrThrow("echo did not start")
+  /// process.WaitForExit()
+  /// Console.Write(process.Output)   // started
+  /// ```
+  public static function Start(info: ProcessStartInfo) Process throws
+
+  /// The number the system gave the process.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Diagnostics
+  ///
+  /// var process = (try Process.Start(new ProcessStartInfo("true"))).OrThrow("true did not start")
+  /// Console.WriteLine(process.Id > 0)   // true
+  /// ```
+  public Id: Int { get; }
+
+  /// Whether the program has ended.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Diagnostics
+  ///
+  /// var process = (try Process.Start(new ProcessStartInfo("true"))).OrThrow("true did not start")
+  /// process.WaitForExit()
+  /// Console.WriteLine(process.HasExited)   // true
+  /// ```
+  public HasExited: Bool { get; }
+
+  /// How the program ended, or `null` while it runs.
+  ///
+  /// Remarks: A program a signal ended has `128` plus the signal's number.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Diagnostics
+  ///
+  /// var process = (try Process.Start(new ProcessStartInfo("false"))).OrThrow("false did not start")
+  /// process.WaitForExit()
+  /// Console.WriteLine(process.ExitCode)   // 1
+  /// ```
+  public ExitCode: Int? { get; }
+
+  /// What the program has written on its standard output so far.
+  ///
+  /// Remarks: `""` when `RedirectStandardOutput` is `false`. It is complete
+  /// once `WaitForExit` has returned.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Diagnostics
+  ///
+  /// var info = new ProcessStartInfo("echo", ["done"])
+  /// info.RedirectStandardOutput = true
+  /// var process = (try Process.Start(info)).OrThrow("echo did not start")
+  /// process.WaitForExit()
+  /// Console.Write(process.Output)   // done
+  /// ```
+  public Output: String { get; }
+
+  /// What the program has written on its standard error so far.
+  ///
+  /// Remarks: `""` when `RedirectStandardError` is `false`. It is complete
+  /// once `WaitForExit` has returned.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Diagnostics
+  ///
+  /// var info = new ProcessStartInfo("sh", ["-c", "echo oops >&2"])
+  /// info.RedirectStandardError = true
+  /// var process = (try Process.Start(info)).OrThrow("sh did not start")
+  /// process.WaitForExit()
+  /// Console.Write(process.Error)   // oops
+  /// ```
+  public Error: String { get; }
+
+  /// Sends text to the program's standard input, as UTF-8.
+  ///
+  /// - Parameter text: what to send
+  /// - Throws IOError: when the program no longer reads its input, with the
+  ///   message `the standard input of "<name>" is closed`
+  /// - Throws ArgumentError: when `RedirectStandardInput` was `false`
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Diagnostics
+  ///
+  /// var info = new ProcessStartInfo("wc", ["-c"])
+  /// info.RedirectStandardInput = true
+  /// info.RedirectStandardOutput = true
+  /// var process = (try Process.Start(info)).OrThrow("wc did not start")
+  /// var sent = try process.Write("abc")
+  /// process.CloseInput()
+  /// process.WaitForExit()
+  /// Console.Write(process.Output)   // 3
+  /// ```
+  public function Write(text: String) throws
+
+  /// Ends the program's standard input.
+  ///
+  /// Remarks: A program that reads until the end of its input, such as
+  /// `cat`, then sees the end and goes on. Nothing happens when the input is
+  /// closed already, or was not redirected.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Diagnostics
+  ///
+  /// var info = new ProcessStartInfo("cat")
+  /// info.RedirectStandardInput = true
+  /// var process = (try Process.Start(info)).OrThrow("cat did not start")
+  /// process.CloseInput()
+  /// Console.WriteLine(process.WaitForExit())   // 0
+  /// ```
+  public function CloseInput()
+
+  /// Waits until the program has ended.
+  ///
+  /// - Returns: its exit code; all of its output is then in `Output` and
+  ///   `Error`
+  ///
+  /// Remarks: A program that keeps its pipes open after it ends, by leaving
+  /// another program behind, keeps this waiting until that one ends too.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Diagnostics
+  ///
+  /// var process = (try Process.Start(new ProcessStartInfo("true"))).OrThrow("true did not start")
+  /// Console.WriteLine(process.WaitForExit())   // 0
+  /// ```
+  public function WaitForExit() Int
+
+  /// Waits at most a given time for the program to end.
+  ///
+  /// - Parameter timeout: how long to wait
+  /// - Returns: `true` when the program has ended, `false` when it still runs
+  ///
+  /// Remarks: A program that still runs is left running; `Kill` ends it. A
+  /// negative timeout waits no time at all.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Diagnostics
+  ///
+  /// var process = (try Process.Start(new ProcessStartInfo("sleep", ["5"]))).OrThrow("sleep did not start")
+  /// Console.WriteLine(process.WaitForExit(Duration.FromMilliseconds(50)))   // false
+  /// process.Kill()
+  /// ```
+  public function WaitForExit(timeout: Duration) Bool
+
+  /// Ends the program at once, without letting it clean up.
+  ///
+  /// Remarks: The exit code is then `137`. Nothing happens when the program
+  /// has ended.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Diagnostics
+  ///
+  /// var process = (try Process.Start(new ProcessStartInfo("sleep", ["5"]))).OrThrow("sleep did not start")
+  /// process.Kill()
+  /// Console.WriteLine(process.WaitForExit())   // 137
+  /// ```
+  public function Kill()
+}

@@ -47,12 +47,14 @@ all of it. These parts are decided to
 come later, each when what it needs exists:
 
 - **Streams** in `Bazzulto.IO`: `FileStream`, `StreamReader`,
-  `StreamWriter` and `MemoryStream`, to read a file a piece at a time, with
+  `StreamWriter` and `MemoryStream`, for more than the lines and the
+  `FileWriter` of [chapter 24](24-streaming-files.md), with
   the enums `FileMode` and `FileAccess`
   ([chapter 13](13-the-bazzulto-namespace.md#open-and-closed-enums)); and
   `FileInfo`, `DirectoryInfo` and `DriveInfo`, as the BSL has them.
-- **Patterns of file names** for `Directory.GetFiles`, such as `*.bazz`,
-  with the glob matcher that moves into the BSL's Text module.
+- **Patterns of file names** for `Directory.GetFiles`, such as `*.bazz`:
+  `Directory.Glob` does it today ([chapter 25](25-globs.md)); the matcher
+  moves into the BSL's Text module when that exists.
 - **More of `Regex`**: groups that do not capture, named groups, lazy
   repetitions, looking ahead and behind. Each one is a mistake in a
   pattern today ([chapter 18](18-text.md#the-pattern-language)), so adding

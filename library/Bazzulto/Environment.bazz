@@ -110,4 +110,25 @@ public class Environment {
   /// }
   /// ```
   public static function Exit(code: Int)
+
+  /// Registers the function to run when the program is asked to stop.
+  ///
+  /// - Parameter handler: runs when the program gets `SIGINT` (Ctrl-C) or
+  ///   `SIGTERM` (`kill`); it takes no argument, and whatever it returns
+  ///   is ignored
+  ///
+  /// Remarks: A second call replaces the first. When the handler returns,
+  /// the program ends with status 130 after `SIGINT` and 143 after
+  /// `SIGTERM`, or with `ExitCode` if the handler set it; `Exit` inside the
+  /// handler ends the program with its code. No `finally` block and no
+  /// `defer` call runs, as for `Exit`. The handler runs at the next safe
+  /// point: before the next instruction, or as soon as a `ReadLine` or a
+  /// `Time.Sleep` wakes up. Without a handler, the signal ends the program
+  /// at once, as it always did.
+  ///
+  /// Example:
+  /// ```bazz
+  /// Environment.OnInterrupt(() => Console.WriteLine("cleaning up"))
+  /// ```
+  public static function OnInterrupt<U>(handler: () => U)
 }

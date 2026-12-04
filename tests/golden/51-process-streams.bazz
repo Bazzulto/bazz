@@ -1,0 +1,58 @@
+import Bazzulto.Diagnostics
+
+function Say(error: Error?) {
+  if error != null { Console.WriteLine(error.Message) }
+}
+
+// Start, write to the input, close it, read what comes out.
+var cat = new ProcessStartInfo("cat")
+cat.RedirectStandardInput = true
+cat.RedirectStandardOutput = true
+var process = (try Process.Start(cat)).OrThrow("cat")
+Console.WriteLine("{process.Id > 0} {process.HasExited}")
+var w1 = try process.Write("first line\n")
+Say(w1)
+var w2 = try process.Write("héllo wörld\n")
+Say(w2)
+process.CloseInput()
+Console.WriteLine(process.WaitForExit())
+Console.Write(process.Output)
+Console.WriteLine("{process.HasExited} {process.ExitCode}")
+
+// Large output on both streams at once: nothing blocks on a full pipe.
+var big = new ProcessStartInfo("sh", ["-c", "i=0; while [ $i -lt 20000 ]; do echo 0123456789abcdef; echo 0123456789abcdef >&2; i=$((i+1)); done"])
+big.RedirectStandardOutput = true
+big.RedirectStandardError = true
+var both = (try Process.Run(big)).OrThrow("sh")
+Console.WriteLine("{both.Output.Length} {both.Error.Length}")
+
+// Wait with a timeout, then kill.
+var sleeper = (try Process.Start(new ProcessStartInfo("sleep", ["5"]))).OrThrow("sleep")
+Console.WriteLine(sleeper.WaitForExit(Duration.FromMilliseconds(50)))
+Console.WriteLine(sleeper.ExitCode)
+sleeper.Kill()
+Console.WriteLine(sleeper.WaitForExit())
+Console.WriteLine(sleeper.WaitForExit(Duration.Zero))
+sleeper.Kill()
+
+// Bytes that are not UTF-8 read as U+FFFD.
+var bytes = new ProcessStartInfo("printf", ["\\377ok"])
+bytes.RedirectStandardOutput = true
+var text = (try Process.Run(bytes)).OrThrow("printf").Output
+Console.WriteLine("{text.Length} {text[0].Code}")
+
+// The failures of Write.
+var plain = (try Process.Start(new ProcessStartInfo("true"))).OrThrow("true")
+plain.WaitForExit()
+try {
+  plain.Write("x")
+} catch (e: ArgumentError) {
+  Console.WriteLine(e.Message)
+}
+var quiet = new ProcessStartInfo("true")
+quiet.RedirectStandardInput = true
+var closed = (try Process.Start(quiet)).OrThrow("true")
+closed.WaitForExit()
+closed.CloseInput()
+var w3 = try closed.Write("x")
+Say(w3)

@@ -1,0 +1,26 @@
+// Colors follow NO_COLOR, whatever the streams are, so this prints the same
+// everywhere.
+Environment.SetVariable("NO_COLOR", "1")
+Console.WriteLine(Terminal.ColorEnabled)
+Console.WriteLine(Terminal.Colorize("error", TerminalColor.Red))
+Console.WriteLine(Terminal.Bold("title"))
+
+// The size is known or it is null, never zero.
+var width = Terminal.Width
+Console.WriteLine(width == null || width > 0)
+
+// A closed enum: a switch with an arm for each color is complete.
+function Name(color: TerminalColor) String {
+  return color switch {
+    TerminalColor.Black => "black",
+    TerminalColor.Red => "red",
+    TerminalColor.Green => "green",
+    TerminalColor.Yellow => "yellow",
+    TerminalColor.Blue => "blue",
+    TerminalColor.Magenta => "magenta",
+    TerminalColor.Cyan => "cyan",
+    TerminalColor.White => "white"
+  }
+}
+Console.WriteLine(Name(TerminalColor.Cyan))
+Console.WriteLine(TerminalColor.Blue.ToInt())

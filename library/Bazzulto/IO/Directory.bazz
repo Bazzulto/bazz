@@ -161,4 +161,27 @@ public class Directory {
   /// if err != null { Console.WriteLine(err.Message) }
   /// ```
   public static function SetCurrentDirectory(path: String) throws
+
+  /// The paths that exist and that a glob pattern matches.
+  ///
+  /// - Parameter pattern: the pattern, as `Path.Match` reads it; a relative
+  ///   pattern starts at the current directory
+  /// - Returns: the paths, written as the pattern writes them and sorted by
+  ///   the codes of their characters, each once
+  /// - Throws IOError: for a directory the program may not read and the
+  ///   other failures of the file system; a directory that does not exist
+  ///   is no match, not a failure
+  ///
+  /// Remarks: `**` goes into directories but never into a symbolic link to
+  /// one, nor into a name that starts with a `.`.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.IO
+  ///
+  /// for path in (try Directory.Glob("src/**/*.bazz")).OrThrow("cannot list") {
+  ///   Console.WriteLine(path)
+  /// }
+  /// ```
+  public static function Glob(pattern: String) List<String> throws
 }

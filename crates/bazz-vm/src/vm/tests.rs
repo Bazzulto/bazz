@@ -8,6 +8,7 @@ use bazz_check::{check, CheckResult, SourceFile, MAIN};
 
 use super::{run_keeping_heap, Failure, Options};
 
+mod commandline;
 mod io;
 use crate::heap::Heap;
 
@@ -1255,3 +1256,4 @@ fn an_exception_in_a_guard_points_at_the_guard() {
 }
 
 mod collections;
+mod streaming;

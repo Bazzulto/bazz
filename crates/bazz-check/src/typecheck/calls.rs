@@ -315,10 +315,33 @@ impl Checker<'_> {
         let mistaken = checked.iter().any(
             |argument| matches!(argument, Argument::Checked(ty) if self.get(*ty) == Type::Unknown),
         );
+        // A function that returns nothing fits a callback whose result type
+        // is a type parameter, as `U` of `ForEach<U>`: nothing is the answer
+        // `U` waits for, so that `U` is not a type that cannot be inferred.
+        // Only that `U`: another parameter that nothing tells still is.
+        let answered_by_nothing: Vec<SymbolId> = checked
+            .iter()
+            .zip(&parameters)
+            .filter_map(|(argument, &parameter)| {
+                let Argument::Checked(ty) = argument else {
+                    return None;
+                };
+                match (self.get(*ty), self.get(parameter)) {
+                    (
+                        Type::Function { result: given, .. },
+                        Type::Function { result: wanted, .. },
+                    ) if self.get(given) == Type::Nothing => match self.get(wanted) {
+                        Type::Parameter(variable) => Some(variable),
+                        _ => None,
+                    },
+                    _ => None,
+                }
+            })
+            .collect();
         for &variable in &variables {
             if let std::collections::hash_map::Entry::Vacant(open) = bindings.entry(variable) {
                 open.insert(self.common.unknown);
-                if !mistaken {
+                if !mistaken && !answered_by_nothing.contains(&variable) {
                     self.cannot_infer(callee, variable, span);
                 }
             }

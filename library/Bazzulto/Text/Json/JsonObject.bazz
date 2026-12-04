@@ -1,0 +1,137 @@
+namespace Bazzulto.Text.Json
+
+/// A JSON object: keys with nodes, in the order the keys were added.
+///
+/// Remarks: It is an `IEnumerable<(String, JsonNode)>`, so
+/// `for key, node in object` takes each pair apart, in insertion order, and
+/// sees what changes during the loop, as a `Dictionary` does. A node you add
+/// is held by the object: its `Path` becomes the place in the object.
+///
+/// Example:
+/// ```bazz
+/// import Bazzulto.Text.Json
+///
+/// var user = new JsonObject()
+/// user.Add("name", JsonValue.FromString("Ana"))
+/// user["admin"] = JsonValue.FromBool(true)
+/// for key, node in user {
+///   Console.WriteLine("{key}: {node}")   // name: "Ana", then admin: true
+/// }
+/// ```
+public class JsonObject : JsonNode, IEnumerable<(String, JsonNode)> {
+  table: Object?
+
+  /// Makes an empty object.
+  public new()
+
+  /// How many keys the object holds.
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Text.Json
+  ///
+  /// Console.WriteLine(new JsonObject().Count)   // 0
+  /// ```
+  public Count: Int { get; }
+
+  /// The node of a key.
+  ///
+  /// - Parameter key: the key
+  /// - Throws KeyNotFoundError: when reading a key that is not there, with
+  ///   the message `the key <key> is not in the JsonObject at <path>`
+  ///
+  /// Remarks: Setting a key that is there replaces its node and keeps its
+  /// place; a new key goes at the end. A node that is already in another
+  /// place is moved here, and a node that holds this object cannot be set
+  /// into it (`ArgumentError`).
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Text.Json
+  ///
+  /// var o = new JsonObject()
+  /// o["n"] = JsonValue.FromInt(1)
+  /// Console.WriteLine(o["n"])   // 1
+  /// ```
+  public this[key: String]: JsonNode { get; set; }
+
+  /// Adds a key that is not there yet.
+  ///
+  /// - Parameter key: the key
+  /// - Parameter node: its node
+  /// - Throws ArgumentError: when the key is there, with the message
+  ///   `the key <key> is already in the JsonObject at <path>`, or when the
+  ///   node is this object or holds it
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Text.Json
+  ///
+  /// var o = new JsonObject()
+  /// o.Add("a", JsonValue.Null)
+  /// Console.WriteLine(o)   // {"a":null}
+  /// ```
+  public function Add(key: String, node: JsonNode)
+
+  /// Removes a key and its node.
+  ///
+  /// - Parameter key: the key
+  /// - Returns: whether the key was there
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Text.Json
+  ///
+  /// var o = new JsonObject()
+  /// o.Add("a", JsonValue.Null)
+  /// Console.WriteLine(o.Remove("a"))   // true
+  /// Console.WriteLine(o.Remove("a"))   // false
+  /// ```
+  public function Remove(key: String) Bool
+
+  /// Whether a key is there.
+  ///
+  /// - Parameter key: the key
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Text.Json
+  ///
+  /// Console.WriteLine(new JsonObject().ContainsKey("a"))   // false
+  /// ```
+  public function ContainsKey(key: String) Bool
+
+  /// The node of a key, or `null` when the key is not there.
+  ///
+  /// - Parameter key: the key
+  /// - Returns: the node, or `null`: not the JSON `null`, which is a node
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Text.Json
+  ///
+  /// var found = new JsonObject().GetOrNull("a")
+  /// Console.WriteLine(found == null)   // true
+  /// ```
+  public function GetOrNull(key: String) JsonNode?
+
+  /// The keys, as a new List.
+  ///
+  /// - Returns: a new List of the keys, in order
+  ///
+  /// Example:
+  /// ```bazz
+  /// import Bazzulto.Text.Json
+  ///
+  /// var o = (try JsonNode.Parse("\{\"b\": 1, \"a\": 2}")).OrThrow("bad JSON").AsObject()
+  /// Console.WriteLine(o.Keys)   // ["b", "a"]
+  /// ```
+  public Keys: List<String> { get; }
+
+  /// An enumerator over the pairs, in insertion order.
+  ///
+  /// - Returns: an enumerator that sees the object as it is at each step
+  ///
+  /// Remarks: `for` calls it for you.
+  public function GetEnumerator() IEnumerator<(String, JsonNode)>
+}

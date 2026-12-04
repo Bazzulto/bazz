@@ -67,6 +67,12 @@ argument tells a type argument, as in `Make()` for
 `function Make<T>() List<T>`, you must: leaving it out is error E0046
 ([chapter 3](03-types.md#how-inference-works)).
 
+A function that returns nothing answers a type argument that stands for the
+result of a callback. In `function Run<U>(f: () => U)`, the call
+`Run(() => { Console.WriteLine("x") })` is fine: there is no value, so there
+is no type to infer and no E0046. Any other type argument that no argument
+tells is still E0046.
+
 A generic class or function takes exactly as many type arguments as it
 has type parameters: `List<Int, Int>`, or `Box` with no `<...>`, is error
 E0044, like a call with the wrong number of arguments.

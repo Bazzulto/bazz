@@ -1,0 +1,35 @@
+// The help text of a command, wrapped to different widths, and the
+// mistakes of defining a command.
+import Bazzulto.CommandLine
+
+var command = new Command("backup", "Copies a folder to another place and keeps the old copies for a while, so a mistake can be undone.")
+command.Version = "2.1.0"
+command.AddFlag("dry-run", "n", "Show what would be copied without copying anything")
+command.AddOption("keep", "k", "How many old copies to keep before deleting the oldest one", "3")
+command.AddOption("exclude", null, "Skip files whose name contains this text", null)
+command.AddPositional("source", "The folder to copy", true)
+command.AddPositional("target", "Where the copy goes; the current folder when missing", false)
+
+Console.Write(command.Help())
+Console.WriteLine("-----")
+Console.Write(command.Help(50))
+Console.WriteLine("-----")
+
+var small = new Command("tiny", "")
+Console.Write(small.Help())
+Console.WriteLine("-----")
+
+function Try(what: String, action: () throws => Object) {
+  try {
+    action()
+  } catch (e: Error) {
+    Console.WriteLine("{what}: {typeof(e).Name}: {e.Message}")
+  }
+}
+
+Try("bad name", () => small.AddFlag("Loud", null, ""))
+Try("reserved", () => small.AddOption("help", null, "", null))
+Try("short", () => small.AddFlag("loud", "ab", ""))
+Try("used", () => small.AddFlag("loud", "l", "").AddFlag("loud", null, ""))
+Try("short used", () => small.AddFlag("quiet", "l", ""))
+Try("width", () => small.Help(20).Length)
