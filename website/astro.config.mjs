@@ -3,7 +3,11 @@ import { defineConfig } from "astro/config";
 import starlight from "@astrojs/starlight";
 import mermaid from "astro-mermaid";
 import starlightLinksValidator from "starlight-links-validator";
+import path from "node:path";
+import { apiSidebar } from "./scripts/api-sidebar.mjs";
 import bazz from "./src/bazz.tmLanguage.json" with { type: "json" };
+
+const chapters = (folder, names) => names.map((name) => ({ slug: `${folder}/${name}` }));
 
 // GitHub Pages serves the repo's site under /bazz/. Keep `base` in step
 // with BASE in scripts/sync.mjs, which writes links with it.
@@ -24,18 +28,60 @@ export default defineConfig({
       customCss: ["./src/styles/custom.css"],
       expressiveCode: { shiki: { langs: [bazz] } },
       plugins: [starlightLinksValidator()],
+      routeMiddleware: "./src/routeData.ts",
+      components: {
+        Header: "./src/components/Header.astro",
+        Sidebar: "./src/components/Sidebar.astro",
+        Hero: "./src/components/Hero.astro",
+      },
+      // One group per section of the site; src/routeData.ts shows each
+      // page only the group of its own section. nav.ts says which page is
+      // in which section, and the group labels are the section names.
       sidebar: [
         {
-          label: "Start here",
+          label: "Language",
           items: [
-            { label: "Getting started", slug: "getting-started" },
-            { label: "Why Bazz", link: "/spec/01-overview/#why-bazz-exists" },
+            {
+              label: "The language",
+              items: [
+                { label: "Introduction", slug: "spec" },
+                ...chapters("spec", ["01-overview", "02-lexical-structure", "03-types", "04-declarations", "05-statements-and-expressions", "06-classes", "07-generics", "08-anonymous-types-and-typeof", "09-errors", "10-exceptions", "11-namespaces-and-visibility"]),
+              ],
+            },
+            {
+              label: "The standard library",
+              items: chapters("spec", ["13-the-bazzulto-namespace", "14-collections", "15-math-and-random", "16-files-and-the-environment", "17-time", "18-text", "22-processes", "23-terminal-and-signals", "24-streaming-files", "25-globs", "26-json", "27-command-line"]),
+            },
           ],
         },
-        { label: "Language reference", items: [{ autogenerate: { directory: "spec" } }] },
-        { label: "How the compiler works", items: [{ autogenerate: { directory: "compiler" } }] },
-        { label: "Design notes", collapsed: true, items: [{ autogenerate: { directory: "design" } }] },
-        { label: "API reference", collapsed: true, items: [{ autogenerate: { directory: "api" } }] },
+        { label: "APIs", items: apiSidebar(path.join(import.meta.dirname, "src/content/docs/api")) },
+        {
+          label: "Tools",
+          items: [{ slug: "tools" }, ...chapters("spec", ["20-building-programs", "21-projects-and-solutions"]), ...chapters("compiler", ["07-executables", "08-projects"])],
+        },
+        {
+          label: "Learn",
+          items: [
+            { slug: "learn" },
+            { slug: "getting-started" },
+            {
+              label: "How the compiler works",
+              items: [{ label: "Overview", slug: "compiler" }, ...chapters("compiler", ["01-pipeline", "02-lexer", "03-parser", "04-checker", "05-interpreter", "06-vm"])],
+            },
+          ],
+        },
+        {
+          label: "Resources",
+          items: [
+            { slug: "resources" },
+            { slug: "why-bazz" },
+            ...chapters("spec", ["12-roadmap", "19-stability"]),
+            { slug: "changelog" },
+            { slug: "guides/distributing-on-macos" },
+            { slug: "compiler/glossary" },
+            { slug: "design/standard-library" },
+          ],
+        },
       ],
     }),
   ],

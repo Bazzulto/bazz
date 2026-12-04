@@ -1,0 +1,64 @@
+---
+// Both bars as one list, for phone widths, where the bars do not fit.
+import { getNav } from "../nav";
+
+const { top, second, download } = await getNav();
+---
+
+<nav class="mobile-nav" aria-label="Site sections">
+  {
+    [...second, ...top].map((menu) => (
+      <details>
+        <summary>{menu.label}</summary>
+        <ul>
+          {menu.items.map((item) => (
+            <li>
+              <a href={item.href}>{item.label}</a>
+            </li>
+          ))}
+        </ul>
+      </details>
+    ))
+  }
+  <a class="download" href={download.href}>{download.label}</a>
+</nav>
+
+<style>
+  .mobile-nav {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    padding-bottom: 1rem;
+    border-bottom: 1px solid var(--sl-color-gray-6);
+  }
+  summary {
+    cursor: pointer;
+    padding: 0.4rem 0;
+    font-weight: 600;
+    color: var(--sl-color-white);
+  }
+  ul {
+    list-style: none;
+    margin: 0;
+    padding: 0 0 0.5rem 1rem;
+  }
+  li a {
+    display: block;
+    padding: 0.25rem 0;
+    color: var(--sl-color-gray-2);
+    text-decoration: none;
+  }
+  li a:hover {
+    color: var(--sl-color-white);
+  }
+  .download {
+    margin-top: 0.5rem;
+    text-align: center;
+    padding: 0.55rem 1rem;
+    border-radius: 0.4rem;
+    background: var(--sl-color-accent);
+    color: #fff;
+    font-weight: 600;
+    text-decoration: none;
+  }
+</style>

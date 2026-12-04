@@ -37,6 +37,8 @@ the [spec](spec/README.md) describes them. Before 1.0 the
   prints its class and message and says it is a release build, with no
   stack trace; a debug build, the default, keeps them
   ([chapter 20](spec/20-building-programs.md#release-and-debug-builds)).
+- `bazz doc` lists the Errors of a namespace apart from its classes on the
+  namespace page.
 - Release archives of `bazz` for macOS and Linux, with their SHA-256
   checksums, built from each `v*` tag.
 - `Bazzulto.Collections`: `Dictionary<TKey, TValue>`, `Set<T>`, `Queue<T>`,
