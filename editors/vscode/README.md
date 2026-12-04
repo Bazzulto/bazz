@@ -46,7 +46,7 @@ server or the run commands. The
 From a `.vsix` file:
 
 ```bash
-code --install-extension bazz-0.1.0.vsix
+code --install-extension bazz-<version>.vsix
 ```
 
 Or open the Extensions view, choose the `...` menu, then **Install from
@@ -215,7 +215,7 @@ npm ci
 npm run compile   # bundle to dist/extension.js
 npm run lint      # eslint and tsc
 npm test          # grammar, snippets, problem matcher and debugger contribution tests
-npm run package   # bazz-0.1.0.vsix
+npm run package   # bazz-<version>.vsix
 ```
 
 To try it, open `editors/vscode` in VS Code and press F5. That starts an

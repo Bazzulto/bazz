@@ -53,7 +53,7 @@ Run, Check and Build commands with a problem matcher.
 1. Download `bazz-<version>.vsix` from the
    [releases page](https://github.com/Bazzulto/bazz/releases), or build it
    (see below).
-2. Install it: `code --install-extension bazz-0.1.0.vsix`, or the
+2. Install it: `code --install-extension bazz-<version>.vsix`, or the
    Extensions view, the `...` menu, **Install from VSIX...**.
 3. Open a folder with `.bazz` files. If `bazz` is not on your `PATH`, set
    `bazz.path`.

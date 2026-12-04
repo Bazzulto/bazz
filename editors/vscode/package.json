@@ -318,7 +318,7 @@
     "test:snippets": "node test/snippets.test.mjs",
     "test:matcher": "node test/matcher.test.mjs",
     "test:debugger": "node test/debugger.test.mjs",
-    "package": "node scripts/build.mjs --minify && vsce package --no-dependencies --out bazz-0.1.0.vsix",
+    "package": "node scripts/build.mjs --minify && vsce package --no-dependencies",
     "vscode:prepublish": "node scripts/build.mjs --minify"
   },
   "dependencies": {
