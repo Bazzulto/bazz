@@ -229,7 +229,11 @@ fn bazz_run_dashes_without_a_program_runs_the_project_of_the_folder() {
     let made = bazz(&["new", "console", "App"], &folder);
     assert!(made.status.success());
     let app = folder.join("App");
-    fs::write(app.join("main.bazz"), "Console.WriteLine(Environment.Args)\n").unwrap();
+    fs::write(
+        app.join("main.bazz"),
+        "Console.WriteLine(Environment.Args)\n",
+    )
+    .unwrap();
     let output = bazz(&["run", "--", "list", "--all"], &app);
     assert_eq!(
         String::from_utf8_lossy(&output.stdout),

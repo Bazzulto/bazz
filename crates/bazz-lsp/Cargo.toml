@@ -1,0 +1,16 @@
+[package]
+name = "bazz-lsp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+bazz-check = { path = "../bazz-check" }
+bazz-project = { path = "../bazz-project" }
+bazz-syntax = { path = "../bazz-syntax" }
+lsp-server = "=0.7.9"
+lsp-types = "=0.94.1"
+serde = "=1.0.228"
+serde_json = "=1.0.149"
