@@ -1,0 +1,45 @@
+---
+// The colored band at the top of the documentation hub. Only the pages
+// with a `hero` in their frontmatter have one: the home page.
+// Starlight scrolls its "On this page" links to this id (its PAGE_TITLE_ID).
+const PAGE_TITLE_ID = "_top";
+
+const { data } = Astro.locals.starlightRoute.entry;
+const { title = data.title, tagline } = data.hero ?? {};
+---
+
+<section class="hub-hero">
+  <div class="inner">
+    <h1 id={PAGE_TITLE_ID} data-page-title set:html={title} />
+    {tagline && <p set:html={tagline} />}
+  </div>
+</section>
+
+<style>
+  .hub-hero {
+    /* Full width of the window, out of the centered content column. */
+    width: 100vw;
+    margin-inline: calc(50% - 50vw);
+    /* Up against the bars, past the gap Starlight leaves above the content. */
+    margin-top: -1.5rem;
+    padding: clamp(2.5rem, 8vw, 5rem) var(--sl-content-pad-x);
+    background: linear-gradient(120deg, #3b2a8f 0%, #5b3fd9 55%, #8a63ff 100%);
+    color: #fff;
+  }
+  .inner {
+    max-width: var(--sl-content-width);
+    margin-inline: auto;
+  }
+  h1 {
+    font-size: clamp(var(--sl-text-3xl), 7vw, var(--sl-text-6xl));
+    line-height: var(--sl-line-height-headings);
+    font-weight: 700;
+    color: #fff;
+  }
+  p {
+    margin-top: 1rem;
+    max-width: 40rem;
+    font-size: var(--sl-text-lg);
+    color: #ece7ff;
+  }
+</style>
