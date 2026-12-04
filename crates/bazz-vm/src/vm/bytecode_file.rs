@@ -258,6 +258,12 @@ impl Bytecode {
         read_sections(sections).map_err(damaged)
     }
 
+    /// How each file was shown when the program was built; empty in a
+    /// release build.
+    pub fn file_names(&self) -> Vec<&str> {
+        self.files.iter().map(|(name, _)| name.as_str()).collect()
+    }
+
     /// Is this a release build, which cannot be debugged?
     pub fn is_release(&self) -> bool {
         self.release
