@@ -1,5 +1,7 @@
 # Glossary
 
+**Adapter (debug adapter).** The program that sits between an editor and a debugger and speaks the Debug Adapter Protocol with the editor. `bazz debug` is one.
+
 **Associativity.** Which side groups first when two operators have the same
 precedence. `-` is left-associative: `a - b - c` is `(a - b) - c`.
 
@@ -29,6 +31,8 @@ the pattern matched.
 each one after every project it references. It is a topological order of
 the graph of references.
 
+**Breakpoint.** A place where the program stops: a line, where a statement starts. It may have a condition, and a hit condition that counts how often it was reached.
+
 **Bytecode.** A list of simple instructions for a virtual machine, such as
 `push 2` or `multiply`. Simpler and faster to run than a tree.
 
@@ -55,6 +59,8 @@ name.
 **Cycle.** A path in a graph that leads back to where it started: two
 namespaces that import each other, or a class that inherits from itself.
 
+**DAP (Debug Adapter Protocol).** The JSON language an editor (the client) and a debug adapter share: requests such as `stackTrace`, answers, and events such as `stopped`. One adapter serves every editor that speaks it.
+
 **Definite assignment.** The rule that a variable must be assigned on every
 path that reaches a read of it. The checker follows the paths through `if`,
 loops and `try` to check it (error E0013).
@@ -78,6 +84,10 @@ documentation, in Markdown, kept by the compiler with the declaration.
 **Environment variable.** A named text a program gets from the program that started it, such as `HOME`.
 
 **Exit code.** The number from 0 to 255 a program hands the system when it ends; 0 means it went well.
+
+**Frame.** One running call: where its variables start on the value stack and the next instruction to run. The debugger's stack trace is the list of frames, and step over, in and out are decided by how many there are.
+
+**Hit condition.** A rule of a breakpoint about how many times it was reached before it stops, such as `3` or `%5`.
 
 **Member key.** The name of a library member as the type and the member,
 `"String.Upper"` or `"Error.new"` for a constructor. bazz-vm binds one
@@ -313,6 +323,8 @@ and where it ends.
 with the place of the call: what `bazz` prints for an exception nobody
 caught.
 
+**Statement start.** The instruction where a statement begins, recorded by the compiler in a debug build. The debugger stops only at these.
+
 **Static interface method.** A method an interface declares `static`: a
 promise about the class itself, such as the `Parse` of `IParsable<T>`. A
 generic calls it through its type parameter, `T.Parse(text)`. See spec
@@ -369,6 +381,8 @@ way to a `catch`, running every `finally` and deferred call it passes.
 
 **Value stack.** The one stack of the virtual machine: the slots of every
 frame, and above them the values its instructions work on.
+
+**Variables reference.** The number a debugger gives a scope or a value that has children, so the client can ask for them. It is valid until the program goes on.
 
 **Virtual dispatch.** Choosing, while the program runs, the method of the
 object's own class: the override, not the method of the type written.
