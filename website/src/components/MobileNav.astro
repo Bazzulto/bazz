@@ -1,13 +1,13 @@
 ---
-// Both bars as one list, for phone widths, where the bars do not fit.
+// The bar as one list, for phone widths, where it does not fit.
 import { getNav } from "../nav";
 
-const { top, second, download } = await getNav();
+const { sections, download } = await getNav();
 ---
 
 <nav class="mobile-nav" aria-label="Site sections">
   {
-    [...second, ...top].map((menu) => (
+    sections.map((menu) => (
       <details>
         <summary>{menu.label}</summary>
         <ul>

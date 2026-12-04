@@ -53,6 +53,8 @@ export default defineConfig({
         {
           label: "Language",
           items: [
+            { slug: "getting-started" },
+            { slug: "learn" },
             {
               label: "The language",
               items: [
@@ -69,16 +71,29 @@ export default defineConfig({
         { label: "APIs", items: apiSidebar(path.join(import.meta.dirname, "src/content/docs/api")) },
         {
           label: "Tools",
-          items: [{ slug: "tools" }, { slug: "tools/editor-support" }, { slug: "tools/debugging" }, ...chapters("spec", ["20-building-programs", "21-projects-and-solutions"]), ...chapters("compiler", ["07-executables", "08-projects", "10-language-server", "11-editor-extension"])],
-        },
-        {
-          label: "Learn",
+          // Three kinds of page: how to use a tool, what the spec promises
+          // about it, and how it works inside. Grouped so that a spec
+          // chapter and the internals chapter on the same subject (projects)
+          // do not look like the same page twice.
           items: [
-            { slug: "learn" },
-            { slug: "getting-started" },
+            { slug: "tools" },
+            { slug: "tools/debugging" },
+            { slug: "tools/editor-support" },
             {
-              label: "How the compiler works",
-              items: [{ label: "Overview", slug: "compiler" }, ...chapters("compiler", ["01-pipeline", "02-lexer", "03-parser", "04-checker", "05-interpreter", "06-vm"])],
+              label: "In the specification",
+              items: chapters("spec", ["20-building-programs", "21-projects-and-solutions"]),
+            },
+            {
+              label: "How they work inside",
+              items: [
+                { label: "Overview", slug: "compiler" },
+                ...chapters("compiler", ["01-pipeline", "02-lexer", "03-parser", "04-checker", "05-interpreter", "06-vm"]),
+                { label: "Bytecode files and executables", slug: "compiler/07-executables" },
+                { label: "Loading projects and solutions", slug: "compiler/08-projects" },
+                { label: "The debugger", slug: "compiler/09-debugger" },
+                { label: "The language server", slug: "compiler/10-language-server" },
+                { label: "The editor extension", slug: "compiler/11-editor-extension" },
+              ],
             },
           ],
         },

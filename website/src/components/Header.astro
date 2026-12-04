@@ -1,8 +1,7 @@
 ---
-// Two bars. The top one: the name, Documentation, Learn, Topics and
-// search. The second: the sections of the site and the download button.
-// At phone width both collapse into the menu (the sidebar pane on a page
-// that has a sidebar, a menu of its own on one that does not).
+// One bar: the name, the sections of the site, search and the download
+// button. At phone width the sections collapse into the menu (the sidebar
+// pane on a page that has a sidebar, a menu of its own on one that does not).
 import Search from "@astrojs/starlight/components/Search.astro";
 import SocialIcons from "@astrojs/starlight/components/SocialIcons.astro";
 import ThemeSelect from "@astrojs/starlight/components/ThemeSelect.astro";
@@ -12,7 +11,7 @@ import { getNav, sectionOf } from "../nav";
 import MenuList from "./MenuList.astro";
 import MobileNav from "./MobileNav.astro";
 
-const { top, second, download } = await getNav();
+const { sections, download } = await getNav();
 const { hasSidebar, id } = Astro.locals.starlightRoute;
 const current = sectionOf(id);
 ---
@@ -21,13 +20,14 @@ const current = sectionOf(id);
   <div class="bar top">
     <a class="brand" href={import.meta.env.BASE_URL}><img src={logo.src} alt="" width="26" height="26" />Bazz</a>
     <nav class="menus wide" aria-label="Main">
-      {top.map((menu) => <MenuList {menu} {current} />)}
+      {sections.map((menu) => <MenuList {menu} {current} />)}
     </nav>
     <div class="tools">
       <Search />
       <div class="wide-flex">
         <SocialIcons />
         <ThemeSelect />
+        <a class="download" href={download.href}>{download.label}</a>
       </div>
       {
         !hasSidebar && (
@@ -37,12 +37,6 @@ const current = sectionOf(id);
         )
       }
     </div>
-  </div>
-  <div class="bar second wide">
-    <nav class="menus" aria-label="Sections">
-      {second.map((menu) => <MenuList {menu} {current} />)}
-    </nav>
-    <a class="download" href={download.href}>{download.label}</a>
   </div>
 </div>
 
@@ -86,11 +80,6 @@ const current = sectionOf(id);
   :global([data-has-sidebar]) .bar.top {
     /* The menu button of Starlight sits at the right edge on a page with a sidebar. */
     padding-inline-end: calc(var(--sl-nav-pad-x) + var(--sl-menu-button-size) + 0.5rem);
-  }
-  .bar.second {
-    border-top: 1px solid var(--sl-color-hairline-shade);
-    background: var(--sl-color-bg-sidebar);
-    justify-content: space-between;
   }
   .brand {
     font-size: 1.35rem;
