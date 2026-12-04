@@ -34,7 +34,7 @@ The number lives in one place, the `version` of `[workspace.package]` in
 the `Cargo.toml` at the root of the repository; every crate takes it from
 there, and `bazz --version` prints it. Before 1.0 the major is `0`, and
 nothing in this chapter is promised yet: the language still changes as
-it is designed.
+it is designed. The first release is `0.1.0`.
 
 This reference describes the latest version. What each version changed is
 in [CHANGELOG.md](../CHANGELOG.md).
